@@ -28,40 +28,40 @@
         <!-- Entry Points -->
         <div class="entry-points">
           <button class="entry-button entry-start-fresh" data-action="start-fresh">
-            <span class="entry-icon">✨</span>
+            <span class="entry-icon">+</span>
             <span class="entry-title">Start Fresh</span>
-            <span class="entry-description">Choose a layout first</span>
+            <span class="entry-description">Choose layout first</span>
           </button>
 
           <button class="entry-button entry-browse" data-action="browse-files">
-            <span class="entry-icon">📁</span>
-            <span class="entry-title">Browse Files</span>
-            <span class="entry-description">Select images first</span>
+            <span class="entry-icon">↑</span>
+            <span class="entry-title">Upload Images</span>
+            <span class="entry-description">Select files first</span>
           </button>
 
           <button class="entry-button entry-drag-drop" data-action="drag-drop">
-            <span class="entry-icon">🎨</span>
+            <span class="entry-icon">◇</span>
             <span class="entry-title">Drag & Drop</span>
-            <span class="entry-description">Drop images here</span>
+            <span class="entry-description">Drop images below</span>
           </button>
         </div>
 
         <!-- Drag & Drop Zone -->
         <div class="drag-drop-zone" id="drag-drop-zone" aria-label="Drag and drop images here">
           <div class="drag-drop-content">
-            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
               <polyline points="17 8 12 3 7 8"></polyline>
               <line x1="12" y1="3" x2="12" y2="15"></line>
             </svg>
-            <p class="drag-drop-text">Drop images here or click to browse</p>
+            <p class="drag-drop-text">Drop images or click to browse</p>
             <input type="file" id="file-input" multiple accept="image/*" aria-hidden="true" style="display: none;">
           </div>
         </div>
 
         <!-- Divider -->
         <div class="landing-divider">
-          <span>Or browse layouts</span>
+          <span>Or explore layouts</span>
         </div>
 
         <!-- Layout Templates Preview -->
@@ -124,7 +124,7 @@
 
       <!-- Footer -->
       <footer class="landing-footer">
-        <p>Fully local • No internet required • Privacy first</p>
+        Fully local. No internet required. Privacy first.
       </footer>
     </div>
   </div>
@@ -148,7 +148,7 @@
           <span class="icon">⚙</span>
         </button>
         <button class="btn btn-primary btn-export" id="export-btn" aria-label="Export collage">
-          <span class="icon">⬇</span>
+          <span class="icon">↓</span>
           <span class="label">Export</span>
         </button>
       </div>
@@ -259,7 +259,7 @@
     <!-- Floating Action Menu (Hidden by default) -->
     <div class="floating-action-menu" id="floating-menu" aria-hidden="true" role="menu">
       <button class="btn btn-icon btn-action" data-action="replace" aria-label="Replace image">
-        <span class="icon">📸</span>
+        <span class="icon">↻</span>
         <span class="label">Replace</span>
       </button>
       <button class="btn btn-icon btn-action" data-action="rotate" aria-label="Rotate image">
@@ -267,11 +267,11 @@
         <span class="label">Rotate</span>
       </button>
       <button class="btn btn-icon btn-action" data-action="flip" aria-label="Flip image">
-        <span class="icon">⤭</span>
+        <span class="icon">⟷</span>
         <span class="label">Flip</span>
       </button>
       <button class="btn btn-icon btn-action" data-action="crop" aria-label="Crop image">
-        <span class="icon">✂</span>
+        <span class="icon">⬜</span>
         <span class="label">Crop</span>
       </button>
       <button class="btn btn-icon btn-action" data-action="adjust" aria-label="Advanced adjustments">
@@ -279,7 +279,7 @@
         <span class="label">Adjust</span>
       </button>
       <button class="btn btn-icon btn-action btn-danger" data-action="remove" aria-label="Remove image">
-        <span class="icon">🗑</span>
+        <span class="icon">×</span>
         <span class="label">Remove</span>
       </button>
     </div>
@@ -350,15 +350,15 @@
       </div>
       
       <ul class="menu-list" role="menu">
-        <li role="none"><button class="menu-item" data-action="new-project" role="menuitem">📄 New Project</button></li>
-        <li role="none"><button class="menu-item" data-action="open-project" role="menuitem">📂 Open Project</button></li>
-        <li role="none"><button class="menu-item" data-action="save-project" role="menuitem">💾 Save Project</button></li>
+        <li role="none"><button class="menu-item" data-action="new-project" role="menuitem">New Project</button></li>
+        <li role="none"><button class="menu-item" data-action="open-project" role="menuitem">Open Project</button></li>
+        <li role="none"><button class="menu-item" data-action="save-project" role="menuitem">Save Project</button></li>
         <li role="none"><hr></li>
-        <li role="none"><button class="menu-item" data-action="undo" role="menuitem">↶ Undo</button></li>
-        <li role="none"><button class="menu-item" data-action="redo" role="menuitem">↷ Redo</button></li>
+        <li role="none"><button class="menu-item" data-action="undo" role="menuitem">Undo</button></li>
+        <li role="none"><button class="menu-item" data-action="redo" role="menuitem">Redo</button></li>
         <li role="none"><hr></li>
-        <li role="none"><button class="menu-item" data-action="show-shortcuts" role="menuitem">⌨ Keyboard Shortcuts</button></li>
-        <li role="none"><button class="menu-item" data-action="show-about" role="menuitem">ℹ About Kollageen</button></li>
+        <li role="none"><button class="menu-item" data-action="show-shortcuts" role="menuitem">Keyboard Shortcuts</button></li>
+        <li role="none"><button class="menu-item" data-action="show-about" role="menuitem">About Kollageen</button></li>
       </ul>
     </nav>
   </div>
