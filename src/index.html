@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Kollageen - Modern image collage editor">
+  <title>Kollageen - Image Collage Editor</title>
+  
+  <link rel="stylesheet" href="css/variables.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/animations.css">
+  <link rel="stylesheet" href="css/dark-mode.css">
+</head>
+<body data-view="landing">
+  <!-- LANDING PAGE -->
+  <div id="landing" class="view" data-view-type="landing" aria-hidden="false">
+    <div class="landing-container">
+      <!-- Logo & Title -->
+      <header class="landing-header">
+        <h1 class="landing-title">Kollageen</h1>
+        <p class="landing-subtitle">Modern Image Collage Editor</p>
+      </header>
+
+      <!-- Main Content -->
+      <main class="landing-main">
+        <!-- Entry Points -->
+        <div class="entry-points">
+          <button class="entry-button entry-start-fresh" data-action="start-fresh">
+            <span class="entry-icon">✨</span>
+            <span class="entry-title">Start Fresh</span>
+            <span class="entry-description">Choose a layout first</span>
+          </button>
+
+          <button class="entry-button entry-browse" data-action="browse-files">
+            <span class="entry-icon">📁</span>
+            <span class="entry-title">Browse Files</span>
+            <span class="entry-description">Select images first</span>
+          </button>
+
+          <button class="entry-button entry-drag-drop" data-action="drag-drop">
+            <span class="entry-icon">🎨</span>
+            <span class="entry-title">Drag & Drop</span>
+            <span class="entry-description">Drop images here</span>
+          </button>
+        </div>
+
+        <!-- Drag & Drop Zone -->
+        <div class="drag-drop-zone" id="drag-drop-zone" aria-label="Drag and drop images here">
+          <div class="drag-drop-content">
+            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+            <p class="drag-drop-text">Drop images here or click to browse</p>
+            <input type="file" id="file-input" multiple accept="image/*" aria-hidden="true" style="display: none;">
+          </div>
+        </div>
+
+        <!-- Divider -->
+        <div class="landing-divider">
+          <span>Or browse layouts</span>
+        </div>
+
+        <!-- Layout Templates Preview -->
+        <section class="layouts-section" aria-label="Layout templates">
+          <div class="layouts-grid">
+            <!-- 2x2 Grid -->
+            <div class="layout-card" data-layout="grid-2x2">
+              <div class="layout-preview">
+                <div class="layout-cell"></div>
+                <div class="layout-cell"></div>
+                <div class="layout-cell"></div>
+                <div class="layout-cell"></div>
+              </div>
+              <span class="layout-name">2×2 Grid</span>
+            </div>
+
+            <!-- 3x3 Grid -->
+            <div class="layout-card" data-layout="grid-3x3">
+              <div class="layout-preview">
+                <div class="layout-cell"></div>
+                <div class="layout-cell"></div>
+                <div class="layout-cell"></div>
+                <div class="layout-cell"></div>
+                <div class="layout-cell"></div>
+                <div class="layout-cell"></div>
+                <div class="layout-cell"></div>
+                <div class="layout-cell"></div>
+                <div class="layout-cell"></div>
+              </div>
+              <span class="layout-name">3×3 Grid</span>
+            </div>
+
+            <!-- Asymmetric -->
+            <div class="layout-card" data-layout="asymmetric">
+              <div class="layout-preview asymmetric-preview">
+                <div class="layout-cell large"></div>
+                <div class="layout-cell"></div>
+                <div class="layout-cell"></div>
+              </div>
+              <span class="layout-name">Asymmetric</span>
+            </div>
+
+            <!-- Kaleidoscope -->
+            <div class="layout-card" data-layout="kaleidoscope">
+              <div class="layout-preview kaleidoscope-preview">
+                <div class="layout-cell small"></div>
+                <div class="layout-cell small"></div>
+                <div class="layout-cell small"></div>
+                <div class="layout-cell small"></div>
+                <div class="layout-cell small"></div>
+                <div class="layout-cell small"></div>
+                <div class="layout-cell small"></div>
+                <div class="layout-cell small"></div>
+              </div>
+              <span class="layout-name">Kaleidoscope</span>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Footer -->
+      <footer class="landing-footer">
+        <p>Fully local • No internet required • Privacy first</p>
+      </footer>
+    </div>
+  </div>
+
+  <!-- EDITOR VIEW -->
+  <div id="editor" class="view" data-view-type="editor" aria-hidden="true">
+    <!-- Top Bar -->
+    <header class="editor-header" role="banner">
+      <div class="header-left">
+        <button class="btn btn-icon btn-menu" id="menu-btn" aria-label="Menu" aria-expanded="false">
+          <span class="icon">≡</span>
+        </button>
+        <div class="logo">Kollageen</div>
+        <button class="btn btn-icon btn-back" id="back-btn" aria-label="Back to home">
+          <span class="icon">←</span>
+        </button>
+      </div>
+
+      <div class="header-right">
+        <button class="btn btn-icon btn-settings" id="settings-btn" aria-label="Settings" aria-expanded="false">
+          <span class="icon">⚙</span>
+        </button>
+        <button class="btn btn-primary btn-export" id="export-btn" aria-label="Export collage">
+          <span class="icon">⬇</span>
+          <span class="label">Export</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Canvas Area -->
+    <main class="editor-main" role="main">
+      <div class="canvas-wrapper">
+        <canvas id="collage-canvas" class="collage-canvas"></canvas>
+        <div class="canvas-overlay" id="canvas-overlay"></div>
+      </div>
+    </main>
+
+    <!-- Settings Dropdown (Hidden by default) -->
+    <div class="settings-dropdown" id="settings-dropdown" aria-hidden="true" role="menu">
+      <div class="settings-panel">
+        <!-- Border & Spacing Section -->
+        <section class="settings-section">
+          <h3 class="settings-title">Border & Spacing</h3>
+          
+          <div class="settings-row">
+            <label for="border-width">Border Width</label>
+            <div class="slider-group">
+              <input type="range" id="border-width" class="slider" min="0" max="50" value="15" aria-label="Border width slider">
+              <span class="slider-value">15px</span>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <label for="border-color">Border Color</label>
+            <input type="color" id="border-color" class="color-picker" value="#ffffff" aria-label="Border color picker">
+          </div>
+
+          <div class="settings-row">
+            <label for="image-gap">Image Gap</label>
+            <div class="slider-group">
+              <input type="range" id="image-gap" class="slider" min="0" max="40" value="10" aria-label="Image gap slider">
+              <span class="slider-value">10px</span>
+            </div>
+          </div>
+
+          <div class="settings-row">
+            <label for="corner-radius">Corner Radius</label>
+            <div class="slider-group">
+              <input type="range" id="corner-radius" class="slider" min="0" max="20" value="0" aria-label="Corner radius slider">
+              <span class="slider-value">0px</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Canvas Section -->
+        <section class="settings-section">
+          <h3 class="settings-title">Canvas</h3>
+          
+          <div class="settings-row">
+            <label for="bg-color">Background</label>
+            <input type="color" id="bg-color" class="color-picker" value="#000000" aria-label="Background color picker">
+          </div>
+
+          <div class="settings-row">
+            <label for="canvas-size">Canvas Size</label>
+            <select id="canvas-size" class="select" aria-label="Canvas size selector">
+              <option value="web-1920x1080">Web (1920×1080)</option>
+              <option value="web-1280x720">Web (1280×720)</option>
+              <option value="print-a4-300">Print (A4, 300dpi)</option>
+              <option value="print-a3-300">Print (A3, 300dpi)</option>
+              <option value="insta-square">Instagram (1080×1080)</option>
+              <option value="insta-story">Instagram Story (1080×1920)</option>
+            </select>
+          </div>
+
+          <div class="settings-row checkbox">
+            <label>
+              <input type="checkbox" id="show-grid">
+              <span>Show Grid Lines</span>
+            </label>
+          </div>
+        </section>
+
+        <!-- Appearance Section -->
+        <section class="settings-section">
+          <h3 class="settings-title">Appearance</h3>
+          
+          <div class="settings-row">
+            <label for="theme-selector">Theme</label>
+            <select id="theme-selector" class="select" aria-label="Theme selector">
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </div>
+
+          <div class="settings-row checkbox">
+            <label>
+              <input type="checkbox" id="show-guides">
+              <span>Show Guides</span>
+            </label>
+          </div>
+        </section>
+
+        <!-- Footer -->
+        <div class="settings-footer">
+          <button class="btn btn-secondary" id="settings-close">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating Action Menu (Hidden by default) -->
+    <div class="floating-action-menu" id="floating-menu" aria-hidden="true" role="menu">
+      <button class="btn btn-icon btn-action" data-action="replace" aria-label="Replace image">
+        <span class="icon">📸</span>
+        <span class="label">Replace</span>
+      </button>
+      <button class="btn btn-icon btn-action" data-action="rotate" aria-label="Rotate image">
+        <span class="icon">↻</span>
+        <span class="label">Rotate</span>
+      </button>
+      <button class="btn btn-icon btn-action" data-action="flip" aria-label="Flip image">
+        <span class="icon">⤭</span>
+        <span class="label">Flip</span>
+      </button>
+      <button class="btn btn-icon btn-action" data-action="crop" aria-label="Crop image">
+        <span class="icon">✂</span>
+        <span class="label">Crop</span>
+      </button>
+      <button class="btn btn-icon btn-action" data-action="adjust" aria-label="Advanced adjustments">
+        <span class="icon">⚙</span>
+        <span class="label">Adjust</span>
+      </button>
+      <button class="btn btn-icon btn-action btn-danger" data-action="remove" aria-label="Remove image">
+        <span class="icon">🗑</span>
+        <span class="label">Remove</span>
+      </button>
+    </div>
+
+    <!-- Adjustment Panel (Hidden by default) -->
+    <div class="adjustment-panel" id="adjustment-panel" aria-hidden="true">
+      <div class="panel-header">
+        <h3>Adjustments</h3>
+        <button class="btn btn-icon btn-close" id="panel-close" aria-label="Close adjustment panel">
+          <span class="icon">✕</span>
+        </button>
+      </div>
+
+      <div class="panel-content">
+        <div class="settings-row">
+          <label for="adj-zoom">Zoom</label>
+          <div class="slider-group">
+            <input type="range" id="adj-zoom" class="slider" min="50" max="200" value="100" aria-label="Image zoom slider">
+            <span class="slider-value">100%</span>
+          </div>
+        </div>
+
+        <div class="settings-row">
+          <label for="adj-brightness">Brightness</label>
+          <div class="slider-group">
+            <input type="range" id="adj-brightness" class="slider" min="-100" max="100" value="0" aria-label="Brightness slider">
+            <span class="slider-value">0</span>
+          </div>
+        </div>
+
+        <div class="settings-row">
+          <label for="adj-contrast">Contrast</label>
+          <div class="slider-group">
+            <input type="range" id="adj-contrast" class="slider" min="-100" max="100" value="0" aria-label="Contrast slider">
+            <span class="slider-value">0</span>
+          </div>
+        </div>
+
+        <div class="settings-row">
+          <label for="adj-saturation">Saturation</label>
+          <div class="slider-group">
+            <input type="range" id="adj-saturation" class="slider" min="-100" max="100" value="0" aria-label="Saturation slider">
+            <span class="slider-value">0</span>
+          </div>
+        </div>
+
+        <div class="settings-row">
+          <label for="adj-opacity">Opacity</label>
+          <div class="slider-group">
+            <input type="range" id="adj-opacity" class="slider" min="0" max="100" value="100" aria-label="Opacity slider">
+            <span class="slider-value">100%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-footer">
+        <button class="btn btn-secondary" id="reset-adjustments">↻ Reset All</button>
+      </div>
+    </div>
+
+    <!-- Menu Drawer (Hidden by default) -->
+    <nav class="menu-drawer" id="menu-drawer" aria-hidden="true" role="navigation">
+      <div class="menu-header">
+        <h2>Menu</h2>
+        <button class="btn btn-icon btn-close" aria-label="Close menu">
+          <span class="icon">✕</span>
+        </button>
+      </div>
+      
+      <ul class="menu-list" role="menu">
+        <li role="none"><button class="menu-item" data-action="new-project" role="menuitem">📄 New Project</button></li>
+        <li role="none"><button class="menu-item" data-action="open-project" role="menuitem">📂 Open Project</button></li>
+        <li role="none"><button class="menu-item" data-action="save-project" role="menuitem">💾 Save Project</button></li>
+        <li role="none"><hr></li>
+        <li role="none"><button class="menu-item" data-action="undo" role="menuitem">↶ Undo</button></li>
+        <li role="none"><button class="menu-item" data-action="redo" role="menuitem">↷ Redo</button></li>
+        <li role="none"><hr></li>
+        <li role="none"><button class="menu-item" data-action="show-shortcuts" role="menuitem">⌨ Keyboard Shortcuts</button></li>
+        <li role="none"><button class="menu-item" data-action="show-about" role="menuitem">ℹ About Kollageen</button></li>
+      </ul>
+    </nav>
+  </div>
+
+  <!-- Keyboard Shortcuts Help Modal -->
+  <div class="modal" id="shortcuts-modal" aria-hidden="true" role="dialog" aria-labelledby="shortcuts-title">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="shortcuts-title">Keyboard Shortcuts</h2>
+        <button class="btn btn-icon btn-close" aria-label="Close modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="shortcuts-grid">
+          <div class="shortcut-item">
+            <kbd>Ctrl/⌘ + Z</kbd>
+            <span>Undo</span>
+          </div>
+          <div class="shortcut-item">
+            <kbd>Ctrl/⌘ + Shift + Z</kbd>
+            <span>Redo</span>
+          </div>
+          <div class="shortcut-item">
+            <kbd>Ctrl/⌘ + E</kbd>
+            <span>Export</span>
+          </div>
+          <div class="shortcut-item">
+            <kbd>Delete</kbd>
+            <span>Remove selected image</span>
+          </div>
+          <div class="shortcut-item">
+            <kbd>Space</kbd>
+            <span>Pan canvas (hold)</span>
+          </div>
+          <div class="shortcut-item">
+            <kbd>Scroll</kbd>
+            <span>Zoom canvas</span>
+          </div>
+          <div class="shortcut-item">
+            <kbd>Arrow Keys</kbd>
+            <span>Fine-tune position</span>
+          </div>
+          <div class="shortcut-item">
+            <kbd>Esc</kbd>
+            <span>Close panels</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Scripts -->
+  <script src="js/app.js" defer></script>
+</body>
+</html>

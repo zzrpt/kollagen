@@ -1,0 +1,348 @@
+/**
+ * DARK MODE OVERRIDES
+ * Dark theme adjustments and color scheme
+ */
+
+/* ===== DARK MODE ACTIVATION ===== */
+
+body[data-theme="dark"],
+body[data-theme="system"] {
+  color-scheme: dark;
+}
+
+/* System preference (prefers-color-scheme: dark) */
+@media (prefers-color-scheme: dark) {
+  body {
+    color-scheme: dark;
+  }
+
+  /* Already handled by :root variables in variables.css */
+  /* This file contains any additional dark-mode-specific styles */
+}
+
+/* Force light mode */
+body[data-theme="light"] {
+  color-scheme: light;
+
+  /* Override dark mode variables if forced light */
+  --bg-primary: #ffffff;
+  --bg-secondary: #f9fafb;
+  --bg-tertiary: #f3f4f6;
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-tertiary: #6b7280;
+  --border-color: #e5e7eb;
+  --border-color-light: #f3f4f6;
+  --canvas-bg: #ffffff;
+  --grid-color: #e5e7eb;
+  --overlay-hover: rgba(0, 0, 0, 0.05);
+  --overlay-select: rgba(59, 130, 246, 0.1);
+
+  --color-primary-500: #3b82f6;
+  --color-primary-600: #2563eb;
+
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  --shadow-2xl: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+
+  --shadow-focus: 0 0 0 2px #ffffff, 0 0 0 4px #2563eb;
+}
+
+/* Force dark mode */
+body[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Override with dark variables */
+  --bg-primary: #111827;
+  --bg-secondary: #1f2937;
+  --bg-tertiary: #374151;
+  --text-primary: #f9fafb;
+  --text-secondary: #d1d5db;
+  --text-tertiary: #9ca3af;
+  --border-color: #374151;
+  --border-color-light: #1f2937;
+  --canvas-bg: #111827;
+  --grid-color: #374151;
+  --overlay-hover: rgba(255, 255, 255, 0.05);
+  --overlay-select: rgba(59, 130, 246, 0.2);
+
+  --color-primary-500: #60a5fa;
+  --color-primary-600: #3b82f6;
+
+  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -1px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -2px rgba(0, 0, 0, 0.3);
+  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.6), 0 10px 10px -5px rgba(0, 0, 0, 0.3);
+  --shadow-2xl: 0 25px 50px -12px rgba(0, 0, 0, 0.75);
+
+  --shadow-focus: 0 0 0 2px #111827, 0 0 0 4px #60a5fa;
+}
+
+/* ===== THEME TRANSITION ===== */
+
+body {
+  transition: background-color var(--duration-slower) var(--ease-out),
+              color var(--duration-slower) var(--ease-out);
+}
+
+/* Smooth transition of all theme-dependent elements */
+*[style*="background-color"],
+*[style*="color"],
+*[style*="border-color"] {
+  transition: background-color var(--duration-slower) var(--ease-out),
+              color var(--duration-slower) var(--ease-out),
+              border-color var(--duration-slower) var(--ease-out);
+}
+
+/* ===== DARK MODE SPECIFIC ADJUSTMENTS ===== */
+
+@media (prefers-color-scheme: dark) {
+  /* Increase contrast for readability */
+  .text-secondary {
+    color: var(--color-neutral-300);
+  }
+
+  .text-tertiary {
+    color: var(--color-neutral-400);
+  }
+
+  /* Adjust shadows for dark backgrounds */
+  .card {
+    box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+  }
+
+  /* Adjust links color for dark mode */
+  a {
+    color: var(--color-primary-500);
+  }
+
+  a:hover {
+    color: var(--color-primary-400);
+  }
+
+  /* Lighten borders in dark mode */
+  .border,
+  [class*="border-"] {
+    border-color: var(--color-neutral-700);
+  }
+
+  /* Adjust focus ring for dark mode */
+  :focus-visible {
+    outline-color: var(--color-primary-400);
+  }
+
+  /* Lighten placeholder text */
+  ::placeholder {
+    color: var(--color-neutral-500);
+  }
+
+  /* Adjust scrollbar for dark mode (webkit browsers) */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--bg-secondary);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-neutral-700);
+    border-radius: 4px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-neutral-600);
+  }
+
+  /* Adjust selection color */
+  ::selection {
+    background: var(--color-primary-600);
+    color: white;
+  }
+}
+
+/* Light mode scrollbar */
+@media (prefers-color-scheme: light) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--bg-secondary);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-neutral-300);
+    border-radius: 4px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-neutral-400);
+  }
+
+  ::selection {
+    background: var(--color-primary-600);
+    color: white;
+  }
+}
+
+/* ===== SYSTEM PREFERENCE WITH FALLBACK ===== */
+
+/* Light mode default if system preference not available */
+@media not (prefers-color-scheme) {
+  :root {
+    --bg-primary: #ffffff;
+    --bg-secondary: #f9fafb;
+    --text-primary: #111827;
+    --text-secondary: #4b5563;
+  }
+}
+
+/* ===== HIGH CONTRAST MODE ADJUSTMENTS ===== */
+
+@media (prefers-contrast: more) {
+  :root {
+    --color-primary-600: #1d4ed8;
+    --color-primary-700: #1e40af;
+    --text-primary: #000000;
+    --border-color: #666;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --text-primary: #ffffff;
+      --bg-primary: #000000;
+      --bg-secondary: #1a1a1a;
+      --border-color: #999;
+    }
+  }
+
+  /* Increase contrast of focus rings */
+  :focus-visible {
+    outline-width: 3px;
+    outline-color: #0066cc;
+  }
+
+  /* Increase button contrast */
+  .btn-primary {
+    border-width: 2px;
+  }
+}
+
+/* ===== INVERTED MODE ===== */
+
+@media (prefers-color-scheme: dark) and (inverted-colors) {
+  img,
+  video {
+    filter: invert(1);
+  }
+}
+
+/* ===== PRINT STYLES ===== */
+
+@media print {
+  body {
+    background: white;
+    color: black;
+  }
+
+  .editor-header,
+  .settings-dropdown,
+  .floating-action-menu,
+  .menu-drawer,
+  .toast-container {
+    display: none !important;
+  }
+
+  .collage-canvas {
+    box-shadow: none;
+  }
+}
+
+/* ===== THEME TOGGLE BUTTON ===== */
+
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-8);
+  padding: var(--spacing-8) var(--spacing-12);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  transition: all var(--duration-normal) var(--ease-out);
+}
+
+.theme-toggle:hover {
+  background: var(--bg-tertiary);
+  border-color: var(--color-primary-600);
+}
+
+.theme-toggle:focus-visible {
+  outline: var(--focus-outline-width) solid var(--focus-outline-color);
+  outline-offset: var(--focus-outline-offset);
+}
+
+/* ===== ICON COLOR ADJUSTMENTS ===== */
+
+.icon-primary {
+  color: var(--color-primary-600);
+}
+
+.icon-success {
+  color: var(--color-success);
+}
+
+.icon-warning {
+  color: var(--color-warning);
+}
+
+.icon-danger {
+  color: var(--color-danger);
+}
+
+/* ===== GRADIENT ADJUSTMENTS ===== */
+
+@media (prefers-color-scheme: dark) {
+  .gradient-primary {
+    background: linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%);
+  }
+}
+
+@media (prefers-color-scheme: light) {
+  .gradient-primary {
+    background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
+  }
+}
+
+/* ===== BACKDROP FILTER SUPPORT ===== */
+
+@supports (backdrop-filter: blur(10px)) {
+  .modal-backdrop {
+    background: rgba(0, 0, 0, 0.3);
+    backdrop-filter: blur(4px);
+  }
+}
+
+@supports not (backdrop-filter: blur(10px)) {
+  .modal-backdrop {
+    background: rgba(0, 0, 0, 0.5);
+  }
+}
+
+/* ===== SYSTEM COLOR SCHEME SYNC ===== */
+
+/* Automatically sync with system when data-theme is "system" */
+body[data-theme="system"] {
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  body[data-theme="system"] {
+    color-scheme: dark light;
+  }
+}
