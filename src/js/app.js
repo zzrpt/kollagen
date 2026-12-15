@@ -90,6 +90,9 @@ class KollageeApp {
     // Theme toggle
     document.getElementById('theme-toggle')?.addEventListener('click', () => this.toggleTheme());
     
+    // CTA button
+    document.getElementById('cta-start')?.addEventListener('click', () => this.goToEditor('start-fresh'));
+    
     // Landing page - Entry buttons
     document.querySelector('.entry-start-fresh')?.addEventListener('click', 
       () => this.goToEditor('start-fresh'));
@@ -99,7 +102,7 @@ class KollageeApp {
       () => this.goToEditor('drag-drop'));
 
     // Landing page - Layout selection
-    document.querySelectorAll('.layout-card').forEach(card => {
+    document.querySelectorAll('.layout-item').forEach(card => {
       card.addEventListener('click', (e) => {
         const layout = e.currentTarget.getAttribute('data-layout');
         this.goToEditor('layout-selected', layout);

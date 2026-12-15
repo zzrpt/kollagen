@@ -17,127 +17,83 @@
 <body data-view="landing" data-theme="dark">
   <!-- LANDING PAGE -->
   <div id="landing" class="view" data-view-type="landing" aria-hidden="false">
-    <!-- Header with Theme Toggle -->
-    <header class="landing-header">
-      <h1 class="landing-logo-header">Kollageen</h1>
-      <button class="landing-theme-toggle" id="theme-toggle" aria-label="Toggle dark/light theme">
-        <span class="theme-icon" id="theme-icon">☀</span>
-        <span class="theme-label" id="theme-label">Light</span>
-      </button>
-    </header>
-
-    <!-- Hero Section -->
-    <section class="landing-hero">
-      <div class="landing-hero-content">
-        <h1 class="landing-logo">Kollageen</h1>
-        <h2 class="landing-tagline">Create Beautiful Image Collages</h2>
-        <p class="landing-description">Arrange images freely, customize layouts, and export high-resolution results. No internet required.</p>
-      </div>
-    </section>
-
-    <!-- Entry Points Section -->
-    <section class="landing-entry-section">
-      <span class="landing-entry-label">Get Started</span>
-      <div class="entry-points">
-        <button class="entry-button entry-start-fresh" data-action="start-fresh">
-          <span class="entry-icon">+</span>
-          <span class="entry-title">Start Fresh</span>
-          <span class="entry-description">Choose layout first</span>
-        </button>
-
-        <button class="entry-button entry-browse" data-action="browse-files">
-          <span class="entry-icon">↑</span>
-          <span class="entry-title">Upload Images</span>
-          <span class="entry-description">Select files first</span>
-        </button>
-
-        <button class="entry-button entry-drag-drop" data-action="drag-drop">
-          <span class="entry-icon">◇</span>
-          <span class="entry-title">Drag & Drop</span>
-          <span class="entry-description">Drop images below</span>
+    <!-- Top Bar -->
+    <div class="landing-top-bar">
+      <div class="landing-top-bar-content">
+        <span class="landing-logo-mini">Kollageen</span>
+        <button class="theme-toggle-btn" id="theme-toggle" aria-label="Toggle theme">
+          <span class="toggle-icon" id="toggle-icon">◯</span>
         </button>
       </div>
-    </section>
-
-    <!-- Drag & Drop Zone -->
-    <section class="drag-drop-section">
-      <div class="drag-drop-zone" id="drag-drop-zone" aria-label="Drag and drop images here">
-        <div class="drag-drop-content">
-          <div class="drag-drop-icon">↑</div>
-          <p class="drag-drop-text">Drop images to begin</p>
-          <p class="drag-drop-hint">or click to browse</p>
-          <input type="file" id="file-input" multiple accept="image/*" aria-hidden="true">
-        </div>
-      </div>
-    </section>
-
-    <!-- Divider -->
-    <div class="landing-divider">
-      <span>Explore Layouts</span>
     </div>
 
+    <!-- Hero Section - Full Height -->
+    <section class="landing-hero-full">
+      <div class="hero-content">
+        <h1 class="hero-title">Kollageen</h1>
+        <p class="hero-subtitle">Craft visual stories with refined image compositions</p>
+        <p class="hero-description">Create stunning collages with intuitive controls. High-resolution output, fully local, no compromises.</p>
+        <button class="cta-button" id="cta-start">Begin Creating</button>
+      </div>
+    </section>
+
+    <!-- Get Started Section -->
+    <section class="landing-cta">
+      <div class="cta-content">
+        <h2 class="cta-title">How to Start</h2>
+        <div class="cta-options">
+          <button class="cta-option entry-start-fresh" data-action="start-fresh">
+            <span class="option-label">Start Fresh</span>
+            <span class="option-desc">Choose your layout</span>
+          </button>
+          <button class="cta-option entry-browse" data-action="browse-files">
+            <span class="option-label">Upload Images</span>
+            <span class="option-desc">Select from your computer</span>
+          </button>
+          <button class="cta-option entry-drag-drop" data-action="drag-drop">
+            <span class="option-label">Drag & Drop</span>
+            <span class="option-desc">Drop files anywhere</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
     <!-- Layouts Section -->
-    <section class="layouts-section">
-      <span class="layouts-label">Popular Arrangements</span>
-      <div class="layouts-grid">
-        <!-- 2x2 Grid -->
-        <div class="layout-card" data-layout="grid-2x2">
-          <div class="layout-preview">
-            <div class="layout-cell"></div>
-            <div class="layout-cell"></div>
-            <div class="layout-cell"></div>
-            <div class="layout-cell"></div>
+    <section class="landing-layouts">
+      <div class="layouts-content">
+        <h2 class="layouts-title">Layout Gallery</h2>
+        <div class="layouts-grid">
+          <div class="layout-item" data-layout="grid-2x2">
+            <div class="layout-preview grid-2x2-preview">
+              <div></div><div></div><div></div><div></div>
+            </div>
+            <span class="layout-title-small">2×2 Grid</span>
           </div>
-          <span class="layout-name">2×2 Grid</span>
-        </div>
-
-        <!-- 3x3 Grid -->
-        <div class="layout-card" data-layout="grid-3x3">
-          <div class="layout-preview grid-3x3">
-            <div class="layout-cell"></div>
-            <div class="layout-cell"></div>
-            <div class="layout-cell"></div>
-            <div class="layout-cell"></div>
-            <div class="layout-cell"></div>
-            <div class="layout-cell"></div>
-            <div class="layout-cell"></div>
-            <div class="layout-cell"></div>
-            <div class="layout-cell"></div>
+          <div class="layout-item" data-layout="grid-3x3">
+            <div class="layout-preview grid-3x3-preview">
+              <div></div><div></div><div></div>
+              <div></div><div></div><div></div>
+              <div></div><div></div><div></div>
+            </div>
+            <span class="layout-title-small">3×3 Grid</span>
           </div>
-          <span class="layout-name">3×3 Grid</span>
-        </div>
-
-        <!-- Asymmetric -->
-        <div class="layout-card" data-layout="asymmetric">
-          <div class="layout-preview asymmetric-preview">
-            <div class="layout-cell large"></div>
-            <div class="layout-cell"></div>
-            <div class="layout-cell"></div>
+          <div class="layout-item" data-layout="asymmetric">
+            <div class="layout-preview asymmetric-preview">
+              <div class="large"></div>
+              <div></div><div></div>
+            </div>
+            <span class="layout-title-small">Asymmetric</span>
           </div>
-          <span class="layout-name">Asymmetric</span>
-        </div>
-
-        <!-- Kaleidoscope -->
-        <div class="layout-card" data-layout="kaleidoscope">
-          <div class="layout-preview">
-            <div class="layout-cell"></div>
-            <div class="layout-cell"></div>
-            <div class="layout-cell"></div>
-            <div class="layout-cell"></div>
-            <div class="layout-cell"></div>
-            <div class="layout-cell"></div>
-            <div class="layout-cell"></div>
-            <div class="layout-cell"></div>
-          </div>
-          <span class="layout-name">Kaleidoscope</span>
         </div>
       </div>
     </section>
 
     <!-- Footer -->
     <footer class="landing-footer">
-      Fully local. No internet required. Privacy first.
+      <p>Fully local • No internet required • Privacy focused</p>
     </footer>
+
+    <input type="file" id="file-input" multiple accept="image/*" style="display: none;">
   </div>
 
   <!-- EDITOR VIEW -->
