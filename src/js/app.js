@@ -21,15 +21,22 @@ class KollageeApp {
     // Load any saved state
     this.loadState();
     
-    console.log('✨ Kollageen initialized');
+    console.log('Kollageen initialized');
   }
 
   /**
    * Initialize theme based on system preference or saved setting
    */
   initTheme() {
-    const savedTheme = localStorage.getItem('theme') || 'system';
-    this.setTheme(savedTheme);
+    const savedTheme = localStorage.getItem('theme');
+    if (savedTheme) {
+      this.setTheme(savedTheme);
+    } else {
+      // Detect system preference
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      this.setTheme(prefersDark ? 'dark' : 'light');
+    }
+    this.updateThemeToggleUI();
   }
 
   /**
@@ -38,15 +45,51 @@ class KollageeApp {
   setTheme(theme) {
     document.body.setAttribute('data-theme', theme);
     localStorage.setItem('theme', theme);
+    this.currentTheme = theme;
     
     // Dispatch custom event for other components
     window.dispatchEvent(new CustomEvent('themechange', { detail: { theme } }));
   }
 
   /**
+   * Update theme toggle button UI to reflect current theme
+   */
+  updateThemeToggleUI() {
+    const toggle = document.getElementById('theme-toggle');
+    const icon = document.getElementById('theme-icon');
+    const label = document.getElementById('theme-label');
+    
+    if (!toggle || !icon || !label) return;
+    
+    const isDark = this.currentTheme === 'dark' || 
+                   (!this.currentTheme && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    
+    if (isDark) {
+      icon.textContent = '☀';
+      label.textContent = 'Light';
+    } else {
+      icon.textContent = '☾';
+      label.textContent = 'Dark';
+    }
+  }
+
+  /**
+   * Toggle between light and dark themes
+   */
+  toggleTheme() {
+    const currentTheme = localStorage.getItem('theme') || 'dark';
+    const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+    this.setTheme(newTheme);
+    this.updateThemeToggleUI();
+  }
+
+  /**
    * Setup all event listeners
    */
   setupEventListeners() {
+    // Theme toggle
+    document.getElementById('theme-toggle')?.addEventListener('click', () => this.toggleTheme());
+    
     // Landing page - Entry buttons
     document.querySelector('.entry-start-fresh')?.addEventListener('click', 
       () => this.goToEditor('start-fresh'));
