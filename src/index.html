@@ -12,121 +12,123 @@
   <link rel="stylesheet" href="css/components.css">
   <link rel="stylesheet" href="css/animations.css">
   <link rel="stylesheet" href="css/dark-mode.css">
+  <link rel="stylesheet" href="css/landing.css">
 </head>
-<body data-view="landing">
+<body data-view="landing" data-theme="dark">
   <!-- LANDING PAGE -->
   <div id="landing" class="view" data-view-type="landing" aria-hidden="false">
-    <div class="landing-container">
-      <!-- Logo & Title -->
-      <header class="landing-header">
-        <h1 class="landing-title">Kollageen</h1>
-        <p class="landing-subtitle">Modern Image Collage Editor</p>
-      </header>
+    <!-- Hero Section -->
+    <section class="landing-hero">
+      <div class="landing-hero-content">
+        <h1 class="landing-logo">Kollageen</h1>
+        <h2 class="landing-tagline">Create Beautiful Image Collages</h2>
+        <p class="landing-description">Arrange images freely, customize layouts, and export high-resolution results. No internet required.</p>
+      </div>
+    </section>
 
-      <!-- Main Content -->
-      <main class="landing-main">
-        <!-- Entry Points -->
-        <div class="entry-points">
-          <button class="entry-button entry-start-fresh" data-action="start-fresh">
-            <span class="entry-icon">+</span>
-            <span class="entry-title">Start Fresh</span>
-            <span class="entry-description">Choose layout first</span>
-          </button>
+    <!-- Entry Points Section -->
+    <section class="landing-entry-section">
+      <span class="landing-entry-label">Get Started</span>
+      <div class="entry-points">
+        <button class="entry-button entry-start-fresh" data-action="start-fresh">
+          <span class="entry-icon">+</span>
+          <span class="entry-title">Start Fresh</span>
+          <span class="entry-description">Choose layout first</span>
+        </button>
 
-          <button class="entry-button entry-browse" data-action="browse-files">
-            <span class="entry-icon">↑</span>
-            <span class="entry-title">Upload Images</span>
-            <span class="entry-description">Select files first</span>
-          </button>
+        <button class="entry-button entry-browse" data-action="browse-files">
+          <span class="entry-icon">↑</span>
+          <span class="entry-title">Upload Images</span>
+          <span class="entry-description">Select files first</span>
+        </button>
 
-          <button class="entry-button entry-drag-drop" data-action="drag-drop">
-            <span class="entry-icon">◇</span>
-            <span class="entry-title">Drag & Drop</span>
-            <span class="entry-description">Drop images below</span>
-          </button>
+        <button class="entry-button entry-drag-drop" data-action="drag-drop">
+          <span class="entry-icon">◇</span>
+          <span class="entry-title">Drag & Drop</span>
+          <span class="entry-description">Drop images below</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Drag & Drop Zone -->
+    <section class="drag-drop-section">
+      <div class="drag-drop-zone" id="drag-drop-zone" aria-label="Drag and drop images here">
+        <div class="drag-drop-content">
+          <div class="drag-drop-icon">↑</div>
+          <p class="drag-drop-text">Drop images to begin</p>
+          <p class="drag-drop-hint">or click to browse</p>
+          <input type="file" id="file-input" multiple accept="image/*" aria-hidden="true">
         </div>
+      </div>
+    </section>
 
-        <!-- Drag & Drop Zone -->
-        <div class="drag-drop-zone" id="drag-drop-zone" aria-label="Drag and drop images here">
-          <div class="drag-drop-content">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="17 8 12 3 7 8"></polyline>
-              <line x1="12" y1="3" x2="12" y2="15"></line>
-            </svg>
-            <p class="drag-drop-text">Drop images or click to browse</p>
-            <input type="file" id="file-input" multiple accept="image/*" aria-hidden="true" style="display: none;">
-          </div>
-        </div>
-
-        <!-- Divider -->
-        <div class="landing-divider">
-          <span>Or explore layouts</span>
-        </div>
-
-        <!-- Layout Templates Preview -->
-        <section class="layouts-section" aria-label="Layout templates">
-          <div class="layouts-grid">
-            <!-- 2x2 Grid -->
-            <div class="layout-card" data-layout="grid-2x2">
-              <div class="layout-preview">
-                <div class="layout-cell"></div>
-                <div class="layout-cell"></div>
-                <div class="layout-cell"></div>
-                <div class="layout-cell"></div>
-              </div>
-              <span class="layout-name">2×2 Grid</span>
-            </div>
-
-            <!-- 3x3 Grid -->
-            <div class="layout-card" data-layout="grid-3x3">
-              <div class="layout-preview">
-                <div class="layout-cell"></div>
-                <div class="layout-cell"></div>
-                <div class="layout-cell"></div>
-                <div class="layout-cell"></div>
-                <div class="layout-cell"></div>
-                <div class="layout-cell"></div>
-                <div class="layout-cell"></div>
-                <div class="layout-cell"></div>
-                <div class="layout-cell"></div>
-              </div>
-              <span class="layout-name">3×3 Grid</span>
-            </div>
-
-            <!-- Asymmetric -->
-            <div class="layout-card" data-layout="asymmetric">
-              <div class="layout-preview asymmetric-preview">
-                <div class="layout-cell large"></div>
-                <div class="layout-cell"></div>
-                <div class="layout-cell"></div>
-              </div>
-              <span class="layout-name">Asymmetric</span>
-            </div>
-
-            <!-- Kaleidoscope -->
-            <div class="layout-card" data-layout="kaleidoscope">
-              <div class="layout-preview kaleidoscope-preview">
-                <div class="layout-cell small"></div>
-                <div class="layout-cell small"></div>
-                <div class="layout-cell small"></div>
-                <div class="layout-cell small"></div>
-                <div class="layout-cell small"></div>
-                <div class="layout-cell small"></div>
-                <div class="layout-cell small"></div>
-                <div class="layout-cell small"></div>
-              </div>
-              <span class="layout-name">Kaleidoscope</span>
-            </div>
-          </div>
-        </section>
-      </main>
-
-      <!-- Footer -->
-      <footer class="landing-footer">
-        Fully local. No internet required. Privacy first.
-      </footer>
+    <!-- Divider -->
+    <div class="landing-divider">
+      <span>Explore Layouts</span>
     </div>
+
+    <!-- Layouts Section -->
+    <section class="layouts-section">
+      <span class="layouts-label">Popular Arrangements</span>
+      <div class="layouts-grid">
+        <!-- 2x2 Grid -->
+        <div class="layout-card" data-layout="grid-2x2">
+          <div class="layout-preview">
+            <div class="layout-cell"></div>
+            <div class="layout-cell"></div>
+            <div class="layout-cell"></div>
+            <div class="layout-cell"></div>
+          </div>
+          <span class="layout-name">2×2 Grid</span>
+        </div>
+
+        <!-- 3x3 Grid -->
+        <div class="layout-card" data-layout="grid-3x3">
+          <div class="layout-preview grid-3x3">
+            <div class="layout-cell"></div>
+            <div class="layout-cell"></div>
+            <div class="layout-cell"></div>
+            <div class="layout-cell"></div>
+            <div class="layout-cell"></div>
+            <div class="layout-cell"></div>
+            <div class="layout-cell"></div>
+            <div class="layout-cell"></div>
+            <div class="layout-cell"></div>
+          </div>
+          <span class="layout-name">3×3 Grid</span>
+        </div>
+
+        <!-- Asymmetric -->
+        <div class="layout-card" data-layout="asymmetric">
+          <div class="layout-preview asymmetric-preview">
+            <div class="layout-cell large"></div>
+            <div class="layout-cell"></div>
+            <div class="layout-cell"></div>
+          </div>
+          <span class="layout-name">Asymmetric</span>
+        </div>
+
+        <!-- Kaleidoscope -->
+        <div class="layout-card" data-layout="kaleidoscope">
+          <div class="layout-preview">
+            <div class="layout-cell"></div>
+            <div class="layout-cell"></div>
+            <div class="layout-cell"></div>
+            <div class="layout-cell"></div>
+            <div class="layout-cell"></div>
+            <div class="layout-cell"></div>
+            <div class="layout-cell"></div>
+            <div class="layout-cell"></div>
+          </div>
+          <span class="layout-name">Kaleidoscope</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="landing-footer">
+      Fully local. No internet required. Privacy first.
+    </footer>
   </div>
 
   <!-- EDITOR VIEW -->
