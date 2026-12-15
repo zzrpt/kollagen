@@ -267,8 +267,12 @@ class KollageeApp {
     document.getElementById('editor').setAttribute('aria-hidden', 'false');
     this.currentView = 'editor';
     
+    // Initialize editor if not already done
+    if (!this.collage) {
+      this.initializeEditor();
+    }
+    
     console.log('→ Editor view', entryPoint, data);
-    // TODO: Initialize canvas and editor with data
   }
 
   /**
@@ -442,6 +446,182 @@ class KollageeApp {
   }
 
   /**
+   * Initialize editor with canvas and event listeners
+   */
+  initializeEditor() {
+    const canvasElement = document.getElementById('collage-canvas');
+    if (!canvasElement) {
+      console.error('Canvas element not found');
+      return;
+    }
+
+    // Initialize canvas
+    this.collage = new CollageCanvas(canvasElement);
+
+    // Set default layout
+    const defaultLayout = getLayout('grid_2x2', canvasElement.width, canvasElement.height);
+    this.collage.setLayout(defaultLayout);
+
+    // Setup editor event listeners
+    this.setupEditorListeners();
+
+    console.log('Editor initialized');
+  }
+
+  /**
+   * Setup editor-specific event listeners
+   */
+  setupEditorListeners() {
+    // Settings sliders
+    document.getElementById('border-width')?.addEventListener('input', (e) => {
+      this.collage.updateSettings('borderWidth', parseInt(e.target.value));
+      e.target.nextElementSibling.textContent = e.target.value + 'px';
+    });
+
+    document.getElementById('border-color')?.addEventListener('input', (e) => {
+      this.collage.updateSettings('borderColor', e.target.value);
+    });
+
+    document.getElementById('image-gap')?.addEventListener('input', (e) => {
+      this.collage.updateSettings('imageGap', parseInt(e.target.value));
+      e.target.nextElementSibling.textContent = e.target.value + 'px';
+    });
+
+    document.getElementById('corner-radius')?.addEventListener('input', (e) => {
+      this.collage.updateSettings('cornerRadius', parseInt(e.target.value));
+      e.target.nextElementSibling.textContent = e.target.value + 'px';
+    });
+
+    document.getElementById('bg-color')?.addEventListener('input', (e) => {
+      this.collage.updateSettings('backgroundColor', e.target.value);
+    });
+
+    document.getElementById('canvas-size')?.addEventListener('change', (e) => {
+      this.collage.updateSettings('canvasSize', e.target.value);
+    });
+
+    // Floating menu actions
+    document.querySelectorAll('.btn-action').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        const action = btn.dataset.action;
+        const menu = document.getElementById('floating-menu');
+        const imageIndex = parseInt(menu.dataset.selectedImage);
+        
+        if (isNaN(imageIndex)) return;
+
+        switch (action) {
+          case 'replace':
+            this.replaceImage(imageIndex);
+            break;
+          case 'rotate':
+            this.collage.rotateImage(imageIndex, 90);
+            break;
+          case 'flip':
+            this.collage.flipImage(imageIndex, 'x');
+            break;
+          case 'crop':
+            this.showAdjustmentPanel(imageIndex);
+            break;
+          case 'adjust':
+            this.showAdjustmentPanel(imageIndex);
+            break;
+          case 'remove':
+            this.collage.removeImage(imageIndex);
+            this.collage.hideFloatingMenu();
+            break;
+        }
+      });
+    });
+
+    // Adjustment panel sliders
+    document.getElementById('adj-zoom')?.addEventListener('input', (e) => {
+      const imageIndex = this.collage.selectedImageIndex;
+      if (imageIndex !== null) {
+        this.collage.updateImage(imageIndex, 'zoom', parseInt(e.target.value));
+        e.target.nextElementSibling.textContent = e.target.value + '%';
+      }
+    });
+
+    document.getElementById('adj-brightness')?.addEventListener('input', (e) => {
+      const imageIndex = this.collage.selectedImageIndex;
+      if (imageIndex !== null) {
+        this.collage.updateImage(imageIndex, 'brightness', parseInt(e.target.value));
+        e.target.nextElementSibling.textContent = e.target.value;
+      }
+    });
+
+    document.getElementById('adj-contrast')?.addEventListener('input', (e) => {
+      const imageIndex = this.collage.selectedImageIndex;
+      if (imageIndex !== null) {
+        this.collage.updateImage(imageIndex, 'contrast', parseInt(e.target.value));
+        e.target.nextElementSibling.textContent = e.target.value;
+      }
+    });
+
+    document.getElementById('adj-saturation')?.addEventListener('input', (e) => {
+      const imageIndex = this.collage.selectedImageIndex;
+      if (imageIndex !== null) {
+        this.collage.updateImage(imageIndex, 'saturation', parseInt(e.target.value));
+        e.target.nextElementSibling.textContent = e.target.value;
+      }
+    });
+
+    document.getElementById('adj-opacity')?.addEventListener('input', (e) => {
+      const imageIndex = this.collage.selectedImageIndex;
+      if (imageIndex !== null) {
+        this.collage.updateImage(imageIndex, 'opacity', parseInt(e.target.value));
+        e.target.nextElementSibling.textContent = e.target.value + '%';
+      }
+    });
+
+    document.getElementById('panel-close')?.addEventListener('click', () => {
+      this.hideAdjustmentPanel();
+    });
+  }
+
+  /**
+   * Show adjustment panel for selected image
+   */
+  showAdjustmentPanel(imageIndex) {
+    this.collage.selectImage(imageIndex);
+    const panel = document.getElementById('adjustment-panel');
+    if (panel) {
+      panel.setAttribute('aria-hidden', 'false');
+    }
+  }
+
+  /**
+   * Hide adjustment panel
+   */
+  hideAdjustmentPanel() {
+    const panel = document.getElementById('adjustment-panel');
+    if (panel) {
+      panel.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  /**
+   * Replace image in collage
+   */
+  replaceImage(imageIndex) {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          const imageUrl = event.target.result;
+          this.collage.addImage(imageUrl);
+        };
+        reader.readAsDataURL(file);
+      }
+    };
+    input.click();
+  }
+
+  /**
    * Load saved application state from localStorage
    */
   loadState() {
@@ -451,6 +631,11 @@ class KollageeApp {
 }
 
 // Initialize app when DOM is ready
-document.addEventListener('DOMContentLoaded', () => {
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => {
+    window.app = new KollageeApp();
+  });
+} else {
+  // DOM already loaded (might happen with defer)
   window.app = new KollageeApp();
-});
+}
