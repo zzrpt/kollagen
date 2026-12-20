@@ -61,6 +61,19 @@
   --text-tertiary: var(--color-neutral-400);
   --border-color: var(--color-neutral-700);
   --border-color-light: var(--color-neutral-800);
+  --landing-bar-bg: rgba(20, 29, 51, 0.7);
+  --landing-bar-border: rgba(204, 207, 216, 0.08);
+  --hero-background: linear-gradient(135deg, var(--color-neutral-900) 0%, rgba(65, 105, 255, 0.03) 100%);
+  --hero-title-gradient: linear-gradient(135deg, var(--color-primary-400) 0%, var(--color-primary-500) 50%, var(--color-primary-400) 100%);
+  --workspace-background: linear-gradient(135deg, var(--color-neutral-900) 0%, var(--color-neutral-950) 100%);
+  --workspace-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+  --toolbar-bg: rgba(18, 24, 38, 0.94);
+  --toolbar-border: rgba(255, 255, 255, 0.16);
+  --toolbar-hover: rgba(255, 255, 255, 0.14);
+  --crop-scrim: rgba(7, 11, 20, 0.65);
+  --slider-track: #64748b;
+  --button-primary-bg: #2563eb;
+  --button-primary-hover: #1d4ed8;
   
   /* ===== SPACING SCALE ===== */
   --spacing-0: 0;
@@ -228,39 +241,6 @@
   --focus-outline-offset: 2px;
   --focus-outline-color: var(--color-primary-500);
   --min-touch-target: 2.75rem;    /* 44px minimum for mobile */
-}
-
-/* ===== DARK MODE OVERRIDES ===== */
-@media (prefers-color-scheme: dark) {
-  :root {
-    /* Already set above as default */
-  }
-}
-
-/* Force light mode (not recommended for this design) */
-body[data-theme="light"] {
-  --bg-primary: #ffffff;
-  --bg-secondary: #f9fafb;
-  --bg-tertiary: #f3f4f6;
-  --text-primary: #0a0f1a;
-  --text-secondary: #3a3f52;
-  --text-tertiary: #6d7280;
-  --border-color: #e2e3e9;
-  --canvas-bg: #ffffff;
-  --grid-color: #e2e3e9;
-  --overlay-hover: rgba(0, 0, 0, 0.04);
-  --overlay-select: rgba(65, 105, 255, 0.08);
-
-  --color-primary-500: #2e52d4;
-  --color-primary-600: #1f36a8;
-
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08);
-  --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.1);
-  --shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.12);
-  --shadow-xl: 0 8px 24px rgba(0, 0, 0, 0.14);
-  --shadow-2xl: 0 12px 32px rgba(0, 0, 0, 0.16);
-
-  --shadow-focus: 0 0 0 2px #ffffff, 0 0 0 4px #2e52d4;
 }
 
 /* ===== HIGH CONTRAST MODE ===== */

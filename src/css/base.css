@@ -145,10 +145,10 @@ input[type="range"] {
   cursor: pointer;
 }
 
-input[type="range"]::-webkit-slider-track {
+input[type="range"]::-webkit-slider-runnable-track {
   width: 100%;
   height: var(--slider-track-height);
-  background: var(--border-color);
+  background: var(--slider-track);
   border-radius: 9999px;
   border: none;
 }
@@ -180,7 +180,7 @@ input[type="range"]::-webkit-slider-thumb:active {
 }
 
 input[type="range"]::-moz-range-track {
-  background: var(--border-color);
+  background: var(--slider-track);
   border-radius: 9999px;
   border: none;
   height: var(--slider-track-height);

@@ -18,83 +18,83 @@
 <body data-view="landing" data-theme="dark">
   <!-- LANDING PAGE -->
   <div id="landing" class="view" data-view-type="landing" aria-hidden="false">
-    <!-- Top Bar -->
-    <div class="landing-top-bar">
+    <header class="landing-top-bar">
       <div class="landing-top-bar-content">
-        <span class="landing-logo-mini">Kollageen</span>
-        <button class="theme-toggle-btn" id="theme-toggle" aria-label="Toggle theme">
-          <span class="toggle-icon" id="toggle-icon">◯</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- Hero Section - Full Height -->
-    <section class="landing-hero-full">
-      <div class="hero-content">
-        <h1 class="hero-title">Kollageen</h1>
-        <p class="hero-subtitle">Craft visual stories with refined image compositions</p>
-        <p class="hero-description">Create stunning collages with intuitive controls. High-resolution output, fully local, no compromises.</p>
-        <button class="cta-button" id="cta-start">Begin Creating</button>
-      </div>
-    </section>
-
-    <!-- Get Started Section -->
-    <section class="landing-cta">
-      <div class="cta-content">
-        <h2 class="cta-title">How to Start</h2>
-        <div class="cta-options">
-          <button class="cta-option entry-start-fresh" data-action="start-fresh">
-            <span class="option-label">Start Fresh</span>
-            <span class="option-desc">Choose your layout</span>
-          </button>
-          <button class="cta-option entry-browse" data-action="browse-files">
-            <span class="option-label">Upload Images</span>
-            <span class="option-desc">Select from your computer</span>
-          </button>
-          <button class="cta-option entry-drag-drop" data-action="drag-drop">
-            <span class="option-label">Drag & Drop</span>
-            <span class="option-desc">Drop files anywhere</span>
+        <div class="landing-brand">
+          <svg class="brand-mark" viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect x="2" y="2" width="10" height="10" rx="3"/><rect x="16" y="2" width="10" height="10" rx="3"/><rect x="2" y="16" width="10" height="10" rx="3"/><rect x="16" y="16" width="10" height="10" rx="3"/></svg>
+          <span class="landing-logo-mini">Kollageen</span>
+        </div>
+        <div class="landing-top-actions">
+          <span class="landing-private">PRIVATE BY DESIGN</span>
+          <button class="theme-toggle-btn" id="theme-toggle" aria-label="Toggle theme" title="Toggle theme">
+            <span class="toggle-icon" id="toggle-icon">◯</span>
           </button>
         </div>
       </div>
-    </section>
+    </header>
 
-    <!-- Layouts Section -->
-    <section class="landing-layouts">
-      <div class="layouts-content">
-        <h2 class="layouts-title">Layout Gallery</h2>
-        <div class="layouts-grid">
-          <div class="layout-item" data-layout="grid-2x2">
-            <div class="layout-preview grid-2x2-preview">
-              <div></div><div></div><div></div><div></div>
-            </div>
-            <span class="layout-title-small">2×2 Grid</span>
+    <main class="landing-main">
+      <div class="landing-start">
+        <section class="landing-intro" aria-labelledby="landing-title">
+          <p class="landing-eyebrow"><span aria-hidden="true"></span> A LITTLE SPACE FOR YOUR BIG IDEAS</p>
+          <h1 id="landing-title">Your images.<br><span>One beautiful story.</span></h1>
+          <p class="landing-description">Drag up to 20 images onto the page and watch your collage come together.</p>
+          <div class="landing-trust">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5c0 4.5 3.2 7.7 7.5 10 4.3-2.3 7.5-5.5 7.5-10V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>
+            <span>Fully local. Your images stay with you.</span>
           </div>
-          <div class="layout-item" data-layout="grid-3x3">
-            <div class="layout-preview grid-3x3-preview">
-              <div></div><div></div><div></div>
-              <div></div><div></div><div></div>
-              <div></div><div></div><div></div>
-            </div>
-            <span class="layout-title-small">3×3 Grid</span>
+        </section>
+
+        <section class="landing-dropzone" id="drag-drop-zone" aria-labelledby="dropzone-title">
+          <div class="drop-illustration" aria-hidden="true">
+            <span class="drop-sheet drop-sheet-back"></span>
+            <span class="drop-sheet drop-sheet-middle"></span>
+            <span class="drop-sheet drop-sheet-front">
+              <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21V7m-5 5 5-5 5 5"/><path d="M8 20v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+            </span>
           </div>
-          <div class="layout-item" data-layout="asymmetric">
-            <div class="layout-preview asymmetric-preview">
-              <div class="large"></div>
-              <div></div><div></div>
-            </div>
-            <span class="layout-title-small">Asymmetric</span>
+          <div class="drop-copy">
+            <span class="drop-eyebrow">YOUR NEXT CREATION STARTS HERE</span>
+            <h2 id="dropzone-title">Drop images or a collage</h2>
+            <p>Up to 20 images, or one .kollageen file.</p>
           </div>
-        </div>
+          <div class="landing-actions">
+            <button class="landing-browse" id="landing-browse" type="button" title="Choose up to 20 images from your device">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              Add images
+            </button>
+            <button class="landing-open" id="landing-open" type="button" title="Open an editable collage file">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3V7Z"/><path d="M12 17v-6m-3 3 3-3 3 3"/></svg>
+              Open collage
+            </button>
+          </div>
+          <p class="drop-hint">Browse files on your device</p>
+        </section>
       </div>
-    </section>
 
-    <!-- Footer -->
+      <section class="landing-layouts" aria-labelledby="layouts-title">
+        <div class="layouts-heading">
+          <div>
+            <p class="landing-eyebrow">A LITTLE HEAD START</p>
+            <h2 id="layouts-title">Start with a layout</h2>
+            <p class="layouts-description">Find your favorite composition, then make it your own.</p>
+          </div>
+          <span class="layouts-collection-label">THE LAYOUT COLLECTION <span aria-hidden="true">↘</span></span>
+        </div>
+        <nav class="layout-jump" aria-label="Jump to layouts by image count">
+          <span>IMAGES</span>
+          <div id="layout-jump-links"></div>
+        </nav>
+        <div id="layouts-gallery"></div>
+      </section>
+    </main>
+
     <footer class="landing-footer">
-      <p>Fully local • No internet required • Privacy focused</p>
+      <span>MADE FOR YOUR MOMENTS</span>
+      <span>NO ACCOUNT · NO UPLOADS · JUST CREATE</span>
     </footer>
 
-    <input type="file" id="file-input" multiple accept="image/*" style="display: none;">
+    <input type="file" id="file-input" multiple accept="image/*" hidden>
   </div>
 
   <!-- EDITOR VIEW -->
@@ -102,178 +102,299 @@
     <!-- Top Bar -->
     <header class="editor-header" role="banner">
       <div class="header-left">
-        <button class="btn btn-icon btn-menu" id="menu-btn" aria-label="Menu" aria-expanded="false">
-          <span class="icon">≡</span>
+        <button class="btn btn-icon btn-menu" id="menu-btn" aria-label="Collage menu" title="Collage menu" aria-expanded="false" aria-controls="menu-drawer">
+          <svg class="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
         </button>
         <div class="logo">Kollageen</div>
-        <button class="btn btn-icon btn-back" id="back-btn" aria-label="Back to home">
-          <span class="icon">←</span>
+        <button class="btn btn-icon btn-back" id="back-btn" aria-label="Back to home" title="Back to home">
+          <svg class="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M19 12H5m7-7-7 7 7 7"/></svg>
         </button>
       </div>
 
       <div class="header-right">
-        <button class="btn btn-icon btn-settings" id="settings-btn" aria-label="Settings" aria-expanded="false">
-          <span class="icon">⚙</span>
+        <nav class="header-actions" aria-label="Collage actions">
+          <div class="header-action-group" role="group" aria-label="Edit collage">
+            <button class="header-action" type="button" data-action="undo" aria-label="Undo" title="Undo (Ctrl/Cmd+Z)" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5 4 10l5 5"/><path d="M4 10h9a7 7 0 0 1 7 7"/></svg><span class="header-action-label">Undo</span></button>
+            <button class="header-action" type="button" data-action="redo" aria-label="Redo" title="Redo (Ctrl/Cmd+Shift+Z)" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 5 5-5 5"/><path d="M20 10h-9a7 7 0 0 0-7 7"/></svg><span class="header-action-label">Redo</span></button>
+            <button class="header-action" type="button" data-action="add-images" aria-label="Add images" title="Add images from your device"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="header-action-label">Add</span></button>
+            <button class="header-action" type="button" data-action="resize-canvas" aria-label="Resize canvas" title="Resize the collage canvas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M4 4l5 5m11-5-5 5m5 11-5-5M4 20l5-5"/></svg><span class="header-action-label">Resize</span></button>
+            <button class="header-action" type="button" data-action="apply-arrangement" aria-label="Apply arrangement" title="Choose an image arrangement"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18M3 12h18"/></svg><span class="header-action-label">Arrangement</span></button>
+          </div>
+          <div class="header-action-group header-project-actions" role="group" aria-label="Project files">
+            <button class="header-action" type="button" data-action="open-project" aria-label="Open collage" title="Open an editable collage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3V7Z"/><path d="M12 17v-6m-3 3 3-3 3 3"/></svg><span class="header-action-label">Open</span></button>
+            <button class="header-action" type="button" data-action="save-project" aria-label="Save collage" title="Save an editable collage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h12l3 3v15H4V3h1Zm3 0v6h8V3M8 21v-8h8v8"/></svg><span class="header-action-label">Save</span></button>
+            <button class="header-action" id="header-restore-local" type="button" data-action="restore-browser" aria-label="Restore browser save" title="Restore a previously saved browser project" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5m4-1v5l3 2"/></svg><span class="header-action-label">Restore</span></button>
+            <button class="btn btn-primary btn-export" id="export-btn" aria-label="Export collage" title="Export collage as an image">
+              <svg class="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V3m-4 4 4-4 4 4"/><path d="M5 11v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
+              <span class="label">Export</span>
+            </button>
+          </div>
+        </nav>
+        <div class="header-utilities" role="group" aria-label="Preferences">
+          <button class="btn btn-icon" id="shortcuts-btn" type="button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" aria-haspopup="dialog">?</button>
+        <button class="btn btn-icon btn-settings" id="settings-btn" aria-label="Settings" title="Collage settings" aria-expanded="false" aria-controls="settings-dropdown" aria-haspopup="dialog">
+          <svg class="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10.4 2h3.2l.6 2.2 1.7.7 2-1.1 2.3 2.3-1.1 2 .7 1.7 2.2.6v3.2l-2.2.6-.7 1.7 1.1 2-2.3 2.3-2-1.1-1.7.7-.6 2.2h-3.2l-.6-2.2-1.7-.7-2 1.1-2.3-2.3 1.1-2-.7-1.7-2.2-.6v-3.2l2.2-.6.7-1.7-1.1-2 2.3-2.3 2 1.1 1.7-.7z"/><circle cx="12" cy="12" r="2.7"/></svg>
         </button>
-        <button class="btn btn-primary btn-export" id="export-btn" aria-label="Export collage">
-          <span class="icon">↓</span>
-          <span class="label">Export</span>
+        <button class="btn btn-icon" id="editor-theme-toggle" type="button" aria-label="Toggle theme" title="Toggle theme">
+          <svg class="header-icon theme-icon theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
+          <svg class="header-icon theme-icon theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></svg>
         </button>
+        </div>
       </div>
     </header>
 
     <!-- Main Canvas Area -->
-    <main class="editor-main" role="main">
+    <main class="editor-main" id="editor-main" role="main">
       <div class="canvas-wrapper">
-        <canvas id="collage-canvas" class="collage-canvas"></canvas>
+        <canvas id="collage-canvas" class="collage-canvas" tabindex="0" aria-label="Collage canvas. Click an image to select it, double-click to crop, or drag it onto another to swap. On touch screens, double-tap to crop or hold before dragging. Use arrow keys to select an image, Enter to focus its edit button, C to crop, or G to toggle the grid." title="Double-click an image to crop; drag it onto another to swap. Press G to toggle the grid."></canvas>
+        <div class="separator-guide" id="separator-guide" aria-hidden="true" hidden></div>
+        <div class="separator-controls" id="separator-controls" role="group" aria-label="Separator controls" hidden>
+          <svg class="separator-connectors" aria-hidden="true"></svg>
+          <span class="separator-limit-message" role="status">Limit reached — sections must remain convex.</span>
+          <button type="button" class="separator-handle separator-center" aria-label="Move separator" title="Drag to move the separator; use arrow keys for precision"><span aria-hidden="true">⋮⋮</span></button>
+        </div>
         <div class="canvas-overlay" id="canvas-overlay"></div>
+        <div class="image-swap-outline image-swap-source" id="image-swap-source" aria-hidden="true" hidden></div>
+        <div class="image-swap-outline image-swap-target" id="image-swap-target" aria-hidden="true" hidden></div>
+        <canvas class="image-swap-preview" id="image-swap-preview" aria-hidden="true" hidden></canvas>
+        <button class="image-edit-trigger" id="image-edit-trigger" type="button" aria-label="Edit image" title="Edit image" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>
+        </button>
       </div>
+      <input type="file" id="add-image-input" accept="image/*" hidden>
+      <input type="file" id="bulk-image-input" accept="image/*" multiple hidden>
     </main>
 
-    <!-- Settings Dropdown (Hidden by default) -->
-    <div class="settings-dropdown" id="settings-dropdown" aria-hidden="true" role="menu">
-      <div class="settings-panel">
-        <!-- Border & Spacing Section -->
-        <section class="settings-section">
-          <h3 class="settings-title">Border & Spacing</h3>
-          
+    <footer class="editor-status" aria-label="Collage information">
+      <span><span class="status-label">Dimensions</span> <strong id="status-dimensions">1920 × 1080 px</strong></span>
+      <span><span class="status-label">Resolution</span> <strong id="status-resolution">2.07 MP</strong></span>
+      <span><strong id="status-images">0 images</strong></span>
+    </footer>
+
+    <div class="floating-action-menu" id="floating-menu" aria-hidden="true">
+      <section class="image-control-panel" role="dialog" aria-modal="true" aria-label="Image controls">
+        <div class="image-control-grid">
+          <button class="image-controls-close" id="image-controls-close" type="button" aria-label="Close image controls" title="Close image controls">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>
+          <button class="btn btn-icon btn-action merge-up" type="button" data-action="merge" data-merge-direction="up" title="Merge up · discards neighbors" aria-label="Merge up, discarding neighboring images" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
+          </button>
+          <button class="btn btn-icon btn-action merge-left" type="button" data-action="merge" data-merge-direction="left" title="Merge left · discards neighbors" aria-label="Merge left, discarding neighboring images" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg>
+          </button>
+          <div class="image-control-actions">
+            <button class="btn btn-icon btn-action" type="button" data-action="crop" title="Crop image (C)" aria-label="Crop image" aria-keyshortcuts="C">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v12a3 3 0 0 0 3 3h12M3 6h12a3 3 0 0 1 3 3v12"/></svg>
+            </button>
+            <button class="btn btn-icon btn-action" type="button" data-action="adjust" title="Adjust and transform" aria-label="Adjust and transform image">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h8m4 0h4M4 17h3m4 0h9"/><circle cx="14" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+            </button>
+            <button class="btn btn-icon btn-action" type="button" data-action="replace" title="Replace image" aria-label="Replace image">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 17 5-5 3 3 3-3 5 5"/></svg>
+            </button>
+            <button class="btn btn-icon btn-action" type="button" data-action="split" title="Break apart · duplicates image" aria-label="Break section apart, duplicating this image" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M3 12h18"/></svg>
+            </button>
+            <button class="btn btn-icon btn-action btn-danger" type="button" data-action="remove" title="Remove image" aria-label="Remove image">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-9 0 1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M10 11v6m4-6v6"/></svg>
+            </button>
+          </div>
+          <button class="btn btn-icon btn-action merge-right" type="button" data-action="merge" data-merge-direction="right" title="Merge right · discards neighbors" aria-label="Merge right, discarding neighboring images" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+          </button>
+          <button class="btn btn-icon btn-action merge-down" type="button" data-action="merge" data-merge-direction="down" title="Merge down · discards neighbors" aria-label="Merge down, discarding neighboring images" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Settings pane -->
+    <div class="settings-dropdown" id="settings-dropdown" aria-hidden="true">
+      <div class="settings-panel" role="dialog" aria-labelledby="settings-heading" aria-describedby="settings-description">
+        <header class="settings-header">
+          <div>
+            <span class="settings-eyebrow">YOUR COMPOSITION</span>
+            <h2 id="settings-heading">Collage settings</h2>
+            <p id="settings-description">Fine-tune your canvas and finishing details.</p>
+          </div>
+          <button class="btn btn-icon settings-close-icon" id="settings-dismiss" type="button" aria-label="Close settings" title="Close settings">✕</button>
+        </header>
+        <div class="settings-content">
+        <section class="settings-section settings-canvas">
+          <div class="settings-section-heading">
+            <div><h3 class="settings-title">Canvas size</h3><p>Choose an output size for your collage.</p></div>
+            <span class="settings-dimensions" id="canvas-dimensions" aria-live="polite">1920 × 1080 px</span>
+          </div>
+          <fieldset class="preset-fieldset">
+            <legend>Size preset</legend>
+            <div class="preset-grid">
+              <label class="preset-card" title="Set the canvas to Full HD, 1920 by 1080 pixels"><input type="radio" name="canvas-preset" value="web-1920x1080" checked><span><strong>Full HD</strong><small>1920 × 1080</small></span></label>
+              <label class="preset-card" title="Set the canvas to HD, 1280 by 720 pixels"><input type="radio" name="canvas-preset" value="web-1280x720"><span><strong>HD</strong><small>1280 × 720</small></span></label>
+              <label class="preset-card" title="Set the canvas to a 1080-pixel square"><input type="radio" name="canvas-preset" value="insta-square"><span><strong>Square</strong><small>1080 × 1080</small></span></label>
+              <label class="preset-card" title="Set the canvas to 1080 by 1920 pixels"><input type="radio" name="canvas-preset" value="insta-story"><span><strong>Story</strong><small>1080 × 1920</small></span></label>
+              <label class="preset-card" title="Set the canvas to A4 at 300 dpi"><input type="radio" name="canvas-preset" value="print-a4-300"><span><strong>A4 print</strong><small>300 dpi</small></span></label>
+              <label class="preset-card" title="Set the canvas to A3 at 300 dpi"><input type="radio" name="canvas-preset" value="print-a3-300"><span><strong>A3 print</strong><small>300 dpi</small></span></label>
+              <label class="preset-card" title="Enter custom canvas dimensions"><input type="radio" name="canvas-preset" value="custom"><span><strong>Custom</strong><small>Your dimensions</small></span></label>
+            </div>
+          </fieldset>
+          <div class="orientation-row">
+            <div><span class="settings-label">Orientation</span><p>Switch the canvas direction.</p></div>
+            <fieldset class="orientation-control" id="canvas-orientation">
+              <legend class="sr-only">Canvas orientation</legend>
+              <label title="Use landscape orientation"><input type="radio" name="canvas-orientation" value="landscape"><span>Landscape</span></label>
+              <label title="Use portrait orientation"><input type="radio" name="canvas-orientation" value="portrait"><span>Portrait</span></label>
+            </fieldset>
+          </div>
+          <form id="custom-size-form" class="custom-size" novalidate hidden>
+            <div class="custom-size-fields">
+              <label>Width <span>px</span><input id="custom-width" type="number" min="1" max="8192" step="1" required inputmode="numeric" title="Canvas width in pixels"></label>
+              <span class="dimension-cross" aria-hidden="true">×</span>
+              <label>Height <span>px</span><input id="custom-height" type="number" min="1" max="8192" step="1" required inputmode="numeric" title="Canvas height in pixels"></label>
+              <button class="btn btn-secondary" type="submit" title="Apply the custom canvas dimensions">Apply size</button>
+            </div>
+            <p>Up to 8192 px per side and 16.7 megapixels total.</p>
+            <p id="custom-size-error" class="custom-size-error" role="alert" hidden></p>
+          </form>
+        </section>
+
+        <section class="settings-section settings-finishing">
+          <div class="settings-section-heading"><div><h3 class="settings-title">Border & spacing</h3><p>Set the outer frame and the space between images.</p></div></div>
           <div class="settings-row">
-            <label for="border-width">Border Width</label>
+            <label for="border-color">Border & gap color</label>
+            <div class="color-control" title="Choose the border and gap color"><input type="color" id="border-color" class="color-picker" value="#ffffff" aria-label="Border and gap color"><span>Choose a color</span></div>
+          </div>
+
+          <div class="settings-row">
+            <label for="border-width">Outer border</label>
             <div class="slider-group">
-              <input type="range" id="border-width" class="slider" min="0" max="50" value="15" aria-label="Border width slider">
+              <input type="range" id="border-width" class="slider" min="0" max="100" value="15" aria-label="Outer border width" title="Adjust the outer border width">
               <span class="slider-value">15px</span>
             </div>
           </div>
 
           <div class="settings-row">
-            <label for="border-color">Border Color</label>
-            <input type="color" id="border-color" class="color-picker" value="#ffffff" aria-label="Border color picker">
-          </div>
-
-          <div class="settings-row">
-            <label for="image-gap">Image Gap</label>
+            <label for="image-gap">Image gap</label>
             <div class="slider-group">
-              <input type="range" id="image-gap" class="slider" min="0" max="40" value="10" aria-label="Image gap slider">
-              <span class="slider-value">10px</span>
+              <input type="range" id="image-gap" class="slider" min="0" max="100" value="15" aria-label="Image gap slider" title="Adjust the space between images">
+              <span class="slider-value">15px</span>
             </div>
           </div>
+
+          <label class="grid-toggle spacing-link" for="link-spacing" title="Link or unlink border and gap widths">
+            <span><strong>Link border and gap</strong><small>Adjust either to set both to the same width.</small></span>
+            <input type="checkbox" id="link-spacing" role="switch" checked>
+            <span class="switch-track" aria-hidden="true"></span>
+          </label>
 
           <div class="settings-row">
             <label for="corner-radius">Corner Radius</label>
             <div class="slider-group">
-              <input type="range" id="corner-radius" class="slider" min="0" max="20" value="0" aria-label="Corner radius slider">
+              <input type="range" id="corner-radius" class="slider" min="0" max="1000" value="0" aria-label="Corner radius slider" title="Adjust the image corner radius">
               <span class="slider-value">0px</span>
             </div>
           </div>
         </section>
 
-        <!-- Canvas Section -->
-        <section class="settings-section">
-          <h3 class="settings-title">Canvas</h3>
-          
-          <div class="settings-row">
-            <label for="bg-color">Background</label>
-            <input type="color" id="bg-color" class="color-picker" value="#000000" aria-label="Background color picker">
-          </div>
-
-          <div class="settings-row">
-            <label for="canvas-size">Canvas Size</label>
-            <select id="canvas-size" class="select" aria-label="Canvas size selector">
-              <option value="web-1920x1080">Web (1920×1080)</option>
-              <option value="web-1280x720">Web (1280×720)</option>
-              <option value="print-a4-300">Print (A4, 300dpi)</option>
-              <option value="print-a3-300">Print (A3, 300dpi)</option>
-              <option value="insta-square">Instagram (1080×1080)</option>
-              <option value="insta-story">Instagram Story (1080×1920)</option>
-            </select>
-          </div>
-
-          <div class="settings-row checkbox">
-            <label>
-              <input type="checkbox" id="show-grid">
-              <span>Show Grid Lines</span>
-            </label>
-          </div>
+        <section class="settings-section settings-guides">
+          <label class="grid-toggle" for="show-grid" title="Show or hide composition guides">
+            <span><strong>Grid lines</strong><small>16 × 16 composition guide. Press G to toggle. Junctions snap to it even when hidden; it is never exported.</small></span>
+            <input type="checkbox" id="show-grid" role="switch">
+            <span class="switch-track" aria-hidden="true"></span>
+          </label>
         </section>
-
-        <!-- Appearance Section -->
-        <section class="settings-section">
-          <h3 class="settings-title">Appearance</h3>
-          
-          <div class="settings-row">
-            <label for="theme-selector">Theme</label>
-            <select id="theme-selector" class="select" aria-label="Theme selector">
-              <option value="system">System</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-          </div>
-
-          <div class="settings-row checkbox">
-            <label>
-              <input type="checkbox" id="show-guides">
-              <span>Show Guides</span>
-            </label>
-          </div>
-        </section>
-
-        <!-- Footer -->
+        </div>
         <div class="settings-footer">
-          <button class="btn btn-secondary" id="settings-close">Close</button>
+          <span>Changes are applied instantly</span>
+          <button class="btn btn-primary" id="settings-close" type="button" title="Close settings and keep changes">Done</button>
         </div>
       </div>
     </div>
 
-    <!-- Floating Action Menu (Hidden by default) -->
-    <div class="floating-action-menu" id="floating-menu" aria-hidden="true" role="menu">
-      <button class="btn btn-icon btn-action" data-action="replace" aria-label="Replace image">
-        <span class="icon">↻</span>
-        <span class="label">Replace</span>
-      </button>
-      <button class="btn btn-icon btn-action" data-action="rotate" aria-label="Rotate image">
-        <span class="icon">↻</span>
-        <span class="label">Rotate</span>
-      </button>
-      <button class="btn btn-icon btn-action" data-action="flip" aria-label="Flip image">
-        <span class="icon">⟷</span>
-        <span class="label">Flip</span>
-      </button>
-      <button class="btn btn-icon btn-action" data-action="crop" aria-label="Crop image">
-        <span class="icon">⬜</span>
-        <span class="label">Crop</span>
-      </button>
-      <button class="btn btn-icon btn-action" data-action="adjust" aria-label="Advanced adjustments">
-        <span class="icon">⚙</span>
-        <span class="label">Adjust</span>
-      </button>
-      <button class="btn btn-icon btn-action btn-danger" data-action="remove" aria-label="Remove image">
-        <span class="icon">×</span>
-        <span class="label">Remove</span>
-      </button>
+    <div class="crop-frame" id="crop-frame" aria-hidden="true"><div class="crop-grid"></div></div>
+    <div class="crop-toolbar" id="crop-panel" aria-hidden="true" role="group" aria-label="Crop controls">
+      <div class="crop-instructions"><strong>Crop image</strong><span>Drag to move · Scroll or pinch to zoom · Twist to rotate</span></div>
+      <button type="button" class="btn btn-secondary" id="crop-cancel" title="Cancel crop and discard changes">Cancel</button>
+      <button type="button" class="btn btn-primary" id="crop-done" title="Keep crop changes">Done</button>
     </div>
 
-    <!-- Adjustment Panel (Hidden by default) -->
-    <div class="adjustment-panel" id="adjustment-panel" aria-hidden="true">
+    <div class="resize-frame" id="resize-frame" aria-hidden="true">
+      <button type="button" class="resize-handle resize-nw" data-edge="nw" aria-label="Resize from top left" title="Resize from top left"></button>
+      <button type="button" class="resize-handle resize-n" data-edge="n" aria-label="Resize from top" title="Resize from top"></button>
+      <button type="button" class="resize-handle resize-ne" data-edge="ne" aria-label="Resize from top right" title="Resize from top right"></button>
+      <button type="button" class="resize-handle resize-e" data-edge="e" aria-label="Resize from right" title="Resize from right"></button>
+      <button type="button" class="resize-handle resize-se" data-edge="se" aria-label="Resize from bottom right" title="Resize from bottom right"></button>
+      <button type="button" class="resize-handle resize-s" data-edge="s" aria-label="Resize from bottom" title="Resize from bottom"></button>
+      <button type="button" class="resize-handle resize-sw" data-edge="sw" aria-label="Resize from bottom left" title="Resize from bottom left"></button>
+      <button type="button" class="resize-handle resize-w" data-edge="w" aria-label="Resize from left" title="Resize from left"></button>
+    </div>
+    <section class="resize-panel" id="resize-panel" aria-hidden="true" role="dialog" aria-labelledby="resize-title">
       <div class="panel-header">
-        <h3>Adjustments</h3>
-        <button class="btn btn-icon btn-close" id="panel-close" aria-label="Close adjustment panel">
+        <h3 id="resize-title">Resize canvas</h3>
+        <button class="btn btn-icon" id="resize-cancel" type="button" aria-label="Cancel resize" title="Cancel resize and restore the previous dimensions">✕</button>
+      </div>
+      <div class="panel-content">
+      <p class="resize-hint">Drag the edges or corners. Images reframe automatically.</p>
+      <form id="resize-size-form" novalidate>
+        <div class="resize-fields">
+          <label for="resize-width">Width <span>px</span><input id="resize-width" type="number" min="1" max="8192" step="1" required inputmode="numeric" title="Canvas width in pixels"></label>
+          <span aria-hidden="true">×</span>
+          <label for="resize-height">Height <span>px</span><input id="resize-height" type="number" min="1" max="8192" step="1" required inputmode="numeric" title="Canvas height in pixels"></label>
+        </div>
+        <label class="resize-constraint"><input id="resize-constrain" type="checkbox" checked> Lock aspect ratio for typed dimensions</label>
+        <p id="resize-error" class="resize-error" role="alert" hidden></p>
+      </form>
+      </div>
+      <div class="panel-footer resize-panel-footer">
+        <span>Arrow keys adjust a focused handle · Esc cancels</span>
+        <button class="btn btn-primary" id="resize-done" type="button" title="Keep the new canvas dimensions">Done</button>
+      </div>
+    </section>
+
+    <section class="arrangement-panel" id="arrangement-panel" aria-hidden="true" role="dialog" aria-labelledby="arrangement-title" aria-describedby="arrangement-description">
+      <div class="panel-header">
+        <h3 id="arrangement-title">Apply arrangement</h3>
+        <button class="btn btn-icon" id="arrangement-close" type="button" aria-label="Close arrangements" title="Close arrangements">✕</button>
+      </div>
+      <div class="panel-content">
+        <p class="arrangement-description" id="arrangement-description">Choose a layout for your images. Your images and edits stay the same.</p>
+        <p class="arrangement-count" id="arrangement-count"></p>
+        <div class="arrangement-grid" id="arrangement-grid"></div>
+        <button class="btn btn-secondary arrangement-reset" id="arrangement-reset" type="button" title="Restore the default image arrangement">Reset to grid</button>
+      </div>
+    </section>
+
+    <!-- Adjustment Panel (Hidden by default) -->
+    <section class="adjustment-panel" id="adjustment-panel" aria-hidden="true" role="dialog" aria-labelledby="adjustment-title">
+      <div class="panel-header">
+        <h3 id="adjustment-title">Adjust & transform</h3>
+        <button class="btn btn-icon btn-close" id="panel-close" aria-label="Close adjust and transform" title="Close adjust and transform">
           <span class="icon">✕</span>
         </button>
       </div>
 
       <div class="panel-content">
-        <div class="settings-row">
-          <label for="adj-zoom">Zoom</label>
-          <div class="slider-group">
-            <input type="range" id="adj-zoom" class="slider" min="50" max="200" value="100" aria-label="Image zoom slider">
-            <span class="slider-value">100%</span>
-          </div>
+        <div class="adjustment-section-heading"><h4>Transform</h4><button type="button" class="crop-reset" id="crop-reset" title="Reset crop and transform">Reset</button></div>
+        <div class="crop-control">
+          <div class="crop-control-label"><label for="crop-zoom">Zoom</label><output id="crop-zoom-value" for="crop-zoom" aria-live="off">100%</output></div>
+          <input type="range" id="crop-zoom" class="slider" min="50" max="400" value="100" title="Adjust image zoom">
         </div>
-
+        <div class="crop-control">
+          <div class="crop-control-label"><label for="crop-rotation">Rotation</label><output id="crop-rotation-value" for="crop-rotation" aria-live="off">0°</output></div>
+          <input type="range" id="crop-rotation" class="slider" min="-180" max="180" value="0" title="Rotate the image">
+        </div>
+        <div class="crop-actions" role="group" aria-label="Rotate and flip">
+          <button type="button" class="crop-action" id="crop-rotate-left" aria-label="Rotate left 90 degrees" title="Rotate left 90°">↶ <span>90°</span></button>
+          <button type="button" class="crop-action" id="crop-rotate-right" aria-label="Rotate right 90 degrees" title="Rotate right 90°">↷ <span>90°</span></button>
+          <button type="button" class="crop-action" id="crop-flip-x" aria-label="Flip horizontally" aria-pressed="false" title="Flip horizontally">↔</button>
+          <button type="button" class="crop-action" id="crop-flip-y" aria-label="Flip vertically" aria-pressed="false" title="Flip vertically">↕</button>
+        </div>
+        <div class="adjustment-section-heading"><h4>Color</h4><button class="crop-reset" id="reset-adjustments" type="button" title="Reset color adjustments for this image">Reset</button></div>
         <div class="settings-row">
           <label for="adj-brightness">Brightness</label>
           <div class="slider-group">
-            <input type="range" id="adj-brightness" class="slider" min="-100" max="100" value="0" aria-label="Brightness slider">
+            <input type="range" id="adj-brightness" class="slider" min="-100" max="100" value="0" aria-label="Brightness slider" title="Adjust image brightness">
             <span class="slider-value">0</span>
           </div>
         </div>
@@ -281,7 +402,7 @@
         <div class="settings-row">
           <label for="adj-contrast">Contrast</label>
           <div class="slider-group">
-            <input type="range" id="adj-contrast" class="slider" min="-100" max="100" value="0" aria-label="Contrast slider">
+            <input type="range" id="adj-contrast" class="slider" min="-100" max="100" value="0" aria-label="Contrast slider" title="Adjust image contrast">
             <span class="slider-value">0</span>
           </div>
         </div>
@@ -289,7 +410,7 @@
         <div class="settings-row">
           <label for="adj-saturation">Saturation</label>
           <div class="slider-group">
-            <input type="range" id="adj-saturation" class="slider" min="-100" max="100" value="0" aria-label="Saturation slider">
+            <input type="range" id="adj-saturation" class="slider" min="-100" max="100" value="0" aria-label="Saturation slider" title="Adjust image saturation">
             <span class="slider-value">0</span>
           </div>
         </div>
@@ -297,56 +418,120 @@
         <div class="settings-row">
           <label for="adj-opacity">Opacity</label>
           <div class="slider-group">
-            <input type="range" id="adj-opacity" class="slider" min="0" max="100" value="100" aria-label="Opacity slider">
+            <input type="range" id="adj-opacity" class="slider" min="0" max="100" value="100" aria-label="Opacity slider" title="Adjust image opacity">
             <span class="slider-value">100%</span>
           </div>
         </div>
       </div>
 
-      <div class="panel-footer">
-        <button class="btn btn-secondary" id="reset-adjustments">↻ Reset All</button>
-      </div>
-    </div>
+    </section>
 
     <!-- Menu Drawer (Hidden by default) -->
-    <nav class="menu-drawer" id="menu-drawer" aria-hidden="true" role="navigation">
+    <nav class="menu-drawer" id="menu-drawer" aria-hidden="true" aria-label="Collage menu">
       <div class="menu-header">
-        <h2>Menu</h2>
-        <button class="btn btn-icon btn-close" aria-label="Close menu">
+        <div><span class="menu-eyebrow">YOUR WORKSPACE</span><h2>Collage menu</h2></div>
+        <button class="btn btn-icon btn-close" aria-label="Close menu" title="Close collage menu">
           <span class="icon">✕</span>
         </button>
       </div>
-      
-      <ul class="menu-list" role="menu">
-        <li role="none"><button class="menu-item" data-action="new-project" role="menuitem">New Project</button></li>
-        <li role="none"><button class="menu-item" data-action="open-project" role="menuitem">Open Project</button></li>
-        <li role="none"><button class="menu-item" data-action="save-project" role="menuitem">Save Project</button></li>
-        <li role="none"><hr></li>
-        <li role="none"><button class="menu-item" data-action="undo" role="menuitem">Undo</button></li>
-        <li role="none"><button class="menu-item" data-action="redo" role="menuitem">Redo</button></li>
-        <li role="none"><hr></li>
-        <li role="none"><button class="menu-item" data-action="show-shortcuts" role="menuitem">Keyboard Shortcuts</button></li>
-        <li role="none"><button class="menu-item" data-action="show-about" role="menuitem">About Kollageen</button></li>
+
+      <ul class="menu-list">
+        <li class="menu-section-label">Collage</li>
+        <li><button class="menu-item" type="button" data-action="add-images" title="Add images from your device"><span class="menu-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span><strong>Add images</strong><small>Choose images from your device</small></span></button></li>
+        <li><button class="menu-item" type="button" data-action="resize-canvas" title="Resize the collage canvas"><span class="menu-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M4 4l5 5m11-5-5 5m5 11-5-5M4 20l5-5"/></svg></span><span><strong>Resize canvas</strong><small>Drag to change the dimensions</small></span></button></li>
+        <li><button class="menu-item" type="button" data-action="apply-arrangement" title="Choose an image arrangement"><span class="menu-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18M3 12h18"/></svg></span><span><strong>Apply arrangement</strong><small>Choose a layout or reset to grid</small></span></button></li>
+        <li class="menu-section-label">Project files</li>
+        <li><button class="menu-item" type="button" data-action="open-project" title="Open an editable collage file"><span class="menu-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3V7Z"/><path d="M12 17v-6m-3 3 3-3 3 3"/></svg></span><span><strong>Open collage</strong><small>Continue an editable project</small></span></button></li>
+        <li><button class="menu-item" type="button" data-action="save-project" title="Download an editable collage file"><span class="menu-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h12l3 3v15H4V3h1Zm3 0v6h8V3M8 21v-8h8v8"/></svg></span><span><strong>Save collage</strong><small>Download an editable project</small></span></button></li>
+        <li id="menu-restore-local" hidden><button class="menu-item" type="button" data-action="restore-browser" title="Restore a previously saved browser project"><span class="menu-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5m4-1v5l3 2"/></svg></span><span><strong>Restore browser save</strong><small>Open a previously saved project</small></span></button></li>
+        <li><button class="menu-item" type="button" data-action="export" title="Export the collage as a PNG or JPEG"><span class="menu-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-4 4 4-4 4 4M5 11v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></span><span><strong>Export</strong><small>Download a PNG or JPEG</small></span></button></li>
+        <li class="menu-section-label">Preferences</li>
+        <li><button class="menu-item" type="button" data-action="settings" title="Open collage settings"><span class="menu-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.4 2h3.2l.6 2.2 1.7.7 2-1.1 2.3 2.3-1.1 2 .7 1.7 2.2.6v3.2l-2.2.6-.7 1.7 1.1 2-2.3 2.3-2-1.1-1.7.7-.6 2.2h-3.2l-.6-2.2-1.7-.7-2 1.1-2.3-2.3 1.1-2-.7-1.7-2.2-.6v-3.2l2.2-.6.7-1.7-1.1-2 2.3-2.3 2 1.1 1.7-.7z"/><circle cx="12" cy="12" r="2.7"/></svg></span><span><strong>Settings</strong><small>Canvas, border and spacing</small></span></button></li>
+        <li><button class="menu-item" id="menu-theme-toggle" type="button" data-action="theme" title="Toggle theme"><span class="menu-item-icon">
+          <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
+          <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z"/></svg>
+        </span><span><strong id="menu-theme-label">Theme</strong><small>Change the appearance</small></span></button></li>
+        <li><button class="menu-item" type="button" data-action="shortcuts" title="View keyboard shortcuts"><span class="menu-item-icon" aria-hidden="true">?</span><span><strong>Keyboard shortcuts</strong><small>View editing shortcuts</small></span></button></li>
+        <li><button class="menu-item" type="button" data-action="home" title="Return to the landing page"><span class="menu-item-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg></span><span><strong>Back to home</strong><small>Return to the start page</small></span></button></li>
       </ul>
+      <p class="menu-note">Your collage stays on your device.</p>
     </nav>
   </div>
 
+  <input type="file" id="project-file-input" hidden>
+  <div class="modal drop-confirmation" id="home-confirm-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="home-confirm-title" aria-describedby="home-confirm-description">
+    <div class="modal-content">
+      <div class="modal-header"><h2 id="home-confirm-title">Return to home?</h2></div>
+      <div class="modal-body"><p id="home-confirm-description">Returning home discards this collage and its undo history. Save it as a collage file first if you want to keep it.</p></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="home-cancel" type="button" title="Stay in the editor">Stay in editor</button>
+        <button class="btn btn-primary" id="home-confirm" type="button" title="Return to the home page">Return to home</button>
+      </div>
+    </div>
+  </div>
+  <div class="modal drop-confirmation" id="reset-grid-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="reset-grid-title" aria-describedby="reset-grid-description">
+    <div class="modal-content">
+      <div class="modal-header"><h2 id="reset-grid-title">Reset the arrangement?</h2></div>
+      <div class="modal-body"><p id="reset-grid-description">This replaces your current arrangement with the default for these images. Your images, edits, and canvas settings will stay the same.</p></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="reset-grid-cancel" type="button" title="Keep the current arrangement">Cancel</button>
+        <button class="btn btn-primary" id="reset-grid-confirm" type="button" title="Restore the default arrangement">Reset to grid</button>
+      </div>
+    </div>
+  </div>
+  <div class="modal drop-confirmation" id="remove-confirm-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="remove-confirm-title" aria-describedby="remove-confirm-description">
+    <div class="modal-content">
+      <div class="modal-header"><h2 id="remove-confirm-title">Reset the arrangement?</h2></div>
+      <div class="modal-body"><p id="remove-confirm-description">Removing this image requires rearranging the collage and resetting its merged sections. Your other images and edits will remain.</p></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="remove-cancel" type="button" title="Keep the image and arrangement">Cancel</button>
+        <button class="btn btn-primary" id="remove-confirm" type="button" title="Remove the image and reset the arrangement">Remove and rearrange</button>
+      </div>
+    </div>
+  </div>
+  <div class="modal drop-confirmation" id="project-confirm-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="project-confirm-title" aria-describedby="project-confirm-description">
+    <div class="modal-content">
+      <div class="modal-header"><h2 id="project-confirm-title">Open another collage?</h2></div>
+      <div class="modal-body"><p id="project-confirm-description">This replaces your current collage. Save it first if you want to keep it.</p></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="project-cancel" type="button" title="Keep the current collage">Cancel</button>
+        <button class="btn btn-primary" id="project-confirm" type="button" title="Open the selected collage">Open collage</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal drop-confirmation" id="drop-confirm-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="drop-confirm-title" aria-describedby="drop-confirm-description">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="drop-confirm-title">Add images to your collage?</h2>
+      </div>
+      <div class="modal-body">
+        <p id="drop-confirm-description" aria-live="polite"></p>
+        <p class="drop-confirm-note" id="drop-confirm-note"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="drop-cancel" type="button" title="Do not add the dropped images">Cancel</button>
+        <button class="btn btn-primary" id="drop-confirm" type="button" title="Add the dropped images to the collage">Add images</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Keyboard Shortcuts Help Modal -->
-  <div class="modal" id="shortcuts-modal" aria-hidden="true" role="dialog" aria-labelledby="shortcuts-title">
+  <div class="modal" id="shortcuts-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
     <div class="modal-content">
       <div class="modal-header">
         <h2 id="shortcuts-title">Keyboard Shortcuts</h2>
-        <button class="btn btn-icon btn-close" aria-label="Close modal">✕</button>
+        <button class="btn btn-icon btn-close" id="shortcuts-close" aria-label="Close modal" title="Close keyboard shortcuts">✕</button>
       </div>
       <div class="modal-body">
         <div class="shortcuts-grid">
           <div class="shortcut-item">
-            <kbd>Ctrl/⌘ + Z</kbd>
-            <span>Undo</span>
+            <kbd>C</kbd>
+            <span>Crop selected image</span>
           </div>
           <div class="shortcut-item">
-            <kbd>Ctrl/⌘ + Shift + Z</kbd>
-            <span>Redo</span>
+            <kbd>Ctrl/⌘ + S</kbd>
+            <span>Save collage</span>
           </div>
           <div class="shortcut-item">
             <kbd>Ctrl/⌘ + E</kbd>
@@ -357,24 +542,60 @@
             <span>Remove selected image</span>
           </div>
           <div class="shortcut-item">
-            <kbd>Space</kbd>
-            <span>Pan canvas (hold)</span>
+            <kbd>Ctrl/⌘ + O</kbd>
+            <span>Open collage</span>
           </div>
           <div class="shortcut-item">
-            <kbd>Scroll</kbd>
-            <span>Zoom canvas</span>
+            <kbd>G</kbd>
+            <span>Show or hide grid lines</span>
           </div>
           <div class="shortcut-item">
             <kbd>Arrow Keys</kbd>
-            <span>Fine-tune position</span>
+            <span>Select images or adjust crop and separator handles</span>
           </div>
           <div class="shortcut-item">
             <kbd>Esc</kbd>
-            <span>Close panels</span>
+            <span>Cancel editing or close panels</span>
+          </div>
+          <div class="shortcut-item">
+            <kbd>?</kbd>
+            <span>Show keyboard shortcuts</span>
           </div>
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- Export pane -->
+  <section class="export-panel" id="export-modal" aria-hidden="true" role="dialog" aria-labelledby="export-title">
+      <div class="panel-header">
+        <h3 id="export-title">Export collage</h3>
+        <button class="btn btn-icon btn-close" id="export-close" aria-label="Close export dialog" title="Close export dialog">✕</button>
+      </div>
+      <div class="panel-content">
+        <div class="settings-row">
+          <label for="export-format">Format</label>
+          <select id="export-format" class="select" title="Choose the exported image format">
+            <option value="png">PNG</option>
+            <option value="jpeg">JPEG</option>
+          </select>
+        </div>
+        <div class="settings-row" id="export-quality-row" hidden>
+          <label for="export-quality">JPEG Quality</label>
+          <div class="slider-group">
+            <input type="range" id="export-quality" class="slider" min="70" max="100" value="92" title="Adjust JPEG export quality">
+            <span class="slider-value">92%</span>
+          </div>
+        </div>
+        <div class="settings-row">
+          <label for="export-filename">Filename</label>
+          <input type="text" id="export-filename" class="select" value="kollageen-collage" title="Set the exported filename without its extension">
+        </div>
+      </div>
+      <div class="panel-footer export-footer">
+        <button class="btn btn-secondary" id="export-cancel" title="Close without exporting">Cancel</button>
+        <button class="btn btn-primary" id="export-download" title="Download the exported collage">Download</button>
+    </section>
   </div>
 
   <!-- Toast Notifications Container -->
@@ -382,7 +603,12 @@
 
   <!-- Scripts -->
   <script src="js/layouts.js" defer></script>
+  <script src="js/separator-geometry.js" defer></script>
   <script src="js/canvas.js" defer></script>
+  <script src="js/swap.js" defer></script>
+  <script src="js/transform.js" defer></script>
+  <script src="js/resize.js" defer></script>
+  <script src="js/separators.js" defer></script>
   <script src="js/app.js" defer></script>
 </body>
 </html>

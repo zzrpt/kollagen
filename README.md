@@ -17,21 +17,47 @@ Kollageen is a **canvas-first, minimalist collage editor** inspired by modern de
 
 ## 🚀 Quick Start Flows
 
+Open [src/index.html](./src/index.html) directly in a modern browser; no server or internet connection is required. Drop up to 20 images onto the landing page or choose **Add images** to browse for several at once. To resume a project, choose **Open collage** or drop one `.kollageen` file on its own. Alternatively, browse the layouts for 2–9 images, choose a composition, then click an empty section to add an image. Hover over an image or select it to reveal its edit button.
+
+Double-click or double-tap an image, press **C** with an image selected, or choose **Crop** from its edit button to reframe it directly on the canvas. Drag to pan, scroll or pinch to zoom, and twist with two fingers to rotate. Use the arrow keys to pan (Shift for larger steps). Select **Done** to keep changes or **Cancel** / **Esc** to discard them.
+
+Choose **Adjust & transform** for zoom, rotation, flip, and color controls. Changes apply immediately; the transform and color sections each have a separate reset.
+
+Open **Settings** to choose a canvas preset, portrait or landscape orientation, or custom dimensions (up to 8192 pixels per side and 16.7 megapixels total). Some browsers may reject larger print presets; choose a smaller size if prompted. The outer border and image gap both start at 15 px and are linked by default; adjusting either sets both to the same width. Turn off **Link border and gap** to change them independently. A 10 px gap leaves 10 px between adjacent images. Optionally show the 16 × 16 grid while editing; it is not exported.
+
+The editor footer shows the collage dimensions, resolution in megapixels, and image count. Drop images onto the editor and confirm to add them, or use **Add** in the desktop header or **Add images** in the mobile menu. You can import up to 20 images; breaking sections apart can create more than 20.
+
+Hover over an image or click or tap it to select it and reveal its edit button. Click that button to open the centered controls; keyboard users can select an image with the arrow keys, press **Enter** to focus the edit button, and activate it. Hover over a control to see what it does; click outside or press **Esc** to close. The directional arrows merge an image into all adjoining sections along that edge when the result is rectangular. The selected image and its edits remain; the neighboring images are discarded. **Break apart** restores the section's original pieces, each with an independently editable copy of the retained image. Your custom sections are preserved when adding or removing images where possible. If removing an image would require resetting the arrangement, you can cancel or confirm the reset.
+
+Drag an image onto another to swap their positions. On touch screens, hold an image briefly before dragging. Each image keeps its edits; the collage sections stay in place.
+
+Hover over a separator, or tap it on a touch screen, to reveal its controls. Drag the center handle to resize the neighboring sections; drag a junction to move the connected boundaries. Junctions snap near the 16 × 16 grid lines, even when the grid is hidden, unless snapping would violate the section constraints. Press **G** to show or hide the grid. Junctions on the canvas edge slide along that edge. When a section spans multiple neighbors, its shared separator moves as one line. If a separator cannot move in either direction without breaking these constraints, its center handle is hidden; move a junction instead. Guides show snapping; junctions can slide along their limits, but sections cannot overlap, collapse, or become concave. Images reframe automatically while retaining their adjustments. Once separator controls are visible, use **Tab** and the arrow keys on a handle (Shift for larger steps); **Esc** dismisses the controls or cancels an active drag. Separator controls and guides are not exported.
+
+Choose **Apply arrangement** in the editor toolbar or menu to browse layouts for the current number of images. Applying a layout keeps the images, their edits, and canvas settings. The same pane offers **Reset to grid** to restore the default arrangement after confirmation.
+
+Use the desktop header or mobile collage menu to add images, resize the canvas, save or open an editable `.kollageen` file, change the theme, open Settings, or export. Resize, Settings, export, and image adjustments open as left-side panes; Crop stays on the canvas. In resize mode, drag a side or corner, use the dimension fields, or focus a handle and use the arrow keys (Shift for larger steps). Typed dimensions apply when you leave a field and preserve the aspect ratio by default; uncheck the constraint to change them independently. Drag and keyboard handles remain unrestricted. Press **Enter**, click the canvas, or choose **Done** to keep edits; **Esc** cancels resize, crop, adjustments, or settings. Dragging or pinching in Crop does not finish it. Custom resize limits are the same as in Settings; browser canvas limits may be lower.
+
+Use **Ctrl/⌘ + S** to save an editable collage, **Ctrl/⌘ + O** to open one, and **Ctrl/⌘ + E** to export. Press **?** or use the keyboard shortcuts button to see available shortcuts.
+
+Editable collage files include the images, edits, and custom section geometry, so they can be large. Keep the downloaded file to continue editing later using **Open collage** on the landing page or in the editor menu. Returning home with images asks for confirmation and discards the current collage; save it first if you want to keep it. Opening another collage asks for confirmation before replacing your current work.
+
+Some browsers restrict local storage for files opened directly. If storage is unavailable, theme preferences cannot be retained between sessions, but editable collage files can still be saved and opened.
+
 ### Landing Page
-1. **"Start Fresh"** → Choose layout → Add images
-2. **"Browse Files"** → Select images → Layout recommended
-3. **Drag & Drop** → Auto-detect quantity → Suggested layout
+1. **Drag & Drop** → Drop up to 20 images → Layout chosen automatically
+2. **Add images** → Browse for images → Layout chosen automatically
+3. **Choose a layout** → Click an empty cell to add an image, then use the header or mobile menu to add more
+4. **Open collage** → Browse for or drop a saved `.kollageen` file
 
 ### Editor
-1. **Hover over image** → Edit icon appears
-2. **Click edit icon** → Floating action menu
-3. **Choose action:**
+1. **Hover, click, or tap an image** → Floating action menu
+2. **Click an action** → Edit the selected image
+3. **Available actions include:**
    - Replace image
-   - Adjust (brightness, contrast, saturation, opacity)
-   - Rotate / Flip
-   - Crop
+   - Adjust & transform (zoom, rotation, flip, brightness, contrast, saturation, opacity)
+   - Crop directly on the canvas
    - Remove
-4. **Configure globally** → Settings dropdown (borders, spacing, background)
+4. **Configure globally** → Settings (canvas size, borders, spacing, grid)
 5. **Export** → Download as JPEG or PNG
 
 ---
@@ -75,7 +101,7 @@ Kollageen is a **canvas-first, minimalist collage editor** inspired by modern de
 - 🔍 **Zoom/Scale** - Fit, fill, or custom percentage
 - 🔄 **Rotation** - 90° increments + free rotation (0-360°)
 - ↔️ **Flip** - Horizontal and vertical
-- ✂️ **Crop** - Interactive crop with aspect-ratio lock
+- ✂️ **Crop** - Reframe within the layout cell using pan, zoom, rotation and flip
 - **Color Adjustments:**
   - Brightness (-100 to +100)
   - Contrast (-100 to +100)
@@ -84,11 +110,11 @@ Kollageen is a **canvas-first, minimalist collage editor** inspired by modern de
 
 ### Canvas Configuration
 - **Border Control:**
-  - Width (0-100px+)
+  - Width (0–100 px)
   - Color (picker + presets)
-  - Corner radius
+  - Corner radius (0–1000 px)
 - **Spacing Control:**
-  - Gap between images (0-50px+)
+  - Gap between images (0–100 px)
   - Uniform across all images
   - Live preview
 - **Background:**
@@ -101,10 +127,9 @@ Kollageen is a **canvas-first, minimalist collage editor** inspired by modern de
   - Aspect ratio locked
 
 ### Project Management
-- 💾 **Save Projects** - IndexedDB local storage, never cloud
-- 📂 **Load Projects** - Resume editing from saved state
-- 🔄 **Auto-Save** - Periodic saves (configurable, default 30s)
-- **Undo/Redo** - Last 10 operations (memory-efficient deltas)
+- 💾 **Save collage** - Download an editable file containing images and edits
+- 📂 **Open collage** - Resume editing from a local file
+- Previously saved browser projects can be restored from the menu when available.
 
 ### Export & Output
 - **Formats:** JPEG (quality adjustable), PNG (lossless)
@@ -112,7 +137,7 @@ Kollageen is a **canvas-first, minimalist collage editor** inspired by modern de
   - Web: 1920×1080, 1200×800, 1080×1080
   - Print: 2x, 3x, 4x upscaling
   - Custom: User-defined resolution
-- **Download** - Direct browser download with auto-generated filename
+- **Download** - Direct browser download with an editable filename that defaults to a UTC date and time
 
 ### Responsive Design
 - **Desktop** (1200px+) - Full UI, all features
@@ -145,8 +170,7 @@ Choose Entry Method (Start Fresh / Browse / Drag)
 Select Layout or Images
     ↓
 Editor Interface
-    ├─ Hover over image → Edit icon appears (100ms fade)
-    ├─ Click icon → Floating action menu (200ms pop-in)
+    ├─ Hover, click, or tap image → Floating action menu
     ├─ Select action → Inline or Slide-in panel
     └─ Real-time canvas preview
     
@@ -166,7 +190,6 @@ Global Settings
 ⌘/Ctrl + Z       Undo
 ⌘/Ctrl + Shift+Z Redo
 ⌘/Ctrl + N       New collage
-⌘/Ctrl + S       Save project
 ⌘/Ctrl + E       Export
 Space (hold)     Pan canvas
 Delete           Remove image
@@ -185,9 +208,8 @@ Arrow Keys       Fine-tune position
 - **Canvas 2D API** - Image rendering and composition
 
 ### Storage
-- **IndexedDB** - Project persistence (local only)
-- **LocalStorage** - User preferences
-- **File API** - Image import, export downloads
+- **LocalStorage** - User preferences and older browser saves
+- **File API** - Image import, editable collage files, export downloads
 
 ### Browser Support
 - Chrome/Edge 90+
@@ -230,7 +252,7 @@ Kollageen/
         ├── editor.js                (Editor logic, collage manipulation)
         ├── canvas.js                (Canvas rendering, image composition)
         ├── ui.js                    (UI interactions, event handlers)
-        ├── storage.js               (IndexedDB persistence)
+        ├── resize.js                (Canvas resize controls)
         ├── keyboard.js              (Keyboard shortcuts)
         └── utils.js                 (Helper functions, calculations)
 ```
@@ -260,13 +282,13 @@ Kollageen/
 ### Phase 4: Advanced Features
 - Slide-in adjustment panel
 - Special arrangements (kaleidoscope, mirror, spiral, radial)
-- Settings dropdown menu
+- Settings side pane
 - Export functionality
 
 ### Phase 5: Polish & Optimization
 - Smooth animations and transitions
 - Keyboard shortcuts
-- Project save/load (IndexedDB)
+- Project save/load (local files)
 - Accessibility testing (WCAG 2.1 AA)
 - Performance optimization
 - Mobile gesture support (pinch, swipe)
@@ -283,7 +305,7 @@ Kollageen/
    - 90%+ of viewport for canvas
 
 2. **Contextual UI**
-   - Edit controls appear on hover
+   - A single edit button appears on hover
    - Menus only when needed
    - Progressive disclosure
 
@@ -293,8 +315,7 @@ Kollageen/
    - Clean, spacious aesthetic
 
 4. **Inline Editing**
-   - No modal dialogs for image edits
-   - Floating menus and slide-in panels
+   - Compact centered image controls and slide-in panels
    - Real-time canvas preview
 
 5. **Modern Interactions**

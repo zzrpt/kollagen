@@ -28,9 +28,10 @@ body[data-theme="light"] {
   --bg-primary: #ffffff;
   --bg-secondary: #f9fafb;
   --bg-tertiary: #f3f4f6;
+  --bg-hover: #edf2fb;
   --text-primary: #111827;
   --text-secondary: #4b5563;
-  --text-tertiary: #6b7280;
+  --text-tertiary: #586577;
   --border-color: #e5e7eb;
   --border-color-light: #f3f4f6;
   --canvas-bg: #ffffff;
@@ -38,8 +39,19 @@ body[data-theme="light"] {
   --overlay-hover: rgba(0, 0, 0, 0.05);
   --overlay-select: rgba(59, 130, 246, 0.1);
 
-  --color-primary-500: #3b82f6;
-  --color-primary-600: #2563eb;
+  --color-primary-500: #2954cc;
+  --color-primary-600: #1d43ac;
+  --landing-bar-bg: rgba(255, 255, 255, 0.88);
+  --landing-bar-border: rgba(42, 60, 90, 0.12);
+  --hero-background: linear-gradient(135deg, #f6f8fd 0%, #ffffff 54%, #eef3ff 100%);
+  --hero-title-gradient: linear-gradient(135deg, #203f9f 0%, #4268d3 52%, #3257bb 100%);
+  --workspace-background: linear-gradient(135deg, #f4f7fc 0%, #e8eef8 100%);
+  --workspace-shadow: 0 20px 60px rgba(34, 52, 84, 0.18);
+  --toolbar-bg: rgba(255, 255, 255, 0.96);
+  --toolbar-border: rgba(42, 60, 90, 0.18);
+  --toolbar-hover: rgba(41, 84, 204, 0.1);
+  --crop-scrim: rgba(33, 46, 74, 0.35);
+  --slider-track: #98a7bb;
 
   --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
   --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
@@ -58,6 +70,7 @@ body[data-theme="dark"] {
   --bg-primary: #111827;
   --bg-secondary: #1f2937;
   --bg-tertiary: #374151;
+  --bg-hover: #374151;
   --text-primary: #f9fafb;
   --text-secondary: #d1d5db;
   --text-tertiary: #9ca3af;
@@ -83,6 +96,8 @@ body[data-theme="dark"] {
 /* ===== THEME TRANSITION ===== */
 
 body {
+  --input-bg: var(--bg-secondary);
+  --input-border: var(--border-color);
   transition: background-color var(--duration-slower) var(--ease-out),
               color var(--duration-slower) var(--ease-out);
 }
@@ -96,98 +111,71 @@ body {
               border-color var(--duration-slower) var(--ease-out);
 }
 
-/* ===== DARK MODE SPECIFIC ADJUSTMENTS ===== */
+/* ===== SELECTED THEME ADJUSTMENTS ===== */
 
-@media (prefers-color-scheme: dark) {
-  /* Increase contrast for readability */
-  .text-secondary {
-    color: var(--color-neutral-300);
-  }
-
-  .text-tertiary {
-    color: var(--color-neutral-400);
-  }
-
-  /* Adjust shadows for dark backgrounds */
-  .card {
-    box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
-  }
-
-  /* Adjust links color for dark mode */
-  a {
-    color: var(--color-primary-500);
-  }
-
-  a:hover {
-    color: var(--color-primary-400);
-  }
-
-  /* Lighten borders in dark mode */
-  .border,
-  [class*="border-"] {
-    border-color: var(--color-neutral-700);
-  }
-
-  /* Adjust focus ring for dark mode */
-  :focus-visible {
-    outline-color: var(--color-primary-400);
-  }
-
-  /* Lighten placeholder text */
-  ::placeholder {
-    color: var(--color-neutral-500);
-  }
-
-  /* Adjust scrollbar for dark mode (webkit browsers) */
-  ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-
-  ::-webkit-scrollbar-track {
-    background: var(--bg-secondary);
-  }
-
-  ::-webkit-scrollbar-thumb {
-    background: var(--color-neutral-700);
-    border-radius: 4px;
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    background: var(--color-neutral-600);
-  }
-
-  /* Adjust selection color */
-  ::selection {
-    background: var(--color-primary-600);
-    color: white;
-  }
+body[data-theme="dark"] .text-secondary {
+  color: var(--text-secondary);
 }
 
-/* Light mode scrollbar */
-@media (prefers-color-scheme: light) {
-  ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
+body[data-theme="dark"] .text-tertiary {
+  color: var(--text-tertiary);
+}
 
-  ::-webkit-scrollbar-track {
-    background: var(--bg-secondary);
-  }
+body[data-theme="dark"] .card {
+  box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+}
 
-  ::-webkit-scrollbar-thumb {
-    background: var(--color-neutral-300);
-    border-radius: 4px;
-  }
+body[data-theme="dark"] a {
+  color: var(--color-primary-500);
+}
 
-  ::-webkit-scrollbar-thumb:hover {
-    background: var(--color-neutral-400);
-  }
+body[data-theme="dark"] a:hover {
+  color: var(--color-primary-400);
+}
 
-  ::selection {
-    background: var(--color-primary-600);
-    color: white;
-  }
+body[data-theme="dark"] .border,
+body[data-theme="dark"] [class*="border-"] {
+  border-color: var(--border-color);
+}
+
+body[data-theme="dark"] :focus-visible {
+  outline-color: var(--color-primary-400);
+}
+
+body ::placeholder {
+  color: var(--text-tertiary);
+}
+
+body ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+body ::-webkit-scrollbar-track {
+  background: var(--bg-secondary);
+}
+
+body[data-theme="dark"] ::-webkit-scrollbar-thumb {
+  background: var(--color-neutral-700);
+  border-radius: 4px;
+}
+
+body[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--color-neutral-600);
+}
+
+body[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: var(--color-neutral-300);
+  border-radius: 4px;
+}
+
+body[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--color-neutral-400);
+}
+
+body ::selection {
+  background: var(--button-primary-bg);
+  color: white;
 }
 
 /* ===== SYSTEM PREFERENCE WITH FALLBACK ===== */
@@ -205,20 +193,18 @@ body {
 /* ===== HIGH CONTRAST MODE ADJUSTMENTS ===== */
 
 @media (prefers-contrast: more) {
-  :root {
+  body[data-theme="light"] {
     --color-primary-600: #1d4ed8;
     --color-primary-700: #1e40af;
     --text-primary: #000000;
     --border-color: #666;
   }
 
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --text-primary: #ffffff;
-      --bg-primary: #000000;
-      --bg-secondary: #1a1a1a;
-      --border-color: #999;
-    }
+  body[data-theme="dark"] {
+    --text-primary: #ffffff;
+    --bg-primary: #000000;
+    --bg-secondary: #1a1a1a;
+    --border-color: #999;
   }
 
   /* Increase contrast of focus rings */
@@ -307,16 +293,12 @@ body {
 
 /* ===== GRADIENT ADJUSTMENTS ===== */
 
-@media (prefers-color-scheme: dark) {
-  .gradient-primary {
-    background: linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%);
-  }
+body[data-theme="dark"] .gradient-primary {
+  background: linear-gradient(135deg, #3b82f6 0%, #60a5fa 100%);
 }
 
-@media (prefers-color-scheme: light) {
-  .gradient-primary {
-    background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
-  }
+body[data-theme="light"] .gradient-primary {
+  background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
 }
 
 /* ===== BACKDROP FILTER SUPPORT ===== */
