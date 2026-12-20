@@ -6,6 +6,12 @@ class CanvasResizeEditor {
     this.onError = onError;
     this.frame = document.getElementById('resize-frame');
     this.panel = document.getElementById('resize-panel');
+    this.preview = document.getElementById('resize-preview');
+    this.canvasWrapper = this.canvas.parentElement;
+    this.canvasHome = this.canvasWrapper?.parentElement;
+    this.canvasNextSibling = this.canvasWrapper?.nextSibling;
+    this.frameHome = this.frame.parentElement;
+    this.frameNextSibling = this.frame.nextSibling;
     this.widthInput = document.getElementById('resize-width');
     this.heightInput = document.getElementById('resize-height');
     this.constrainInput = document.getElementById('resize-constrain');
@@ -36,6 +42,7 @@ class CanvasResizeEditor {
     observeViewportChanges(() => {
       if (!this.active) return;
       if (this.drag) this.endDrag(true);
+      this.syncMobilePreview();
       this.positionFrame();
     });
   }
@@ -50,13 +57,15 @@ class CanvasResizeEditor {
     document.getElementById('editor').classList.add('resize-active');
     this.frame.setAttribute('aria-hidden', 'false');
     this.panel.setAttribute('aria-hidden', 'false');
+    this.syncMobilePreview();
+    if (window.innerWidth <= 768) this.preview.parentElement.scrollTop = 0;
     this.error.hidden = true;
     this.pendingDimension = null;
     this.constrainInput.checked = true;
     this.updateRatio();
     this.syncInputs();
     this.positionFrame();
-    document.getElementById('resize-width').focus();
+    document.getElementById(window.innerWidth <= 768 ? 'resize-cancel' : 'resize-width').focus();
   }
 
   finish(commit, focusCanvas = true) {
@@ -73,11 +82,23 @@ class CanvasResizeEditor {
     this.active = false;
     this.collage.resizeActive = false;
     document.getElementById('editor').classList.remove('resize-active');
+    this.syncMobilePreview();
     this.frame.setAttribute('aria-hidden', 'true');
     this.panel.setAttribute('aria-hidden', 'true');
     this.onFinish();
     if (focusCanvas) this.canvas.focus();
     return true;
+  }
+
+  syncMobilePreview() {
+    if (!this.canvasHome || !this.frameHome) return;
+    const mobile = this.active && window.innerWidth <= 768;
+    if (mobile && this.canvasWrapper.parentElement !== this.preview) {
+      this.preview.append(this.canvasWrapper, this.frame);
+    } else if (!mobile && this.canvasWrapper.parentElement === this.preview) {
+      this.canvasHome.insertBefore(this.canvasWrapper, this.canvasNextSibling);
+      this.frameHome.insertBefore(this.frame, this.frameNextSibling);
+    }
   }
 
   updateRatio() {
@@ -100,8 +121,10 @@ class CanvasResizeEditor {
   }
 
   positionFrame(rect = this.canvas.getBoundingClientRect()) {
+    const origin = this.preview && this.frame.parentElement === this.preview
+      ? this.preview.getBoundingClientRect() : { left: 0, top: 0 };
     Object.assign(this.frame.style, {
-      left: `${rect.left}px`, top: `${rect.top}px`,
+      left: `${rect.left - origin.left}px`, top: `${rect.top - origin.top}px`,
       width: `${rect.width}px`, height: `${rect.height}px`,
     });
   }

@@ -250,11 +250,13 @@ class KollageeApp {
       }
     });
     window.addEventListener?.('resize', () => {
+      this.updateMobileDialogSemantics();
       if (window.innerWidth > 768 && document.getElementById('menu-drawer')?.getAttribute('aria-hidden') === 'false') {
         this.closeMenu('menu-drawer');
         this.collage?.canvasElement.focus();
       }
     });
+    this.updateMobileDialogSemantics();
 
     // Settings - Sliders
     this.setupSettingsListeners();
@@ -291,6 +293,14 @@ class KollageeApp {
         this.trapDialogFocus(e, '#drop-confirm-modal .modal-content');
       } else if (e.key === 'Tab' && document.getElementById('floating-menu')?.getAttribute('aria-hidden') === 'false') {
         this.trapDialogFocus(e, '#floating-menu .image-control-panel');
+      } else if (e.key === 'Tab' && window.innerWidth <= 768) {
+        const dialog = [
+          ['resize-panel', '#resize-panel'],
+          ['settings-dropdown', '#settings-dropdown .settings-panel'],
+          ['arrangement-panel', '#arrangement-panel'],
+          ['export-modal', '#export-modal'],
+        ].find(([id]) => document.getElementById(id)?.getAttribute('aria-hidden') === 'false');
+        if (dialog) this.trapDialogFocus(e, dialog[1]);
       }
     });
 
@@ -513,7 +523,8 @@ class KollageeApp {
 
   hasOpenEditorModal() {
     return this.resize?.active || ['settings-dropdown', 'export-modal', 'shortcuts-modal', 'project-confirm-modal', 'remove-confirm-modal', 'reset-grid-modal', 'home-confirm-modal']
-      .some(id => document.getElementById(id)?.getAttribute('aria-hidden') === 'false');
+      .some(id => document.getElementById(id)?.getAttribute('aria-hidden') === 'false') ||
+      (window.innerWidth <= 768 && document.getElementById('arrangement-panel')?.getAttribute('aria-hidden') === 'false');
   }
 
   handleEditorDrop(event) {
@@ -738,6 +749,7 @@ class KollageeApp {
         this.settingsSnapshot = { settings: { ...this.collage.settings }, layout: this.collage.layout };
       }
       dropdown.setAttribute('aria-hidden', 'false');
+      if (window.innerWidth <= 768) dropdown.querySelector('.settings-content').scrollTop = 0;
       document.getElementById('settings-btn').setAttribute('aria-expanded', 'true');
       this.syncSidePaneLayout();
       document.getElementById('settings-dismiss')?.focus();
@@ -753,6 +765,14 @@ class KollageeApp {
     const editor = document.getElementById('editor');
     if (open) editor.classList.add('editor-pane-active');
     else editor.classList.remove('editor-pane-active');
+  }
+
+  updateMobileDialogSemantics() {
+    for (const selector of ['#settings-dropdown .settings-panel', '#resize-panel', '#arrangement-panel', '#export-modal']) {
+      const dialog = document.querySelector(selector);
+      if (window.innerWidth <= 768) dialog?.setAttribute('aria-modal', 'true');
+      else dialog?.removeAttribute('aria-modal');
+    }
   }
 
   closeSettingsPane(commit = true) {
@@ -790,7 +810,10 @@ class KollageeApp {
     }
     const first = controls[0];
     const last = controls[controls.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
+    if (!panel.contains(document.activeElement)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    } else if (event.shiftKey && document.activeElement === first) {
       event.preventDefault();
       last.focus();
     } else if (!event.shiftKey && document.activeElement === last) {
@@ -915,6 +938,7 @@ class KollageeApp {
     document.getElementById('export-quality-row').hidden = document.getElementById('export-format').value !== 'jpeg';
     const modal = document.getElementById('export-modal');
     modal?.setAttribute('aria-hidden', 'false');
+    if (window.innerWidth <= 768) modal.querySelector('.panel-content').scrollTop = 0;
     this.syncSidePaneLayout();
     document.getElementById('export-close')?.focus();
   }
@@ -1095,8 +1119,8 @@ class KollageeApp {
 
   updateHistoryButtons() {
     for (const [action, available] of [
-      ['undo', this.historyUndo.length > 0],
-      ['redo', this.historyRedo.length > 0],
+      ['undo', !this.restoringHistory && this.historyUndo.length > 0],
+      ['redo', !this.restoringHistory && this.historyRedo.length > 0],
     ]) {
       const button = document.querySelector(`[data-action="${action}"]`);
       if (button) button.disabled = !available;
@@ -1121,25 +1145,72 @@ class KollageeApp {
       this.showToast('Could not undo or redo this change.', 'error');
     } finally {
       this.restoringHistory = false;
+      this.updateHistoryButtons();
     }
   }
 
   undo() {
-    if (!this.historyUndo.length) return;
+    if (this.restoringHistory || !this.historyUndo.length) return;
     const snapshot = this.historyUndo.pop();
     const current = this.getHistorySnapshot();
     if (current) this.historyRedo.push(current);
-    this.updateHistoryButtons();
     this.restoreHistorySnapshot(snapshot);
+    this.updateHistoryButtons();
   }
 
   redo() {
-    if (!this.historyRedo.length) return;
+    if (this.restoringHistory || !this.historyRedo.length) return;
     const snapshot = this.historyRedo.pop();
     const current = this.getHistorySnapshot();
     if (current) this.historyUndo.push(current);
-    this.updateHistoryButtons();
     this.restoreHistorySnapshot(snapshot);
+    this.updateHistoryButtons();
+  }
+
+  setupCanvasUndoGesture(canvas) {
+    let tap = null;
+    const canUndoGesture = () => this.currentView === 'editor' && !this.restoringHistory && !this.hasActiveEdit() &&
+      !this.hasOpenEditorModal() && !this.pendingDroppedFiles && this.pendingRemovalIndex === null &&
+      !this.imageSwap?.drag?.active && !this.collage.separatorEditor?.drag;
+    const withinSlop = touch => {
+      const start = tap.points.get(touch.identifier);
+      return start && Math.hypot(touch.clientX - start.x, touch.clientY - start.y) <= 10;
+    };
+
+    window.addEventListener('touchstart', event => {
+      if (!tap && event.touches.length <= 2 && event.target === canvas &&
+          event.changedTouches.length === event.touches.length && canUndoGesture() &&
+          Array.from(event.changedTouches).every(touch => touch.target === canvas)) {
+        tap = {
+          time: event.timeStamp,
+          points: new Map(Array.from(event.changedTouches, touch =>
+            [touch.identifier, { x: touch.clientX, y: touch.clientY }])),
+        };
+      } else if (tap && event.touches.length === 2 && tap.points.size === 1 &&
+                 event.changedTouches.length === 1 && event.target === canvas && canUndoGesture()) {
+        const touch = event.changedTouches[0];
+        tap.points.set(touch.identifier, { x: touch.clientX, y: touch.clientY });
+      } else {
+        tap = null;
+      }
+    }, { passive: true });
+    window.addEventListener('touchmove', event => {
+      if (tap && Array.from(event.changedTouches).some(touch => !withinSlop(touch))) tap = null;
+    }, { passive: true });
+    window.addEventListener('touchend', event => {
+      if (!tap) return;
+      if (tap.points.size !== 2 || event.timeStamp - tap.time > 350 || !canUndoGesture() ||
+          Array.from(event.changedTouches).some(touch => !withinSlop(touch))) {
+        tap = null;
+        return;
+      }
+      event.preventDefault();
+      if (event.touches.length === 0) {
+        tap = null;
+        this.undo();
+      }
+    }, { passive: false });
+    window.addEventListener('touchcancel', () => { tap = null; });
   }
 
   /**
@@ -1170,6 +1241,7 @@ class KollageeApp {
       this.showToast('This canvas size is not supported by your browser. Try a smaller size.', 'error', 6000);
     });
     this.collage.separatorEditor = new SeparatorEditor(this.collage);
+    this.setupCanvasUndoGesture(canvasElement);
     canvasElement.addEventListener('click', event => {
       if (!this.hasActiveEdit()) return;
       event.preventDefault();
@@ -1546,6 +1618,7 @@ class KollageeApp {
   }
 
   handleMenuAction(action) {
+    if ((action === 'undo' || action === 'redo') && this.hasActiveEdit() && !this.commitActiveEdit()) return;
     if (action !== 'home' && action !== 'resize-canvas' &&
         this.resize?.finish(true, false) === false) return;
     switch (action) {
@@ -1615,6 +1688,7 @@ class KollageeApp {
     this.arrangementCount = null;
     this.updateArrangementPane();
     document.getElementById('arrangement-panel').setAttribute('aria-hidden', 'false');
+    if (window.innerWidth <= 768) document.querySelector('#arrangement-panel .panel-content').scrollTop = 0;
     this.syncSidePaneLayout();
     document.getElementById('arrangement-close').focus();
   }
@@ -1651,6 +1725,7 @@ class KollageeApp {
     this.collage.separatorEditor?.hide();
     this.collage.hideFloatingMenu();
     this.collage.setLayout(getLayout(layoutId, width, height));
+    if (window.innerWidth <= 768) this.closeArrangementPane();
   }
 
   requestResetGrid() {

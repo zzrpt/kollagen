@@ -146,7 +146,7 @@
     <!-- Main Canvas Area -->
     <main class="editor-main" id="editor-main" role="main">
       <div class="canvas-wrapper">
-        <canvas id="collage-canvas" class="collage-canvas" tabindex="0" aria-label="Collage canvas. Click an image to select it, double-click to crop, or drag it onto another to swap. On touch screens, double-tap to crop or hold before dragging. Use arrow keys to select an image, Enter to focus its edit button, C to crop, or G to toggle the grid." title="Double-click an image to crop; drag it onto another to swap. Press G to toggle the grid."></canvas>
+        <canvas id="collage-canvas" class="collage-canvas" tabindex="0" aria-label="Collage canvas. Click an image to select it, double-click to crop, or drag it onto another to swap. On touch screens, double-tap to crop, hold before dragging, or tap with two fingers to undo. Use arrow keys to select an image, Enter to focus its edit button, C to crop, or G to toggle the grid." title="Double-click an image to crop; drag it onto another to swap. Press G to toggle the grid."></canvas>
         <div class="separator-guide" id="separator-guide" aria-hidden="true" hidden></div>
         <div class="separator-controls" id="separator-controls" role="group" aria-label="Separator controls" hidden>
           <svg class="separator-connectors" aria-hidden="true"></svg>
@@ -334,17 +334,20 @@
         <h3 id="resize-title">Resize canvas</h3>
         <button class="btn btn-icon" id="resize-cancel" type="button" aria-label="Cancel resize" title="Cancel resize and restore the previous dimensions">✕</button>
       </div>
-      <div class="panel-content">
-      <p class="resize-hint">Drag the edges or corners. Images reframe automatically.</p>
-      <form id="resize-size-form" novalidate>
-        <div class="resize-fields">
-          <label for="resize-width">Width <span>px</span><input id="resize-width" type="number" min="1" max="8192" step="1" required inputmode="numeric" title="Canvas width in pixels"></label>
-          <span aria-hidden="true">×</span>
-          <label for="resize-height">Height <span>px</span><input id="resize-height" type="number" min="1" max="8192" step="1" required inputmode="numeric" title="Canvas height in pixels"></label>
+      <div class="resize-body">
+        <div class="resize-preview" id="resize-preview"></div>
+        <div class="panel-content">
+          <p class="resize-hint">Drag the edges or corners. Images reframe automatically.</p>
+          <form id="resize-size-form" novalidate>
+            <div class="resize-fields">
+              <label for="resize-width">Width <span>px</span><input id="resize-width" type="number" min="1" max="8192" step="1" required inputmode="numeric" title="Canvas width in pixels"></label>
+              <span aria-hidden="true">×</span>
+              <label for="resize-height">Height <span>px</span><input id="resize-height" type="number" min="1" max="8192" step="1" required inputmode="numeric" title="Canvas height in pixels"></label>
+            </div>
+            <label class="resize-constraint"><input id="resize-constrain" type="checkbox" checked> Lock aspect ratio for typed dimensions</label>
+            <p id="resize-error" class="resize-error" role="alert" hidden></p>
+          </form>
         </div>
-        <label class="resize-constraint"><input id="resize-constrain" type="checkbox" checked> Lock aspect ratio for typed dimensions</label>
-        <p id="resize-error" class="resize-error" role="alert" hidden></p>
-      </form>
       </div>
       <div class="panel-footer resize-panel-footer">
         <span>Arrow keys adjust a focused handle · Esc cancels</span>
@@ -573,6 +576,7 @@
         <button class="btn btn-icon btn-close" id="export-close" aria-label="Close export dialog" title="Close export dialog">✕</button>
       </div>
       <div class="panel-content">
+        <p class="mobile-pane-intro">Choose a format and filename, then download your finished collage.</p>
         <div class="settings-row">
           <label for="export-format">Format</label>
           <select id="export-format" class="select" title="Choose the exported image format">
@@ -595,8 +599,8 @@
       <div class="panel-footer export-footer">
         <button class="btn btn-secondary" id="export-cancel" title="Close without exporting">Cancel</button>
         <button class="btn btn-primary" id="export-download" title="Download the exported collage">Download</button>
-    </section>
-  </div>
+      </div>
+  </section>
 
   <!-- Toast Notifications Container -->
   <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>

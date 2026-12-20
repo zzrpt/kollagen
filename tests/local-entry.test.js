@@ -341,6 +341,101 @@ test('desktop and mobile navigation dispatch the same collage actions', () => {
   assert.equal(element('menu-drawer').getAttribute('aria-hidden'), 'false');
 });
 
+test('history controls remain disabled during an asynchronous restore', async () => {
+  const { app, element } = createApp();
+  let state = { value: 2 };
+  let finishRestore;
+  app.collage = { getCollageData: () => state };
+  app.historyUndo = [{ value: 1 }];
+  app.prepareProject = snapshot => new Promise(resolve => { finishRestore = () => resolve(snapshot); });
+  app.applyPreparedProject = snapshot => { state = snapshot; };
+  app.updateCollageStatus = () => {};
+  app.syncSettingsControls = () => {};
+  app.undo();
+  assert.equal(element('[data-action="undo"]').disabled, true);
+  assert.equal(element('[data-action="redo"]').disabled, true);
+  app.redo();
+  assert.equal(app.historyRedo.length, 1);
+  finishRestore();
+  await Promise.resolve();
+  assert.equal(state.value, 1);
+  assert.equal(element('[data-action="redo"]').disabled, false);
+});
+
+test('history buttons commit active edits before navigating history', () => {
+  const { app, element } = createApp({ actionButtons: ['undo-button', 'redo-button'] });
+  element('undo-button').dataset = { action: 'undo' };
+  element('redo-button').dataset = { action: 'redo' };
+  let commits = 0, undos = 0, redos = 0;
+  app.hasActiveEdit = () => true;
+  app.commitActiveEdit = () => { commits++; return true; };
+  app.undo = () => { undos++; };
+  app.redo = () => { redos++; };
+  app.setupEditorListeners();
+  element('undo-button').click();
+  element('redo-button').click();
+  assert.equal(commits, 2);
+  assert.equal(undos, 1);
+  assert.equal(redos, 1);
+  app.commitActiveEdit = () => false;
+  element('undo-button').click();
+  assert.equal(undos, 1);
+});
+
+test('two-finger canvas taps undo without treating movement or active edits as taps', () => {
+  const { app, element, context } = createApp();
+  const listeners = {};
+  context.window.addEventListener = (name, callback) => { listeners[name] = callback; };
+  const canvas = element('canvas');
+  app.currentView = 'editor';
+  app.collage = {};
+  let undos = 0;
+  app.undo = () => { undos++; };
+  app.setupCanvasUndoGesture(canvas);
+  const touch = (id, x = 20, target = canvas) => ({ identifier: id, clientX: x, clientY: 20, target });
+  const fire = (type, touches, changedTouches, timeStamp, target = canvas) => {
+    const event = { touches, changedTouches, timeStamp, target, preventDefault() { this.prevented = true; } };
+    listeners[type](event);
+    return event;
+  };
+  const a = touch(1), b = touch(2, 40);
+  fire('touchstart', [a], [a], -100);
+  assert.equal(fire('touchend', [], [a], -50).prevented, undefined);
+  fire('touchstart', [a], [a], 0);
+  fire('touchstart', [a, b], [b], 20);
+  assert.equal(fire('touchend', [b], [a], 80).prevented, true);
+  assert.equal(fire('touchend', [], [b], 100).prevented, true);
+  assert.equal(undos, 1);
+
+  fire('touchstart', [a, b], [a, b], 200);
+  fire('touchend', [], [a, b], 250);
+  assert.equal(undos, 2);
+
+  fire('touchstart', [a, b], [a, b], 300);
+  fire('touchmove', [touch(1, 40), b], [touch(1, 40)], 320);
+  fire('touchend', [], [a, b], 340);
+  fire('touchstart', [a, b], [a, b], 400);
+  fire('touchend', [], [a, b], 800);
+  fire('touchstart', [a, b], [a, b], 900);
+  fire('touchcancel', [], [a, b], 920);
+  fire('touchend', [], [a, b], 940);
+  fire('touchstart', [a, b], [a, b], 1000);
+  const c = touch(3, 60);
+  fire('touchstart', [a, b, c], [c], 1020);
+  fire('touchend', [], [a, b, c], 1040);
+  app.transform = { active: true };
+  fire('touchstart', [a, b], [a, b], 1100);
+  fire('touchend', [], [a, b], 1150);
+  app.transform.active = false;
+  const outside = touch(2, 40, element('outside'));
+  fire('touchstart', [a, outside], [a, outside], 1200);
+  fire('touchend', [], [a, outside], 1250);
+  fire('touchstart', [a], [a], 1300);
+  fire('touchstart', [a, outside], [outside], 1320, outside.target);
+  fire('touchend', [], [a, outside], 1350);
+  assert.equal(undos, 2);
+});
+
 test('reset to grid asks for confirmation and supports cancel from either navigation', () => {
   const { app, element } = createApp({ actionButtons: ['header-reset', 'mobile-reset'] });
   element('header-reset').dataset = { action: 'reset-grid' };

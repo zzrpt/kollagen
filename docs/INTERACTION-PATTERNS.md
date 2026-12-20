@@ -28,12 +28,13 @@ This describes interactions implemented by the current app. Exact presentation a
 
 - Settings changes preview immediately. Border and gap widths are linked unless unlinked.
 - Resize supports edge/corner dragging, dimension fields, and keyboard-operated handles. Typed dimensions preserve the aspect ratio by default; the checkbox disables that constraint.
+- On mobile, resize, arrangements, export, and settings use full-screen panels. Resize keeps a draggable canvas preview; selecting an arrangement returns to the canvas.
 - `Done` commits a resize. `Esc` or **Cancel** restores the previous size.
 
 ## Dialogs, file operations, and history
 
 - Adding dropped images to the editor requires confirmation. Opening another project and returning home with images also require confirmation.
-- Undo/redo is available through the editor controls and keyboard shortcuts, with a history depth of up to 50 states.
+- Undo/redo is available through the editor controls and keyboard shortcuts, with a history depth of up to 50 states. Outside active edits, a two-finger tap on the canvas also undoes the last change.
 - `Ctrl`/`⌘` + `S`, `O`, and `E` save, open, and export respectively. `?` opens the shortcut dialog.
 - Status messages appear for successful operations and errors. Browser storage errors are reported when theme preference cannot be retained.
 
