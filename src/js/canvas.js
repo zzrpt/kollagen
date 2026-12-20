@@ -433,6 +433,10 @@ class CollageCanvas {
     const panel = menu?.querySelector('.image-control-panel');
     const index = Number(menu?.dataset.selectedImage);
     if (!panel || !Number.isInteger(index) || !this.layout?.cells[index]) return;
+    if (window.innerWidth <= 768) {
+      for (const property of ['left', 'top', 'maxWidth', 'maxHeight']) panel.style[property] = '';
+      return;
+    }
     const viewport = window.visualViewport;
     const width = viewport?.width ?? window.innerWidth;
     const height = viewport?.height ?? window.innerHeight;

@@ -27,6 +27,8 @@ In the editor, select an image to open its controls:
 - **Replace** changes the selected image; **Remove** deletes it.
 - **Merge** combines the selected section with adjoining sections in a chosen direction and removes the neighboring images. **Break apart** divides a multi-part section and duplicates its image into the resulting sections.
 
+On mobile, image actions appear below the collage; swipe the action row to see more.
+
 Drag one image onto another to swap their positions without changing their edits. Hover over or tap a separator to reveal handles; drag a handle to reshape sections. The optional 16 × 16 grid is a visual guide and is never exported. Separator movement is constrained so sections stay valid and do not overlap.
 
 Use the editor's undo and redo buttons to navigate edit history. On touch screens, tap the canvas with two fingers to undo when not actively editing.
@@ -37,7 +39,7 @@ Use **Apply arrangement** to choose a preset for the current number of images. A
 
 **Settings** controls canvas dimensions, orientation, outer border, image gap, their shared color, corner radius, and the optional grid. Border and gap widths start linked at 15 px; unlink them to adjust independently.
 
-On mobile, settings, resize, arrangements, and export open full screen. Resize includes a live canvas preview with draggable handles; choosing an arrangement returns to the canvas.
+On mobile, settings, resize, arrangements, image adjustments, and export open full screen. Resize includes a live canvas preview with draggable handles, adjustments show a live preview, and choosing an arrangement returns to the canvas.
 
 Canvas presets include 1920 × 1080, 1280 × 720, A4 and A3 at 300 dpi pixel dimensions, 1080 × 1080, and 1080 × 1920. Custom dimensions are limited to 8192 px per side and 16,777,216 pixels total; a browser may impose a lower canvas limit.
 

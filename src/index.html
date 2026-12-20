@@ -174,38 +174,50 @@
     <div class="floating-action-menu" id="floating-menu" aria-hidden="true">
       <section class="image-control-panel" role="dialog" aria-modal="true" aria-label="Image controls">
         <div class="image-control-grid">
+          <div class="image-control-title">Image actions <small>Swipe for more</small></div>
           <button class="image-controls-close" id="image-controls-close" type="button" aria-label="Close image controls" title="Close image controls">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
           </button>
-          <button class="btn btn-icon btn-action merge-up" type="button" data-action="merge" data-merge-direction="up" title="Merge up · discards neighbors" aria-label="Merge up, discarding neighboring images" hidden>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
-          </button>
-          <button class="btn btn-icon btn-action merge-left" type="button" data-action="merge" data-merge-direction="left" title="Merge left · discards neighbors" aria-label="Merge left, discarding neighboring images" hidden>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg>
-          </button>
+          <div class="image-action-strip">
           <div class="image-control-actions">
             <button class="btn btn-icon btn-action" type="button" data-action="crop" title="Crop image (C)" aria-label="Crop image" aria-keyshortcuts="C">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v12a3 3 0 0 0 3 3h12M3 6h12a3 3 0 0 1 3 3v12"/></svg>
+              <span class="image-action-label">Crop</span>
             </button>
             <button class="btn btn-icon btn-action" type="button" data-action="adjust" title="Adjust and transform" aria-label="Adjust and transform image">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h8m4 0h4M4 17h3m4 0h9"/><circle cx="14" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+              <span class="image-action-label">Adjust</span>
             </button>
             <button class="btn btn-icon btn-action" type="button" data-action="replace" title="Replace image" aria-label="Replace image">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 17 5-5 3 3 3-3 5 5"/></svg>
+              <span class="image-action-label">Replace</span>
             </button>
             <button class="btn btn-icon btn-action" type="button" data-action="split" title="Break apart · duplicates image" aria-label="Break section apart, duplicating this image" hidden>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M3 12h18"/></svg>
+              <span class="image-action-label">Break apart</span>
             </button>
             <button class="btn btn-icon btn-action btn-danger" type="button" data-action="remove" title="Remove image" aria-label="Remove image">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-9 0 1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M10 11v6m4-6v6"/></svg>
+              <span class="image-action-label">Remove</span>
             </button>
           </div>
+          <button class="btn btn-icon btn-action merge-up" type="button" data-action="merge" data-merge-direction="up" title="Merge up · discards neighbors" aria-label="Merge up, discarding neighboring images" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
+            <span class="image-action-label">Merge up</span>
+          </button>
+          <button class="btn btn-icon btn-action merge-left" type="button" data-action="merge" data-merge-direction="left" title="Merge left · discards neighbors" aria-label="Merge left, discarding neighboring images" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg>
+            <span class="image-action-label">Merge left</span>
+          </button>
           <button class="btn btn-icon btn-action merge-right" type="button" data-action="merge" data-merge-direction="right" title="Merge right · discards neighbors" aria-label="Merge right, discarding neighboring images" hidden>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+            <span class="image-action-label">Merge right</span>
           </button>
           <button class="btn btn-icon btn-action merge-down" type="button" data-action="merge" data-merge-direction="down" title="Merge down · discards neighbors" aria-label="Merge down, discarding neighboring images" hidden>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>
+            <span class="image-action-label">Merge down</span>
           </button>
+          </div>
         </div>
       </section>
     </div>
@@ -377,6 +389,7 @@
         </button>
       </div>
 
+      <div class="adjustment-preview" id="adjustment-preview" aria-hidden="true" inert></div>
       <div class="panel-content">
         <div class="adjustment-section-heading"><h4>Transform</h4><button type="button" class="crop-reset" id="crop-reset" title="Reset crop and transform">Reset</button></div>
         <div class="crop-control">
@@ -401,7 +414,9 @@
             <span class="slider-value">0</span>
           </div>
         </div>
-
+        <div class="panel-footer adjustment-footer">
+          <button class="btn btn-primary" id="adjustment-done" type="button">Done</button>
+        </div>
         <div class="settings-row">
           <label for="adj-contrast">Contrast</label>
           <div class="slider-group">

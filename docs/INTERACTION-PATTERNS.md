@@ -11,10 +11,11 @@ This describes interactions implemented by the current app. Exact presentation a
 ## Selecting and editing images
 
 - Pointer hover reveals an image edit control. Selecting/tapping an image also makes it available for editing.
+- On mobile, image actions appear in a horizontally scrollable dock below the collage, leaving the canvas visible.
 - The edit controls offer crop, adjustment/transform, replacement, removal, and—when geometrically available—merge or break apart.
 - Crop mode acts directly on the selected image in its section. Drag pans; wheel/scroll or pinch zooms; a two-finger twist rotates. The slider controls and 90° rotate/flip buttons are also available in the adjustment pane.
 - Crop **Done** commits the current changes; **Cancel** and `Esc` restore the pre-crop transform.
-- The adjustment pane applies changes immediately. Transform and color resets are independent.
+- The adjustment pane applies changes immediately. On mobile it opens full screen with a live collage preview. Transform and color resets are independent.
 - Dragging an image onto another swaps the images, retaining each image's own adjustments. Touch swapping uses a brief hold before dragging.
 
 ## Layouts and separators

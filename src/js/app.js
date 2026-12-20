@@ -291,12 +291,14 @@ class KollageeApp {
         this.trapDialogFocus(e, '#remove-confirm-modal .modal-content');
       } else if (e.key === 'Tab' && this.pendingDroppedFiles) {
         this.trapDialogFocus(e, '#drop-confirm-modal .modal-content');
-      } else if (e.key === 'Tab' && document.getElementById('floating-menu')?.getAttribute('aria-hidden') === 'false') {
+      } else if (e.key === 'Tab' && window.innerWidth > 768 &&
+                 document.getElementById('floating-menu')?.getAttribute('aria-hidden') === 'false') {
         this.trapDialogFocus(e, '#floating-menu .image-control-panel');
       } else if (e.key === 'Tab' && window.innerWidth <= 768) {
         const dialog = [
           ['resize-panel', '#resize-panel'],
           ['settings-dropdown', '#settings-dropdown .settings-panel'],
+          ['adjustment-panel', '#adjustment-panel'],
           ['arrangement-panel', '#arrangement-panel'],
           ['export-modal', '#export-modal'],
         ].find(([id]) => document.getElementById(id)?.getAttribute('aria-hidden') === 'false');
@@ -768,10 +770,30 @@ class KollageeApp {
   }
 
   updateMobileDialogSemantics() {
-    for (const selector of ['#settings-dropdown .settings-panel', '#resize-panel', '#arrangement-panel', '#export-modal']) {
+    for (const selector of ['#settings-dropdown .settings-panel', '#resize-panel', '#adjustment-panel', '#arrangement-panel', '#export-modal']) {
       const dialog = document.querySelector(selector);
       if (window.innerWidth <= 768) dialog?.setAttribute('aria-modal', 'true');
       else dialog?.removeAttribute('aria-modal');
+    }
+    document.querySelector('#floating-menu .image-control-panel')
+      ?.setAttribute('aria-modal', String(window.innerWidth > 768));
+    this.syncAdjustmentPreview();
+  }
+
+  syncAdjustmentPreview() {
+    const wrapper = this.collage?.canvasElement?.parentElement;
+    const preview = document.getElementById('adjustment-preview');
+    const panel = document.getElementById('adjustment-panel');
+    if (!wrapper || !preview || !panel) return;
+    const mobile = window.innerWidth <= 768 && panel.getAttribute('aria-hidden') === 'false';
+    if (mobile && wrapper.parentElement !== preview) {
+      this.adjustmentCanvasHome = wrapper.parentElement;
+      this.adjustmentCanvasNextSibling = wrapper.nextSibling;
+      preview.append(wrapper);
+    } else if (!mobile && wrapper.parentElement === preview) {
+      this.adjustmentCanvasHome.insertBefore(wrapper, this.adjustmentCanvasNextSibling);
+      this.adjustmentCanvasHome = null;
+      this.adjustmentCanvasNextSibling = null;
     }
   }
 
@@ -1443,10 +1465,12 @@ class KollageeApp {
       }
     });
 
-    document.getElementById('panel-close')?.addEventListener('click', () => {
-      this.hideAdjustmentPanel();
-      this.collage.canvasElement.focus();
-    });
+    for (const id of ['panel-close', 'adjustment-done']) {
+      document.getElementById(id)?.addEventListener('click', () => {
+        this.hideAdjustmentPanel();
+        this.collage.canvasElement.focus();
+      });
+    }
 
     document.getElementById('reset-adjustments')?.addEventListener('click', () => {
       const imageIndex = this.collage.selectedImageIndex;
@@ -1559,6 +1583,8 @@ class KollageeApp {
     const panel = document.getElementById('adjustment-panel');
     if (panel) {
       panel.setAttribute('aria-hidden', 'false');
+      this.syncAdjustmentPreview();
+      if (window.innerWidth <= 768) panel.querySelector('.panel-content').scrollTop = 0;
       this.syncSidePaneLayout();
       document.getElementById('panel-close').focus();
     }
@@ -1583,6 +1609,7 @@ class KollageeApp {
     const panel = document.getElementById('adjustment-panel');
     if (panel) {
       panel.setAttribute('aria-hidden', 'true');
+      this.syncAdjustmentPreview();
       this.syncSidePaneLayout();
     }
   }
