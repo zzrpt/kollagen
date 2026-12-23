@@ -440,6 +440,166 @@ function layoutForImageCount(count, width, height) {
   return customLayout(regions, width, height);
 }
 
+function clipArrangementPolygon(points, a, b, c) {
+  const output = [];
+  for (let i = 0; i < points.length; i++) {
+    const start = points[i];
+    const end = points[(i + 1) % points.length];
+    const from = a * start.x + b * start.y + c;
+    const to = a * end.x + b * end.y + c;
+    if (from >= 0) output.push(start);
+    if ((from < 0 && to > 0) || (from > 0 && to < 0)) {
+      const t = from / (from - to);
+      output.push({ x: start.x + t * (end.x - start.x), y: start.y + t * (end.y - start.y) });
+    }
+  }
+  return output;
+}
+
+function randomArrangementMask(width, height, settings) {
+  let polygon = [];
+  outerShapePath({
+    rect: () => { polygon = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]; },
+    moveTo: (x, y) => polygon.push({ x, y }),
+    lineTo: (x, y) => polygon.push({ x, y }),
+    ellipse: (x, y, rx, ry, rotation, start, end) => {
+      for (let step = 1; step <= 16; step++) {
+        const angle = start + (end - start) * step / 16;
+        polygon.push({ x: x + rx * Math.cos(angle), y: y + ry * Math.sin(angle) });
+      }
+    },
+    closePath() {},
+  }, 1, 1, settings.outerRoundness || 0);
+  const outline = polygon;
+  const border = Math.min(settings.borderWidth || 0, width / 2, height / 2);
+  for (let i = 0; border > 0 && i < outline.length && polygon.length; i++) {
+    const start = outline[i], end = outline[(i + 1) % outline.length];
+    const dx = end.x - start.x, dy = end.y - start.y;
+    if (Math.hypot(dx, dy) < 1e-12) continue;
+    const inset = border * Math.hypot(dx * width, dy * height) / (width * height);
+    polygon = clipArrangementPolygon(polygon, -dy, dx, dy * start.x - dx * start.y - inset);
+  }
+  return polygon;
+}
+
+function randomArrangementImagePolygon(points, polygon, width, height, settings) {
+  const outline = [];
+  const append = (x, y) => outline.push({ x, y });
+  roundedMeshOutline({
+    moveTo: append,
+    arcTo: (x, y, nextX, nextY, radius) => {
+      const previous = outline[outline.length - 1];
+      const ax = previous.x - x, ay = previous.y - y;
+      const bx = nextX - x, by = nextY - y;
+      const aLength = Math.hypot(ax, ay), bLength = Math.hypot(bx, by);
+      if (!radius || !aLength || !bLength) {
+        append(x, y);
+        return;
+      }
+      const ux = ax / aLength, uy = ay / aLength, vx = bx / bLength, vy = by / bLength;
+      const cosine = Math.max(-1, Math.min(1, ux * vx + uy * vy));
+      const sine = Math.sqrt(Math.max(0, 1 - cosine * cosine));
+      if (sine < 1e-10) {
+        append(x, y);
+        return;
+      }
+      const distance = radius * (1 + cosine) / sine;
+      const cx = x + (ux + vx) * radius / sine, cy = y + (uy + vy) * radius / sine;
+      const start = Math.atan2(y + uy * distance - cy, x + ux * distance - cx);
+      const sweep = -Math.sign(ux * vy - uy * vx) * (Math.PI - Math.acos(cosine));
+      append(x + ux * distance, y + uy * distance);
+      for (let step = 1; step <= 8; step++) {
+        const angle = start + sweep * step / 8;
+        append(cx + radius * Math.cos(angle), cy + radius * Math.sin(angle));
+      }
+    },
+    closePath() {},
+  }, points, width, height, settings.borderWidth || 0, settings.imageGap || 0, settings.cornerRadius || 0);
+  if (outline.length < 3) return [];
+  // Inscribed arc chords keep this footprint inside the renderer's rounded path.
+  for (let i = 0; i < outline.length && polygon.length; i++) {
+    const start = outline[i], end = outline[(i + 1) % outline.length];
+    const dx = (end.x - start.x) / width, dy = (end.y - start.y) / height;
+    if (Math.hypot(dx, dy) < 1e-12) continue;
+    polygon = clipArrangementPolygon(polygon, -dy, dx, dy * start.x / width - dx * start.y / height);
+  }
+  return polygon;
+}
+
+function generateRandomArrangement(count, width, height, settings, previous = null, random = Math.random) {
+  if (!Number.isInteger(count) || count < 2 || count > SEPARATOR_MAX_FACES) {
+    throw new Error(`Random arrangement needs 2 to ${SEPARATOR_MAX_FACES} image sections.`);
+  }
+  if (![width, height].every(value => Number.isFinite(value) && value > 0)) {
+    throw new Error('Random arrangement needs valid canvas dimensions.');
+  }
+  const mask = randomArrangementMask(width, height, settings);
+  const area = Math.abs(separatorArea(mask));
+  const scale = Math.min(288 / width, 240 / height);
+  const minimumSpan = Math.max(scale, Math.min(24, 0.45 * Math.sqrt(area * width * height * scale * scale / count)));
+  if (area < 1e-8 || area * width * height < count || Math.min(width, height) * scale < minimumSpan) {
+    throw new Error('Not enough visible canvas. Reduce the border or use less extreme dimensions.');
+  }
+  const draw = () => {
+    const value = random();
+    if (!Number.isFinite(value) || value < 0 || value >= 1) throw new Error('Invalid random arrangement input.');
+    return value;
+  };
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const leaves = [];
+    let diagonals = 0;
+    const split = (points, polygon, remaining) => {
+      if (remaining === 1) {
+        leaves.push({ points, polygon });
+        return;
+      }
+      const spanX = Math.max(...points.map(p => p.x)) - Math.min(...points.map(p => p.x));
+      const spanY = Math.max(...points.map(p => p.y)) - Math.min(...points.map(p => p.y));
+      const aspect = spanX * width / (spanY * height);
+      const vertical = aspect > 1.5 || (aspect >= 2 / 3 && draw() < 0.5);
+      const firstCount = Math.max(1, Math.min(remaining - 1, Math.round(remaining * (0.4 + draw() * 0.2))));
+      const target = Math.abs(separatorArea(polygon)) * firstCount / remaining * (0.94 + draw() * 0.12);
+      let angle = 0;
+      if (diagonals < Math.ceil((count - 1) / 3) && draw() < 0.35) {
+        angle = (10 + 5 * draw()) * (draw() < 0.5 ? -1 : 1) * Math.PI / 180;
+        diagonals++;
+      }
+      const a = (vertical ? Math.cos(angle) : -Math.sin(angle)) * width;
+      const b = (vertical ? Math.sin(angle) : Math.cos(angle)) * height;
+      const projected = points.map(point => a * point.x + b * point.y);
+      let low = Math.min(...projected), high = Math.max(...projected);
+      for (let step = 0; step < 16; step++) {
+        const middle = (low + high) / 2;
+        const clipped = clipArrangementPolygon(polygon, -a, -b, middle);
+        if (Math.abs(separatorArea(clipped)) < target) low = middle;
+        else high = middle;
+      }
+      const cut = (low + high) / 2;
+      split(clipArrangementPolygon(points, -a, -b, cut),
+        clipArrangementPolygon(polygon, -a, -b, cut), firstCount);
+      split(clipArrangementPolygon(points, a, b, -cut),
+        clipArrangementPolygon(polygon, a, b, -cut), remaining - firstCount);
+    };
+    split([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }], mask, count);
+    const usable = leaves.every(({ points, polygon }) => {
+      const visible = randomArrangementImagePolygon(points, polygon, width, height, settings);
+      if (Math.abs(separatorArea(visible)) < Math.max(1 / (width * height), 0.4 * area / count)) return false;
+      const spanX = (Math.max(...visible.map(p => p.x)) - Math.min(...visible.map(p => p.x))) * width * scale;
+      const spanY = (Math.max(...visible.map(p => p.y)) - Math.min(...visible.map(p => p.y))) * height * scale;
+      return Math.min(spanX, spanY) >= minimumSpan && Math.max(spanX, spanY) <= 6 * Math.min(spanX, spanY);
+    });
+    const unchanged = previous?.id === 'mesh' && previous.faces.length === count && leaves.every(({ points }, index) => {
+      const face = previous.faces[index];
+      return face.owner === index && face.points.length === points.length && points.every((point, i) =>
+        Math.hypot(point.x - face.points[i].x, point.y - face.points[i].y) < SEPARATOR_EPSILON);
+    });
+    if (usable && !unchanged) {
+      return separatorMeshLayout(leaves.map(({ points }, owner) => ({ owner, points })), width, height);
+    }
+  }
+  throw new Error('Could not find a usable new arrangement. Reduce gaps, corners or border, then try again.');
+}
+
 /**
  * Get layout by ID
  */

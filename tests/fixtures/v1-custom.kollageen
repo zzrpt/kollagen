@@ -1,0 +1,18 @@
+{
+  "format": "kollageen-project",
+  "version": 1,
+  "collage": {
+    "settings": { "canvasSize": "custom", "customWidth": 1200, "customHeight": 800, "cornerRadius": 35 },
+    "layout": {
+      "id": "custom",
+      "regions": [
+        { "x": 0, "y": 0, "width": 0.4, "height": 1, "parts": [{ "x": 0, "y": 0, "width": 0.4, "height": 1 }] },
+        { "x": 0.4, "y": 0, "width": 0.6, "height": 1, "parts": [{ "x": 0.4, "y": 0, "width": 0.6, "height": 1 }] }
+      ]
+    },
+    "images": [
+      { "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4AWJiYGBgAAAAAP//XRcpzQAAAAZJREFUAwAADwADJDd96QAAAABJRU5ErkJggg==", "panY": -0.15 },
+      { "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4AWJiYGBgAAAAAP//XRcpzQAAAAZJREFUAwAADwADJDd96QAAAABJRU5ErkJggg==", "rotation": -20, "opacity": 80 }
+    ]
+  }
+}

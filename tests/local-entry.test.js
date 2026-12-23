@@ -4,14 +4,22 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-function createApp({ blockStorage = false, systemDark = false, actionButtons = [] } = {}) {
+function createApp({ blockStorage = false, systemDark = false, actionButtons = [], savedPreferences = {}, recoveryStore } = {}) {
   const elements = new Map();
   function element(id) {
     if (!elements.has(id)) {
       const classes = new Set();
       elements.set(id, {
         id,
+        dataset: {},
+        hidden: id === 'view-panel' || id === 'recovery-notice',
+        value: '',
         attributes: {},
+        style: {
+          setProperty(name, value) { this[name] = value; },
+          removeProperty(name) { delete this[name]; },
+        },
+        getBoundingClientRect() { return { height: 220 }; },
         listeners: {},
         classList: {
           add(name) { classes.add(name); },
@@ -23,7 +31,10 @@ function createApp({ blockStorage = false, systemDark = false, actionButtons = [
         removeAttribute(name) { delete this.attributes[name]; },
         addEventListener(name, callback) { this.listeners[name] = callback; },
         click() { this.clicks = (this.clicks || 0) + 1; this.listeners.click?.(); },
-        focus() {},
+        focus() { document.activeElement = this; },
+        contains(target) { return target === this; },
+        closest(selector) { return selector === `#${this.id}` ? this : null; },
+        querySelector(selector) { return element(`${id} ${selector}`); },
         appendChild(child) { this.lastChild = child; },
         remove() {},
       });
@@ -38,20 +49,40 @@ function createApp({ blockStorage = false, systemDark = false, actionButtons = [
     getElementById: element,
     querySelector(selector) { return element(selector); },
     querySelectorAll(selector) {
-      return selector === '.menu-item, .header-action' ? actionButtons.map(element) : [];
+      if (selector === '[data-creation-mode]') {
+        return ['collage', 'kaleidoscope'].map(mode => {
+          const button = element(`creation-mode-${mode}`);
+          button.dataset.creationMode = mode;
+          return button;
+        });
+      }
+      if (selector === '[data-save-format]') {
+        return ['project', 'png', 'jpeg'].map(format => {
+          const button = element(`save-format-${format}`);
+          button.dataset.saveFormat = format;
+          return button;
+        });
+      }
+      return selector === '.menu-item[data-action], .header-action[data-action]' ? actionButtons.map(element) : [];
     },
     createElement() { return element(`created-${elements.size}`); },
     addEventListener(name, callback, options) {
       (this.listeners[name] ||= []).push({ callback, options });
     },
   };
+  const saved = new Map(Object.entries(savedPreferences));
   const storage = {
-    getItem() {
+    getItem(key) {
       if (blockStorage) throw new Error('Storage blocked');
-      return null;
+      return saved.get(key) ?? null;
     },
-    setItem() {
+    setItem(key, value) {
       if (blockStorage) throw new Error('Storage blocked');
+      saved.set(key, String(value));
+    },
+    removeItem(key) {
+      if (blockStorage) throw new Error('Storage blocked');
+      saved.delete(key);
     },
   };
   const systemTheme = {
@@ -62,16 +93,35 @@ function createApp({ blockStorage = false, systemDark = false, actionButtons = [
   const context = {
     document,
     localStorage: storage,
-    window: { matchMedia: () => systemTheme, dispatchEvent() {} },
+    window: {
+      innerWidth: 1280, innerHeight: 900,
+      matchMedia: query => query === '(prefers-color-scheme: dark)' ? systemTheme : { matches: false },
+      dispatchEvent() {}, addEventListener() {},
+    },
     navigator: { platform: 'Linux' },
     CustomEvent: class CustomEvent {},
     Blob,
+    crypto: require('node:crypto').webcrypto,
+    RecoveryStore: class {
+      constructor(options) {
+        const store = recoveryStore || {
+          async read() { return null; },
+          async claim() { this.owned = true; },
+          async write(project, documentId) { this.saved = { project, documentId }; return Date.now(); },
+          async forget() { this.saved = null; },
+          async release() { this.owned = false; },
+        };
+        store.onLost = options.onLost;
+        return store;
+      }
+    },
     URL: {
       createObjectURL(blob) { context.downloadedBlob = blob; return 'blob:project'; },
       revokeObjectURL() {},
     },
     console: { log() {}, warn() {}, error() {} },
     setTimeout() {},
+    clearTimeout() {},
     CollageCanvas: class {
       static async createImageData(src) {
         if (src.endsWith('broken')) throw new Error('Image decode failed');
@@ -88,15 +138,22 @@ function createApp({ blockStorage = false, systemDark = false, actionButtons = [
     ImageSwapController: class {},
     ImageTransformEditor: class {},
     CanvasResizeEditor: class {},
+    CanvasViewport: class {},
     SeparatorEditor: class {},
-    CANVAS_SIZE_PRESETS: { 'web-1920x1080': {} },
+    CANVAS_SIZE_PRESETS: { 'web-1920x1080': {}, 'insta-square': {} },
     isValidCustomSize: (width, height) => Number.isInteger(width) && Number.isInteger(height) &&
       width > 0 && height > 0 && width <= 8192 && height <= 8192 && width * height <= 16777216,
     getLayoutIdForImageCount: count => count === 1 ? 'grid_1x1' : count === 2 ? 'grid_1x2' : 'asymmetric_1',
-    LAYOUTS: { grid_1x2: {}, grid_2x2: {} },
+    defaultCollageSettings: () => ({ borderWidth: 15, imageGap: 15, outerRoundness: 0, canvasSize: 'web-1920x1080' }),
+    IMAGE_COLOR_PROPERTIES: ['brightness', 'contrast', 'saturation', 'opacity'],
+    SEPARATOR_MAX_FACES: 400,
+    defaultColorScope: () => ({ allImages: false, values: { brightness: 0, contrast: 0, saturation: 0, opacity: 100 } }),
+    LAYOUTS: { grid_1x1: {}, grid_1x2: {}, grid_2x2: {} },
     getLayout: id => ({ id, cells: Array(id === 'grid_1x2' ? 2 : 4).fill({}) }),
   };
   vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/sliders.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/kaleidoscope.js'), 'utf8'), context);
   const source = fs.readFileSync(path.join(__dirname, '../src/js/app.js'), 'utf8');
   vm.runInContext(`${source}\nglobalThis.KollageeApp = KollageeApp;`, context);
   return { app: new context.KollageeApp(), element, systemTheme, context, document };
@@ -109,7 +166,7 @@ test('editor shortcuts crop, save, open and export without intercepting text or 
   let crop = 0, save = 0, exportCount = 0;
   app.startCrop = index => { crop += index + 1; };
   app.saveProject = () => { save++; };
-  app.showExportDialog = () => { exportCount++; };
+  app.showSavePane = format => { assert.equal(format, 'jpeg'); exportCount++; };
   const key = (name, options = {}) => {
     const event = { key: name, target: { tagName: 'CANVAS' }, preventDefault() { this.prevented = true; }, ...options };
     app.handleKeyboardShortcuts(event);
@@ -121,7 +178,7 @@ test('editor shortcuts crop, save, open and export without intercepting text or 
   assert.equal(key('o', { ctrlKey: true }).prevented, true);
   assert.equal(key('e', { ctrlKey: true }).prevented, true);
   assert.equal(save, 1);
-  assert.equal(element('project-file-input').clicks, 1);
+  assert.equal(element('open-file-input').clicks, 1);
   assert.equal(exportCount, 1);
   key('c', { target: { tagName: 'INPUT' } });
   app.transform = { active: true };
@@ -135,8 +192,8 @@ test('G toggles the grid without intercepting typing or modified shortcuts', () 
   const { app, element } = createApp();
   app.currentView = 'editor';
   app.collage = {
-    settings: { showGrid: false },
-    updateSettings(key, value) { this.settings[key] = value; },
+    settings: {},
+    render() {},
   };
   const key = (options = {}) => {
     const event = { key: 'g', target: { tagName: 'CANVAS' }, preventDefault() { this.prevented = true; }, ...options };
@@ -144,59 +201,99 @@ test('G toggles the grid without intercepting typing or modified shortcuts', () 
     return event;
   };
   assert.equal(key().prevented, true);
-  assert.equal(app.collage.settings.showGrid, true);
+  assert.equal(app.collage.showGrid, true);
+  assert.equal(app.collage.settings.showGrid, undefined);
   assert.equal(element('show-grid').checked, true);
   key({ target: { tagName: 'INPUT' } });
   key({ ctrlKey: true });
   key({ shiftKey: true });
-  assert.equal(app.collage.settings.showGrid, true);
+  assert.equal(app.collage.showGrid, true);
   key();
-  assert.equal(app.collage.settings.showGrid, false);
+  assert.equal(app.collage.showGrid, false);
   assert.equal(element('show-grid').checked, false);
 });
 
-test('home confirmation is shared by desktop and mobile and preserves edits on navigation', () => {
-  const { app, element } = createApp();
+test('the home logo uses confirmation, restores focus on cancel and preserves edits on navigation', () => {
+  const { app, element, document } = createApp();
   let committed = 0;
   app.currentView = 'editor';
-  app.collage = { images: [{}], canvasElement: element('canvas'), hideFloatingMenu() {} };
+  app.collage = {
+    images: [{}], canvasElement: element('canvas'), hideFloatingMenu() {},
+    setCanvasSize(settings) {
+      this.settings = { ...settings, borderColor: '#ffffff', imageGap: 15, cornerRadius: 0 };
+      this.canvasElement.width = this.canvasElement.height = 2000;
+    },
+    clearImages() { this.images = []; },
+    setLayout(layout) { this.layout = layout; },
+    getCollageData() { return { images: this.images, settings: this.settings, layout: this.layout }; },
+  };
   app.transform = { finish(commit) { if (commit) committed++; } };
   app.resize = { finish() {} };
-  element('back-btn').click();
+  const event = { preventDefault() { this.prevented = true; } };
+  element('home-logo').focus();
+  element('home-logo').listeners.click(event);
+  assert.equal(event.prevented, true);
   assert.equal(element('home-confirm-modal').getAttribute('aria-hidden'), 'false');
   element('home-cancel').click();
   assert.equal(app.currentView, 'editor');
+  assert.equal(document.activeElement, element('home-logo'));
   app.handleMenuAction('home');
   assert.equal(app.homeConfirmationOpen, true);
   element('home-confirm').click();
   assert.equal(app.currentView, 'landing');
   assert.equal(committed, 1);
+  assert.equal(app.collage.images.length, 0);
 });
 
-test('adjustment cancellation restores image state while closing normally commits', () => {
+test('landing mode cards update selection, import guidance and picker policy without extra copy', () => {
+  const { app, element, context, document } = createApp();
+  const controls = { app };
+  const chooseMode = vm.runInContext('KaleidoscopeControls.prototype.chooseMode', context);
+  for (const mode of ['kaleidoscope', 'collage']) {
+    chooseMode.call(controls, mode);
+    const kaleidoscope = mode === 'kaleidoscope';
+    assert.equal(app.creationMode, mode);
+    assert.equal(element('landing-layouts').hidden, kaleidoscope);
+    for (const button of document.querySelectorAll('[data-creation-mode]')) {
+      assert.equal(button.getAttribute('aria-pressed'), String(button.dataset.creationMode === mode));
+    }
+    assert.match(element('landing-title').innerHTML, kaleidoscope ? /Infinite symmetry/ : /One beautiful story/);
+    assert.equal(element('.drop-copy p').textContent, kaleidoscope
+      ? 'One image or one .kollageen file.' : 'Up to 20 images or one .kollageen file.');
+    app.openFiles();
+    assert.equal(element('open-file-input').multiple, !kaleidoscope);
+  }
+});
+
+test('dismissing Adjust retains live color and transform edits', () => {
   const { app, element } = createApp();
   const image = { brightness: 0, contrast: 0, saturation: 0, opacity: 100, zoom: 100, rotation: 0, panX: 0, panY: 0, flip: { x: 1, y: 1 } };
-  app.collage = { images: [image], selectImage() {}, hideFloatingMenu() {}, render() {} };
+  app.collage = {
+    images: [image], selectImage() {}, hideFloatingMenu() {}, render() {},
+    getCollageData() { return { images: this.images }; },
+  };
   app.transform = { finish() {}, syncControls() {} };
   for (const property of ['brightness', 'contrast', 'saturation', 'opacity']) element(`adj-${property}`).nextElementSibling = {};
   app.showAdjustmentPanel(0);
   image.brightness = 42;
   image.flip = { x: -1, y: 1 };
   app.hideAdjustmentPanel(false);
-  assert.equal(image.brightness, 0);
-  assert.equal(image.flip.x, 1);
+  assert.equal(image.brightness, 42);
+  assert.equal(image.flip.x, -1);
+  assert.equal(element('adjustment-panel').getAttribute('aria-hidden'), 'true');
   app.showAdjustmentPanel(0);
   image.brightness = 24;
   app.hideAdjustmentPanel();
   assert.equal(image.brightness, 24);
 });
 
-test('cancelling settings restores the original settings and layout', () => {
+test('dismissing Canvas retains valid live settings and layout', () => {
   const { app, element } = createApp();
   const originalLayout = { id: 'mesh' };
   element('settings-dropdown').setAttribute('aria-hidden', 'true');
   app.collage = {
     settings: { borderWidth: 15 }, layout: originalLayout,
+    getCollageData() { return { settings: this.settings, layout: this.layout, images: [] }; },
     canvasElement: element('canvas'), hideFloatingMenu() {}, render() {},
     setCanvasSize(settings) { this.settings = { ...settings }; this.layout = { id: 'changed' }; },
   };
@@ -205,13 +302,14 @@ test('cancelling settings restores the original settings and layout', () => {
   app.collage.settings.borderWidth = 40;
   app.collage.layout = { id: 'another' };
   app.closeAllMenus({ focusCanvas: false });
-  assert.equal(app.collage.settings.borderWidth, 15);
-  assert.equal(app.collage.layout, originalLayout);
+  assert.equal(app.collage.settings.borderWidth, 40);
+  assert.equal(app.collage.layout.id, 'another');
+  assert.equal(element('settings-dropdown').getAttribute('aria-hidden'), 'true');
 });
 
 test('Enter commits edit modes but does not intercept focused buttons or invalid resize', () => {
   const { app, document, element } = createApp();
-  const enter = document.listeners.keydown.find(listener => listener.options === true).callback;
+  const enter = document.listeners.keydown.filter(listener => listener.options === true).at(-1).callback;
   let commits = 0;
   app.collage = { canvasElement: element('canvas') };
   app.resize = { active: true, finish() { commits++; return false; } };
@@ -234,7 +332,7 @@ test('clicking blank editor space deselects without interfering with controls', 
     selectedImageIndex: 0, canvasElement: element('canvas'), hideFloatingMenu() {},
     selectImage(index) { this.selectedImageIndex = index; },
   };
-  const clickAway = document.listeners.click[0].callback;
+  const clickAway = document.listeners.click.find(listener => !listener.options).callback;
   clickAway({ target: { closest: () => true } });
   assert.equal(app.collage.selectedImageIndex, 0);
   clickAway({ target: { closest: () => false } });
@@ -245,7 +343,7 @@ test('storage restrictions do not prevent editor initialization or theme changes
   const { app, element } = createApp({ blockStorage: true });
   assert.equal(app.currentTheme, 'light');
   assert.match(element('toast-container').lastChild.innerHTML, /Local storage is unavailable/);
-  element('theme-toggle').click();
+  element('landing-appearance').listeners.change({ target: { checked: true } });
   assert.equal(app.currentTheme, 'dark');
   app.goToEditor('start-fresh');
   assert.equal(app.currentView, 'editor');
@@ -259,8 +357,8 @@ test('add images opens the local bulk file picker', () => {
   assert.equal(app.currentView, 'landing');
 });
 
-test('opening adjust and transform synchronizes both sections for the selected image', () => {
-  const { app, element } = createApp();
+test('opening Adjust synchronizes the selected image and retains its Transform or Color tab', () => {
+  const { app, element, document } = createApp();
   const images = [
     { brightness: 10, contrast: 20, saturation: -5, opacity: 70, zoom: 150, rotation: 30, flip: { x: -1, y: 1 } },
     { brightness: -15, contrast: 0, saturation: 25, opacity: 100, zoom: 90, rotation: 0, flip: { x: 1, y: 1 } },
@@ -282,63 +380,195 @@ test('opening adjust and transform synchronizes both sections for the selected i
   assert.equal(element('adj-saturation').nextElementSibling.textContent, '25');
   assert.equal(element('adj-opacity').nextElementSibling.textContent, '100%');
   assert.equal(element('adjustment-panel').getAttribute('aria-hidden'), 'false');
+  assert.equal(element('image-transform-controls').hidden, false);
+  assert.equal(element('adjustment-color-home').hidden, true);
+  assert.equal(element('crop-reset').hidden, false);
+  assert.equal(element('reset-adjustments').hidden, true);
+  assert.equal(document.activeElement, element('adjustment-tab-transform'));
+  let finished = 0;
+  app.sliders = { finish() { finished++; } };
+  app.selectAdjustmentTab('color', true);
+  assert.equal(finished, 1);
+  assert.equal(element('image-transform-controls').hidden, true);
+  assert.equal(element('adjustment-color-home').hidden, false);
+  assert.equal(element('crop-reset').hidden, true);
+  assert.equal(element('reset-adjustments').hidden, false);
+  assert.equal(element('adjustment-tab-transform').getAttribute('aria-selected'), 'false');
+  assert.equal(element('adjustment-tab-transform').tabIndex, -1);
+  assert.equal(element('adjustment-tab-color').getAttribute('aria-selected'), 'true');
+  assert.equal(element('adjustment-tab-color').tabIndex, 0);
+  assert.equal(document.activeElement, element('adjustment-tab-color'));
+  assert.equal(images[1].zoom, 90);
+  assert.equal(images[1].brightness, -15);
   app.hideAdjustmentPanel();
   assert.equal(element('adjustment-panel').getAttribute('aria-hidden'), 'true');
+  app.showAdjustmentPanel(0);
+  assert.equal(app.adjustmentTab, 'color');
+  assert.equal(element('adj-brightness').value, 10);
+  assert.equal(element('image-transform-controls').hidden, true);
+  assert.equal(document.activeElement, element('adjustment-tab-color'));
 });
 
-test('settings and export replace each other as editor side panes', () => {
+test('settings and Save replace each other as editor side panes', () => {
   const { app, element } = createApp();
   for (const id of ['settings-dropdown', 'adjustment-panel', 'export-modal', 'menu-drawer']) {
     element(id).setAttribute('aria-hidden', 'true');
   }
   app.collage = { canvasElement: element('collage-canvas'), hideFloatingMenu() {} };
   app.transform = { finish() {} };
-  app.resize = { finish() {} };
+  app.resize = { start() {}, finish() {} };
   app.syncSettingsControls = () => {};
   app.handleMenuAction('settings');
   assert.equal(element('settings-dropdown').getAttribute('aria-hidden'), 'false');
   assert.equal(element('settings-btn').getAttribute('aria-expanded'), 'true');
   assert.equal(element('editor').classList.contains('editor-pane-active'), true);
 
-  app.handleMenuAction('export');
+  app.handleMenuAction('save');
   assert.equal(element('settings-dropdown').getAttribute('aria-hidden'), 'true');
   assert.equal(element('settings-btn').getAttribute('aria-expanded'), 'false');
   assert.equal(element('export-modal').getAttribute('aria-hidden'), 'false');
   assert.equal(element('editor').classList.contains('editor-pane-active'), true);
 
-  app.closeExportDialog();
+  app.closeSavePane();
   assert.equal(element('export-modal').getAttribute('aria-hidden'), 'true');
   assert.equal(element('editor').classList.contains('editor-pane-active'), false);
 });
 
-test('editor and mobile theme controls stay synchronized with the landing toggle', () => {
+test('landing and View appearance switches stay synchronized', () => {
   const { app, element } = createApp();
-  const originalTheme = app.currentTheme;
-  element('editor-theme-toggle').click();
-  assert.notEqual(app.currentTheme, originalTheme);
-  assert.equal(element('menu-theme-label').textContent, element('theme-toggle').getAttribute('aria-label'));
-  assert.equal(element('editor-theme-toggle').getAttribute('aria-label'), element('theme-toggle').getAttribute('aria-label'));
-  app.handleMenuAction('theme');
-  assert.equal(app.currentTheme, originalTheme);
-  assert.equal(element('menu-theme-toggle').getAttribute('title'), element('theme-toggle').getAttribute('title'));
+  element('view-appearance').listeners.change({ target: { checked: true } });
+  assert.equal(app.currentTheme, 'dark');
+  assert.equal(element('landing-appearance').checked, true);
+  element('landing-appearance').listeners.change({ target: { checked: false } });
+  assert.equal(app.currentTheme, 'light');
+  assert.equal(element('view-appearance').checked, false);
+});
+
+test('grid preference persists outside document history and survives unavailable storage', () => {
+  const { app, element, context } = createApp({ savedPreferences: { 'show-grid': 'true' } });
+  let renders = 0;
+  app.collage = { settings: { borderWidth: 15 }, render() { renders++; } };
+  app.recordHistoryChange = () => assert.fail('Guide preferences must not create history');
+  assert.equal(app.showGrid, true);
+  assert.equal(element('show-grid').checked, true);
+  element('show-grid').listeners.change({ target: { checked: false } });
+  assert.equal(context.localStorage.getItem('show-grid'), 'false');
+  assert.equal(app.collage.showGrid, false);
+  assert.deepEqual(app.collage.settings, { borderWidth: 15 });
+  assert.equal(renders, 1);
+  const denied = createApp({ blockStorage: true });
+  denied.app.setShowGrid(true);
+  assert.equal(denied.app.showGrid, true);
+  assert.equal(denied.element('show-grid').checked, true);
+});
+
+test('View controls and Escape leave active Crop or Resize untouched', () => {
+  const { app, element, document } = createApp();
+  for (const tool of ['transform', 'resize']) {
+    app[tool] = { active: true, finish() { assert.fail(`View finished ${tool}`); } };
+  }
+  element('view-btn').click();
+  assert.equal(element('view-panel').hidden, false);
+  assert.equal(element('view-btn').getAttribute('aria-expanded'), 'true');
+  assert.equal(document.activeElement, element('view-close'));
+  const escape = document.listeners.keydown.find(listener => !listener.options).callback;
+  escape({ key: 'Escape', preventDefault() {} });
+  assert.equal(element('view-panel').hidden, true);
+  assert.equal(document.activeElement, element('view-btn'));
+  app.handleMenuAction('view');
+  element('view-close').click();
+  assert.equal(app.transform.active, true);
+  assert.equal(app.resize.active, true);
+});
+
+test('View light-dismiss consumes pointer and assistive clicks instead of acting on the canvas', () => {
+  const { app, element, document } = createApp();
+  const pointer = document.listeners.pointerdown[0].callback;
+  const click = document.listeners.click.find(listener => listener.options === true).callback;
+  const outside = () => ({
+    target: element('collage-canvas'),
+    preventDefault() { this.prevented = true; },
+    stopImmediatePropagation() { this.stopped = true; },
+  });
+  app.toggleView();
+  const down = outside();
+  pointer(down);
+  assert.equal(down.prevented && down.stopped, true);
+  const followingClick = outside();
+  click(followingClick);
+  assert.equal(followingClick.prevented && followingClick.stopped, true);
+  assert.equal(element('view-panel').hidden, true);
+  app.toggleView();
+  const assistiveClick = outside();
+  click(assistiveClick);
+  assert.equal(assistiveClick.prevented && assistiveClick.stopped, true);
+  assert.equal(document.activeElement, element('view-btn'));
+  app.toggleView();
+  app.showShortcutsModal();
+  assert.equal(element('view-panel').hidden, true);
+  app.closeShortcutsModal();
+  assert.equal(document.activeElement, element('view-btn'));
+});
+
+test('a slider release outside does not dismiss panes or activate underlying controls', () => {
+  const { app, element, document } = createApp();
+  const pointer = document.listeners.pointerdown[0].callback;
+  const click = document.listeners.click.find(listener => listener.options === true).callback;
+  const slider = element('border-width');
+  slider.matches = selector => selector === 'input[type="range"]';
+  const event = (target, detail = 1) => ({
+    target, detail, pointerId: 1,
+    preventDefault() { this.prevented = true; },
+    stopImmediatePropagation() { this.stopped = true; },
+  });
+  pointer(event(slider));
+  const releaseClick = event(element('collage-canvas'));
+  click(releaseClick);
+  assert.equal(releaseClick.prevented && releaseClick.stopped, true);
+
+  const ordinaryClick = event(element('collage-canvas'));
+  pointer(ordinaryClick);
+  click(ordinaryClick);
+  assert.equal(ordinaryClick.prevented, undefined);
+
+  app.toggleView();
+  element('view-panel').contains = target => target === element('view-panel') || target === slider;
+  pointer(event(slider));
+  const accessibleClick = event(element('collage-canvas'), 0);
+  click(accessibleClick);
+  assert.equal(accessibleClick.prevented && accessibleClick.stopped, true);
+  assert.equal(element('view-panel').hidden, true);
+});
+
+test('unreadable local recovery is explicit and dismissible without falling back to legacy data', async () => {
+  const { app, element, context } = createApp({
+    savedPreferences: { 'kollageen-project': '{"images":[]}' },
+    recoveryStore: { async read() { throw new Error('Unsupported recovery version'); } },
+  });
+  await app.recoveryReady;
+  assert.equal(app.currentView, 'landing');
+  assert.equal(app.recoveryBlocked, true);
+  assert.equal(element('recovery-notice').hidden, false);
+  assert.match(context.localStorage.getItem('kollageen-project'), /images/);
+  element('recovery-dismiss').click();
+  assert.equal(element('recovery-notice').hidden, true);
 });
 
 test('desktop and mobile navigation dispatch the same collage actions', () => {
-  const { app, element } = createApp({ actionButtons: ['header-add', 'mobile-add', 'mobile-theme'] });
-  element('header-add').dataset = { action: 'add-images' };
-  element('mobile-add').dataset = { action: 'add-images' };
-  element('mobile-theme').dataset = { action: 'theme' };
+  const { app, element } = createApp({ actionButtons: ['header-add', 'mobile-add', 'mobile-view'] });
+  element('header-add').dataset = { action: 'open' };
+  element('mobile-add').dataset = { action: 'open' };
+  element('mobile-view').dataset = { action: 'view' };
   app.setupEditorListeners();
   element('header-add').click();
   element('menu-drawer').setAttribute('aria-hidden', 'false');
   element('mobile-add').click();
-  assert.equal(element('bulk-image-input').clicks, 2);
+  assert.equal(element('open-file-input').clicks, 2);
   assert.equal(element('menu-drawer').getAttribute('aria-hidden'), 'true');
   element('menu-drawer').setAttribute('aria-hidden', 'false');
-  const previousTheme = app.currentTheme;
-  element('mobile-theme').click();
-  assert.notEqual(app.currentTheme, previousTheme);
-  assert.equal(element('menu-drawer').getAttribute('aria-hidden'), 'false');
+  element('mobile-view').click();
+  assert.equal(element('view-panel').hidden, false);
+  assert.equal(element('menu-drawer').getAttribute('aria-hidden'), 'true');
 });
 
 test('history controls remain disabled during an asynchronous restore', async () => {
@@ -351,13 +581,13 @@ test('history controls remain disabled during an asynchronous restore', async ()
   app.applyPreparedProject = snapshot => { state = snapshot; };
   app.updateCollageStatus = () => {};
   app.syncSettingsControls = () => {};
-  app.undo();
+  const restoration = app.undo();
   assert.equal(element('[data-action="undo"]').disabled, true);
   assert.equal(element('[data-action="redo"]').disabled, true);
   app.redo();
   assert.equal(app.historyRedo.length, 1);
   finishRestore();
-  await Promise.resolve();
+  await restoration;
   assert.equal(state.value, 1);
   assert.equal(element('[data-action="redo"]').disabled, false);
 });
@@ -471,7 +701,7 @@ test('reset to grid reports when there are no images', () => {
 test('open collage on the landing page opens the local project picker', () => {
   const { app, element } = createApp();
   element('landing-open').click();
-  assert.equal(element('project-file-input').clicks, 1);
+  assert.equal(element('open-file-input').clicks, 1);
   assert.equal(app.currentView, 'landing');
 });
 
@@ -480,7 +710,7 @@ test('a single dropped project is opened instead of imported as images', () => {
   const project = { name: 'Memories.KOLLAGEEN', type: '' };
   let opened;
   app.openProjectFile = file => { opened = file; };
-  app.processFiles = () => { throw new Error('Project was treated as images'); };
+  app.importImages = () => { throw new Error('Project was treated as images'); };
   let prevented = false;
   let stopped = false;
   element('landing').listeners.drop({
@@ -497,12 +727,12 @@ test('a single dropped project is opened instead of imported as images', () => {
 test('mixed or multiple project drops are rejected without changing the collage', () => {
   const { app, element } = createApp();
   app.openProjectFile = () => { throw new Error('Unexpected project open'); };
-  app.processFiles = () => { throw new Error('Unexpected image import'); };
+  app.importImages = () => { throw new Error('Unexpected image import'); };
   for (const files of [
     [{ name: 'one.kollageen' }, { name: 'photo.png', type: 'image/png' }],
     [{ name: 'one.kollageen' }, { name: 'two.kollageen' }],
   ]) {
-    app.processLandingDrop(files);
+    app.importFiles(files);
     assert.match(element('toast-container').lastChild.innerHTML, /one collage file by itself/);
     assert.equal(app.currentView, 'landing');
     assert.equal(app.collage, null);
@@ -512,7 +742,7 @@ test('mixed or multiple project drops are rejected without changing the collage'
 test('file drops are blocked while a project dialog is open', () => {
   const { app, element } = createApp();
   app.projectDialogOpen = true;
-  app.processLandingDrop = () => { throw new Error('Unexpected file import'); };
+  app.importFiles = () => { throw new Error('Unexpected file import'); };
   let prevented = false;
   element('landing').listeners.drop({
     preventDefault() { prevented = true; },
@@ -530,10 +760,10 @@ test('file drops are blocked while a project dialog is open', () => {
   assert.equal(app.currentView, 'landing');
 });
 
-test('landing page accepts image drops and recommends a layout', () => {
+test('landing page accepts only complete supported image batches', () => {
   const { app, element } = createApp();
   let entry;
-  app.goToEditor = (point, data) => { entry = { point, data }; };
+  app.importImages = files => { entry = files; };
   let stopped = false;
   const files = [
     { type: 'image/png' },
@@ -546,16 +776,17 @@ test('landing page accepts image drops and recommends a layout', () => {
     dataTransfer: { types: ['Files'], files },
   });
   assert.equal(stopped, true);
-  assert.equal(entry.point, 'browse-files');
-  assert.equal(entry.data.files.length, 2);
-  assert.equal(entry.data.layoutId, 'grid_1x2');
+  assert.equal(entry, undefined);
+  assert.match(element('toast-container').lastChild.innerHTML, /Unsupported files/);
+  app.importFiles(files.slice(0, 2));
+  assert.equal(entry.length, 2);
 });
 
 test('landing page rejects more than 20 images', () => {
   const { app, element } = createApp();
-  app.processFiles(Array(21).fill({ type: 'image/png' }));
+  app.importFiles(Array(21).fill({ type: 'image/png' }));
   assert.equal(app.currentView, 'landing');
-  assert.match(element('toast-container').lastChild.innerHTML, /no more than 20 images/);
+  assert.match(element('toast-container').lastChild.innerHTML, /up to 20 images/);
 });
 
 test('choosing a layout never hides images already in the collage', () => {
@@ -568,25 +799,21 @@ test('choosing a layout never hides images already in the collage', () => {
   assert.match(element('toast-container').lastChild.innerHTML, /current layout was kept to show all 3/);
 });
 
-test('theme toggle and system changes respect manual choices', () => {
-  const { app, element, systemTheme } = createApp({ systemDark: true });
+test('legacy System appearance resolves once and persists an explicit choice', () => {
+  const { app, element, systemTheme, context } = createApp({ systemDark: true, savedPreferences: { theme: 'system' } });
   assert.equal(app.currentTheme, 'dark');
-  assert.equal(element('theme-toggle').getAttribute('aria-label'), 'Switch to light theme');
-  assert.equal(element('theme-toggle').getAttribute('title'), 'Switch to light theme');
+  assert.equal(element('landing-appearance').checked, true);
+  assert.equal(context.localStorage.getItem('theme'), 'dark');
 
   app.setTheme('light');
-  assert.equal(element('theme-toggle').getAttribute('title'), 'Switch to dark theme');
+  assert.equal(element('view-appearance').checked, false);
   systemTheme.matches = false;
-  systemTheme.listeners.change();
+  systemTheme.listeners.change?.();
   systemTheme.matches = true;
-  systemTheme.listeners.change();
+  systemTheme.listeners.change?.();
   assert.equal(app.currentTheme, 'light');
 
-  app.setTheme('system');
-  systemTheme.matches = false;
-  systemTheme.listeners.change();
-  assert.equal(app.currentTheme, 'light');
-  element('theme-toggle').click();
+  element('view-appearance').listeners.change({ target: { checked: true } });
   assert.equal(app.currentTheme, 'dark');
 });
 
@@ -597,27 +824,14 @@ test('every button provides a hover description', () => {
   }
 });
 
-test('custom canvas dimensions reject invalid values without changing the canvas', () => {
-  const { app, element } = createApp();
-  const updates = [];
-  app.collage = { setCanvasSize(settings) { updates.push(settings); } };
-  app.syncSettingsControls = () => {};
-  app.setupEditorListeners();
-  const submit = () => element('custom-size-form').listeners.submit({ preventDefault() {} });
-
-  element('custom-width').value = '8192';
-  element('custom-height').value = '8192';
-  submit();
-  assert.equal(updates.length, 0);
-  assert.equal(element('custom-size-error').hidden, false);
-  assert.match(element('custom-size-error').textContent, /16.7 megapixels/);
-
-  element('custom-width').value = '2400';
-  element('custom-height').value = '1800';
-  submit();
-  assert.equal(updates.length, 1);
-  assert.equal(updates[0].customWidth, 2400);
-  assert.equal(updates[0].customHeight, 1800);
+test('live Canvas settings enter history while the unified pane remains open', () => {
+  const { app } = createHistoryApp();
+  app.resize = { active: true, drag: null };
+  app.collage.settings.borderWidth = 40;
+  app.recordHistoryChange();
+  assert.equal(app.historyUndo.length, 1);
+  assert.equal(app.getCommittedDocumentSnapshot().settings.borderWidth, 40);
+  assert.equal(app.resize.active, true);
 });
 
 test('collage status reflects its dimensions, resolution and image count', () => {
@@ -643,23 +857,23 @@ test('dropped images require confirmation and expand the layout without replacin
     images: [original, { src: 'second' }],
     layout: { cells: [{}, {}] },
     hideFloatingMenu() {},
-    async addImage(src) {
-      this.images.push({ src });
+    addPreparedImages(images) {
+      this.images.push(...images);
       this.layout = { id: 'asymmetric_1', cells: [{}, {}, {}] };
     },
   };
   app.readFileAsDataUrl = async file => file.name;
   const image = { name: 'added.png', type: 'image/png' };
-  const other = { name: 'notes.txt', type: 'text/plain' };
   const drop = () => app.handleEditorDrop({
     preventDefault() {},
-    dataTransfer: { types: ['Files'], files: [image, other] },
+    dataTransfer: { types: ['Files'], files: [image] },
   });
 
   drop();
   assert.equal(app.collage.images.length, 2);
-  assert.match(element('drop-confirm-note').textContent, /without empty slots/i);
-  assert.match(element('drop-confirm-note').textContent, /1 non-image file/);
+  assert.match(element('drop-add-detail').textContent, /without empty slots/i);
+  assert.equal(element('drop-confirm-title').textContent, 'Open 1 image');
+  assert.equal(element('drop-confirm').disabled, false);
   app.closeDropConfirmation();
   assert.equal(app.collage.images.length, 2);
 
@@ -672,7 +886,7 @@ test('dropped images require confirmation and expand the layout without replacin
   assert.equal(element('drop-confirm-modal').getAttribute('aria-hidden'), 'true');
 });
 
-test('drops above the collage limit do not change images or open confirmation', () => {
+test('a full collage disables adding but still offers a new collage; batches above 20 are rejected', () => {
   const { app, element } = createApp();
   app.currentView = 'editor';
   app.collage = { images: Array(20).fill({}), layout: { cells: Array(20).fill({}) } };
@@ -681,12 +895,17 @@ test('drops above the collage limit do not change images or open confirmation', 
     dataTransfer: { types: ['Files'], files: [{ type: 'image/png' }] },
   });
   assert.equal(app.collage.images.length, 20);
-  assert.equal(app.pendingDroppedFiles, undefined);
+  assert.equal(app.pendingDroppedFiles.length, 1);
+  assert.equal(element('drop-confirm').disabled, true);
+  assert.match(element('drop-add-detail').textContent, /20-image limit/);
+  app.closeDropConfirmation();
+  app.importFiles(Array.from({ length: 21 }, () => ({ type: 'image/png' })));
+  assert.equal(app.pendingDroppedFiles, null);
   assert.match(element('toast-container').lastChild.innerHTML, /up to 20 images/);
 });
 
 test('unreadable dropped images leave the existing collage and layout unchanged', async () => {
-  const { app, element } = createApp();
+  const { app, element, context } = createApp();
   const original = { src: 'original' };
   const layout = { id: 'grid_1x1', cells: [{}] };
   app.currentView = 'editor';
@@ -697,6 +916,7 @@ test('unreadable dropped images leave the existing collage and layout unchanged'
     async addImage() { throw new Error('Cannot decode'); },
   };
   app.readFileAsDataUrl = async () => 'invalid image data';
+  context.CollageCanvas.createImageData = async () => { throw new Error('Cannot decode'); };
   app.handleEditorDrop({
     preventDefault() {},
     dataTransfer: { types: ['Files'], files: [{ name: 'bad.png', type: 'image/png' }] },
@@ -705,24 +925,159 @@ test('unreadable dropped images leave the existing collage and layout unchanged'
   assert.equal(app.collage.images.length, 1);
   assert.equal(app.collage.images[0], original);
   assert.equal(app.collage.layout, layout);
-  assert.match(element('toast-container').lastChild.innerHTML, /Added 0 of 1/);
+  assert.match(element('toast-container').lastChild.innerHTML, /No images were added/);
 });
 
-test('menu image picker appends multiple images without a drop confirmation', async () => {
+test('unified picker confirms additions just like drop', async () => {
   const { app, element } = createApp();
   const original = { src: 'original' };
   app.currentView = 'editor';
   app.collage = {
     images: [original], layout: { cells: [{}, {}, {}] },
     hideFloatingMenu() {},
-    async addImage(src) { this.images.push({ src }); },
+    addPreparedImages(images) { this.images.push(...images); },
   };
   app.readFileAsDataUrl = async file => file.name;
-  app.handleMenuAction('add-images');
-  assert.equal(element('bulk-image-input').clicks, 1);
-  await app.queueEditorImages([{ name: 'one.png', type: 'image/png' }, { name: 'two.png', type: 'image/png' }], false);
+  app.handleMenuAction('open');
+  assert.equal(element('open-file-input').clicks, 1);
+  app.importFiles([{ name: 'one.png', type: 'image/png' }, { name: 'two.png', type: 'image/png' }]);
+  assert.equal(app.collage.images.length, 1);
+  await app.confirmDroppedImages();
   assert.deepEqual(app.collage.images.map(image => image.src), ['original', 'one.png', 'two.png']);
   assert.equal(element('drop-confirm-modal').getAttribute('aria-hidden'), 'true');
+});
+
+test('Open can create a fresh collage atomically with a new recovery document and empty history', async () => {
+  const { app, context, element } = createHistoryApp();
+  await app.recoveryReady;
+  app.currentView = 'editor';
+  app.collage.projectVersion = 2;
+  app.collage.canvasElement = element('canvas');
+  app.collage.hideFloatingMenu = () => {};
+  app.transform.finish = () => {};
+  app.collage.settings.outerRoundness = 80;
+  app.collage.setCanvasSize = settings => { app.collage.settings = { ...settings }; };
+  app.applyPreparedProject = Object.getPrototypeOf(app).applyPreparedProject;
+  app.readFileAsDataUrl = async file => file.name;
+  app.startRecoveryDocument();
+  await app.flushRecovery();
+  const previousId = app.recoveryDocumentId;
+  const files = [{ name: 'one.png', type: 'image/png' }, { name: 'two.png', type: 'image/png' }];
+  app.importFiles(files);
+  app.closeDropConfirmation();
+  assert.equal(app.collage.images.length, 1);
+  assert.equal(app.recoveryDocumentId, previousId);
+  app.importFiles(files);
+  await app.confirmDroppedImages(true);
+  assert.deepEqual(Array.from(app.collage.images, image => image.src), ['one.png', 'two.png']);
+  assert.equal(app.collage.layout.id, 'grid_1x2');
+  assert.equal(app.collage.settings.outerRoundness, 0);
+  assert.equal(app.collage.projectVersion, 3);
+  assert.equal(app.historyUndo.length, 0);
+  assert.equal(app.historyRedo.length, 0);
+  assert.notEqual(app.recoveryDocumentId, previousId);
+  await app.flushRecovery();
+  assert.equal(app.recovery.saved.project.collage.images.length, 2);
+  assert.equal(element('drop-confirm-modal').getAttribute('aria-hidden'), 'true');
+
+  const previous = app.getHistorySnapshot();
+  const documentId = app.recoveryDocumentId;
+  context.CollageCanvas.createImageData = async () => { throw new Error('Unreadable image'); };
+  app.importFiles(files);
+  await app.confirmDroppedImages(true);
+  assert.equal(JSON.stringify(app.getHistorySnapshot()), JSON.stringify(previous));
+  assert.equal(app.recoveryDocumentId, documentId);
+  assert.equal(app.recoveryPending, null);
+});
+
+test('native clipboard files use Open routing once and preserve text-field paste', () => {
+  const { app, element } = createApp();
+  const image = { name: 'PHOTO.PNG', type: 'application/octet-stream' };
+  let batch;
+  app.importImages = files => { batch = files; };
+  let prevented = false;
+  const event = {
+    target: { tagName: 'DIV' }, preventDefault() { prevented = true; },
+    clipboardData: { files: [image], items: [{ kind: 'file', getAsFile: () => image }] },
+  };
+  app.handlePaste(event);
+  assert.equal(prevented, true);
+  assert.equal(batch.length, 1);
+  assert.equal(batch[0], image);
+  batch = null;
+  prevented = false;
+  app.handlePaste({ ...event, target: { tagName: 'INPUT' } });
+  assert.equal(batch, null);
+  assert.equal(prevented, false);
+  const project = { name: 'work.KOLLAGEEN', type: '' };
+  let opened;
+  app.openProjectFile = file => { opened = file; };
+  app.handlePaste({ ...event, clipboardData: { files: [project] } });
+  assert.equal(opened, project);
+  app.handlePaste({ ...event, clipboardData: { files: [project, image] } });
+  assert.match(element('toast-container').lastChild.innerHTML, /one collage file by itself/);
+});
+
+test('generic image MIME types are normalized without changing source bytes', async () => {
+  const { app, context } = createApp();
+  const file = Object.assign(new Blob(['original'], { type: 'application/octet-stream' }), { name: 'PHOTO.PNG' });
+  let contents;
+  context.FileReader = class {
+    async readAsDataURL(blob) {
+      contents = await blob.text();
+      this.result = `data:${blob.type};base64,YWJj`;
+      this.onload();
+    }
+  };
+  assert.equal(await app.readFileAsDataUrl(file), 'data:image/png;base64,YWJj');
+  assert.equal(contents, 'original');
+  assert.throws(() => app.classifyImport([file, file], 'kaleidoscope'), /exactly one/);
+});
+
+test('explicit Paste deduplicates formats, supports unnamed images, and reports denial', async () => {
+  const { app, context, element } = createApp();
+  const png = new Blob(['image'], { type: 'image/png' });
+  let imported;
+  app.importImages = files => { imported = files; };
+  context.navigator.clipboard = { async read() {
+    return [{ types: ['image/png', 'image/jpeg', 'text/html'], async getType(type) {
+      assert.equal(type, 'image/png');
+      return png;
+    } }];
+  } };
+  await app.pasteFiles();
+  assert.equal(imported.length, 1);
+  assert.equal(imported[0], png);
+  imported = null;
+  context.navigator.clipboard.read = async () => { throw new Error('Permission denied'); };
+  await app.pasteFiles();
+  assert.equal(imported, null);
+  assert.match(element('toast-container').lastChild.innerHTML, /Use native Paste, Open, or drop/);
+  assert.equal(app.isReadingClipboard, false);
+});
+
+test('image batches decode before mutation and discard stale asynchronous results', async () => {
+  const { app, context, element } = createApp();
+  const images = [{ src: 'original' }];
+  let additions = 0;
+  app.collage = { images, projectVersion: 1, addPreparedImages() { additions++; } };
+  app.currentView = 'editor';
+  app.readFileAsDataUrl = async file => file.name;
+  await app.importImages([{ name: 'good' }, { name: 'broken' }]);
+  assert.equal(additions, 0);
+  assert.equal(app.collage.images, images);
+  assert.match(element('toast-container').lastChild.innerHTML, /No images were added/);
+  let release;
+  let entered;
+  const ready = new Promise(resolve => { entered = resolve; });
+  context.CollageCanvas.createImageData = () => new Promise(resolve => { release = resolve; entered(); });
+  const pending = app.importImages([{ name: 'waiting' }]);
+  await ready;
+  app.collage.projectVersion++;
+  release({});
+  await pending;
+  assert.equal(additions, 0);
+  assert.match(element('toast-container').lastChild.innerHTML, /document changed/);
 });
 
 test('editable project downloads include images and edits', async () => {
@@ -732,8 +1087,119 @@ test('editable project downloads include images and edits', async () => {
   app.saveProject();
   const saved = JSON.parse(await context.downloadedBlob.text());
   assert.equal(saved.format, 'kollageen-project');
-  assert.equal(saved.version, 1);
+  assert.equal(saved.version, 2);
   assert.equal(saved.collage.images[0].panX, 0.2);
+});
+
+test('downloads use the complete visible filename without adding or refreshing a hidden suffix', async () => {
+  const { app, context, element, document } = createApp();
+  let milliseconds = 7;
+  context.Date = class extends Date {
+    constructor() { super(2026, 11, 23, 21, 12, 53, milliseconds); }
+  };
+  app.collage = {
+    settings: { borderColor: '#123456' }, canvasElement: { focus() {} },
+    getCollageData: () => ({ settings: {}, images: [] }),
+  };
+  const createElement = document.createElement;
+  let anchor;
+  document.createElement = tag => {
+    const node = createElement(tag);
+    if (tag === 'a') anchor = node;
+    return node;
+  };
+  app.updateSaveFilename('jpeg', true);
+  const displayed = element('export-filename').value;
+  assert.equal(displayed, 'kollageen-collage_2026-12-23_21-12-53-007.jpg');
+  milliseconds = 8;
+  let exported;
+  app.collage.exportAsImage = async (...args) => { exported = args; };
+  await app.downloadSave();
+  assert.equal(exported[0], displayed);
+  assert.equal(exported[1], 'image/jpeg');
+  assert.equal(exported[2], 1);
+  assert.equal(exported[3], '#123456');
+  element('export-filename').value = 'my collage.jpg';
+  app.updateSaveFilename('png');
+  assert.equal(element('export-filename').value, 'my collage.png');
+  app.saveFormat = 'png';
+  await app.downloadSave();
+  assert.equal(exported[0], element('export-filename').value);
+  assert.equal(exported[1], 'image/png');
+  app.saveFormat = 'project';
+  app.updateSaveFilename('project');
+  await app.downloadSave();
+  assert.equal(anchor.download, element('export-filename').value);
+  assert.equal(anchor.download, 'my collage.kollageen');
+  milliseconds = 9;
+  element('export-filename').value = '';
+  app.saveProject();
+  assert.equal(anchor.download, 'kollageen-collage_2026-12-23_21-12-53-009.kollageen');
+  assert.equal(anchor.download, element('export-filename').value);
+});
+
+test('Save defaults to JPG and format buttons preview the border background without downloading', async () => {
+  const { app, element } = createApp();
+  let exports = 0;
+  const mattes = [];
+  app.collage = {
+    canvasElement: { width: 2000, height: 2000, focus() {} },
+    settings: { borderColor: '#123456' },
+    renderExportPreview(canvas, matte) { mattes.push(matte); },
+    exportAsImage: async () => { exports++; },
+  };
+  assert.equal(app.saveFormat, 'jpeg');
+  app.updateSavePreview();
+  assert.equal(element('save-format-jpeg').getAttribute('aria-pressed'), 'true');
+  assert.equal(element('save-format-png').getAttribute('aria-pressed'), 'false');
+  assert.equal(element('save-preview').hidden, false);
+  assert.equal(mattes.at(-1), '#123456');
+  assert.equal(element('export-download').textContent, 'Download JPG');
+  element('save-format-png').click();
+  assert.equal(mattes.at(-1), null);
+  assert.equal(element('export-download').textContent, 'Download PNG');
+  element('save-format-project').click();
+  assert.equal(element('save-preview').hidden, true);
+  assert.equal(element('export-download').textContent, 'Download project');
+  assert.equal(exports, 0);
+  element('save-format-jpeg').click();
+  await app.downloadSave();
+  assert.equal(exports, 1);
+});
+
+test('shaped version 2 projects round-trip and reject unsupported or malformed features', async () => {
+  const { app, context, element } = createApp();
+  context.FileReader = class {
+    readAsText(file) { this.result = file.contents; this.onload(); }
+  };
+  const snapshot = {
+    settings: { canvasSize: 'web-1920x1080', outerRoundness: 100, borderColor: 'transparent' },
+    layout: { id: 'grid_2x2' }, images: [{ src: 'data:image/png;base64,abc', rotation: 23 }],
+  };
+  app.collage = { images: snapshot.images, getCollageData: () => snapshot };
+  app.saveProject();
+  const saved = JSON.parse(await context.downloadedBlob.text());
+  assert.equal(saved.version, 2);
+  assert.equal(saved.collage.mode, 'collage');
+  await app.openProjectFile({ contents: JSON.stringify(saved) });
+  assert.equal(app.preparedProject.settings.outerRoundness, 100);
+  assert.equal(app.preparedProject.settings.borderColor, 'transparent');
+  assert.equal(app.preparedProject.images[0].rotation, 23);
+  app.closeProjectConfirmation();
+  for (const value of [-1, 101, null, '100', Infinity]) {
+    await assert.rejects(app.prepareProject({ ...snapshot, settings: { ...snapshot.settings, outerRoundness: value } }), /Invalid collage settings/);
+  }
+  for (const change of [{ mode: 'unsupported' }, { kaleidoscope: {} }]) {
+    await assert.rejects(app.prepareProject({ ...snapshot, ...change }), /Unsupported collage/);
+  }
+  const legacy = { ...saved, version: 1 };
+  await app.openProjectFile({ contents: JSON.stringify(legacy) });
+  assert.equal(app.preparedProject.settings.outerRoundness, 0, 'Version 1 always retains rectangular artwork');
+  app.closeProjectConfirmation();
+  await app.openProjectFile({ contents: JSON.stringify({ ...saved, version: 3 }) });
+  assert.equal(app.preparedProject, null);
+  assert.equal(app.collage.images, snapshot.images);
+  assert.match(element('toast-container').lastChild.innerHTML, /Could not open/);
 });
 
 test('opening a collage stages edits and asks before replacing current work', async () => {
@@ -750,9 +1216,19 @@ test('opening a collage stages edits and asks before replacing current work', as
     settings: { canvasSize: 'web-1920x1080' }, layout: { id: 'grid_2x2' },
     images: [{ src: 'data:image/png;base64,abc', rotation: 37, zoom: 150, panX: 0.2, flip: { x: -1, y: 1 } }],
   };
-  await app.openProject(async () => project);
+  let release;
+  const opening = app.openProject(() => new Promise(resolve => { release = resolve; }));
+  assert.equal(app.isOpeningProject, true);
+  assert.equal(element('landing').inert, true);
+  assert.equal(element('project-confirm-modal').getAttribute('aria-hidden'), 'true');
+  assert.equal(app.importBlocked(), true);
+  release(project);
+  await opening;
   assert.equal(app.collage.images[0], original);
   assert.equal(app.projectDialogOpen, true);
+  assert.equal(element('landing').inert, false);
+  assert.equal(element('project-confirm-modal').getAttribute('aria-hidden'), 'false');
+  assert.equal(element('project-cancel').disabled, false);
   app.closeProjectConfirmation();
   assert.equal(app.collage.images[0], original);
   assert.equal(app.currentView, 'landing');
@@ -788,6 +1264,13 @@ test('invalid or unreadable collage files do not replace the current work', asyn
 
 test('landing project loads only after validation and leaves invalid files on the landing page', async () => {
   const { app, element, context } = createApp();
+  const modal = element('project-confirm-modal');
+  const setAttribute = modal.setAttribute.bind(modal);
+  let confirmationsShown = 0;
+  modal.setAttribute = (name, value) => {
+    if (name === 'aria-hidden' && value === 'false') confirmationsShown++;
+    setAttribute(name, value);
+  };
   context.FileReader = class {
     readAsText(file) { this.result = file.contents; this.onload(); }
   };
@@ -826,6 +1309,7 @@ test('landing project loads only after validation and leaves invalid files on th
   assert.equal(app.currentView, 'editor');
   assert.equal(app.collage.images.length, 1);
   assert.equal(app.collage.images[0].rotation, 37);
+  assert.equal(confirmationsShown, 0);
 });
 
 test('a canvas allocation failure rolls back the previously open collage', () => {
@@ -889,7 +1373,6 @@ test('spacing controls stay synchronized when linked and work independently when
   radius.value = '50';
   radius.listeners.input({ target: radius });
   assert.equal(app.collage.settings.cornerRadius, 50);
-  assert.equal(radius.nextElementSibling.textContent, '50px');
 });
 
 test('project settings preserve the spacing link and do not alter legacy widths', async () => {
@@ -986,4 +1469,819 @@ test('a removal that needs a reset can be cancelled or confirmed', () => {
   assert.equal(removals[0].index, 3);
   assert.equal(removals[0].options.resetLayout, true);
   assert.equal(element('remove-confirm-modal').getAttribute('aria-hidden'), 'true');
+});
+
+function createHistoryApp(options) {
+  const fixture = createApp(options);
+  const { app } = fixture;
+  app.collage = {
+    settings: { borderWidth: 15, imageGap: 15, linkSpacing: true },
+    layout: { id: 'grid_1x1' },
+    images: [{ brightness: 30, contrast: -20, saturation: 40, opacity: 60, zoom: 150, panX: 0, panY: 0, flip: { x: 1, y: 1 } }],
+    selectedImageIndex: 0,
+    getCollageData() {
+      return {
+        mode: this.mode || 'collage',
+        ...(this.mode === 'kaleidoscope' ? { kaleidoscope: { ...this.kaleidoscope } } : {}),
+        settings: this.settings, layout: this.layout, images: this.images, colorScope: this.colorScope,
+      };
+    },
+    render() {},
+    updateImage(index, property, value) {
+      this.images[index][property] = value;
+      this.onChange();
+    },
+    updateImageColors(index, values) {
+      Object.assign(this.images[index], values);
+      this.onChange();
+    },
+    onChange() { app.recordHistoryChange(); },
+  };
+  app.transform = { syncControls() {} };
+  app.syncSettingsControls = () => {};
+  app.updateCollageStatus = () => {};
+  app.prepareProject = async snapshot => structuredClone(snapshot);
+  app.applyPreparedProject = snapshot => Object.assign(app.collage, snapshot);
+  app.historyBaseline = app.getHistorySnapshot();
+  return fixture;
+}
+
+function createColorHistoryApp() {
+  const fixture = createHistoryApp();
+  const model = {};
+  vm.createContext(model);
+  vm.runInContext(`${fs.readFileSync(path.join(__dirname, '../src/js/canvas.js'), 'utf8')}
+    globalThis.Canvas = CollageCanvas;`, model);
+  const { app, context } = fixture;
+  for (const method of ['updateImage', 'updateImageColors', 'setColorScope']) {
+    app.collage[method] = model.Canvas.prototype[method];
+  }
+  app.collage.colorScope = context.defaultColorScope();
+  app.collage.images[0].rotation = 23;
+  app.collage.images.push({
+    brightness: -15, contrast: 12, saturation: -30, opacity: 25,
+    rotation: -42, zoom: 210, panX: 0.3, panY: -0.2, flip: { x: -1, y: 1 },
+  });
+  app.historyBaseline = app.getHistorySnapshot();
+  app.setupEditorListeners();
+  return fixture;
+}
+
+test('Kaleidoscope projects validate a single source and complete bounded pattern parameters', async () => {
+  const { app, context } = createApp();
+  const snapshot = {
+    mode: 'kaleidoscope', kaleidoscope: context.defaultKaleidoscope(),
+    settings: { canvasSize: 'insta-square', outerRoundness: 100 },
+    layout: { id: 'grid_1x1' }, images: [{ src: 'data:image/png;base64,abc', opacity: 0 }],
+  };
+  const envelope = app.projectEnvelope(snapshot);
+  const prepared = await app.prepareProject(app.projectDocument(JSON.parse(JSON.stringify(envelope))));
+  assert.equal(envelope.version, 2);
+  assert.equal(prepared.mode, 'kaleidoscope');
+  assert.equal(prepared.images.length, 1);
+  assert.equal(prepared.images[0].opacity, 0);
+  assert.equal(JSON.stringify(prepared.kaleidoscope), JSON.stringify(snapshot.kaleidoscope));
+  const { flipX, flipY, ...legacyPattern } = snapshot.kaleidoscope;
+  const legacy = await app.prepareProject({ ...snapshot, kaleidoscope: legacyPattern });
+  assert.equal(legacy.kaleidoscope.flipX, false);
+  assert.equal(legacy.kaleidoscope.flipY, false);
+  await assert.rejects(app.prepareProject({ ...snapshot, kaleidoscope: { ...legacyPattern, flipX: true } }), /Invalid Kaleidoscope/);
+  for (const segments of [3, 7, 17, 31, 32]) {
+    const roundTrip = await app.prepareProject(app.projectDocument(app.projectEnvelope({
+      ...snapshot, kaleidoscope: { ...snapshot.kaleidoscope, segments },
+    })));
+    assert.equal(roundTrip.kaleidoscope.segments, segments);
+  }
+  for (const sourceZoom of [5, 24.9]) {
+    const restored = await app.prepareProject({
+      ...snapshot, kaleidoscope: { ...snapshot.kaleidoscope, sourceZoom },
+    });
+    assert.equal(restored.kaleidoscope.sourceZoom, 25);
+    assert.equal(restored.sourceZoomClamped, true);
+  }
+  const minimum = await app.prepareProject({
+    ...snapshot, kaleidoscope: { ...snapshot.kaleidoscope, sourceZoom: 25 },
+  });
+  assert.equal(minimum.kaleidoscope.sourceZoom, 25);
+  assert.equal(minimum.sourceZoomClamped, undefined);
+  assert.throws(() => context.validateKaleidoscope({ ...snapshot.kaleidoscope, sourceZoom: 24 }), /Invalid Kaleidoscope/);
+  for (const change of [
+    { segments: 1 }, { segments: 33 }, { segments: 3.5 }, { mirror: 'true' }, { flipX: 1 }, { flipY: null },
+    { rotation: 181 }, { sourceRotation: NaN }, { sourceZoom: 4 }, { panX: 1.1 }, { extra: 1 },
+  ]) {
+    await assert.rejects(app.prepareProject({ ...snapshot, kaleidoscope: { ...snapshot.kaleidoscope, ...change } }), /Invalid Kaleidoscope/);
+  }
+  await assert.rejects(app.prepareProject({ ...snapshot, kaleidoscope: undefined }), /Invalid Kaleidoscope/);
+  await assert.rejects(app.prepareProject({ ...snapshot, images: [...snapshot.images, ...snapshot.images] }), /exactly one/);
+  await assert.rejects(app.prepareProject({ ...snapshot, images: [{ ...snapshot.images[0], zoom: 150 }] }), /framing/);
+  await assert.rejects(app.prepareProject({ ...snapshot, mode: 'collage' }), /Unsupported collage/);
+});
+
+test('Kaleidoscope flips are independent, undoable and preserved in projects and recovery', async () => {
+  const { app, context, element } = createHistoryApp();
+  await app.recoveryReady;
+  app.patternControls.sync = () => {};
+  app.collage.mode = 'kaleidoscope';
+  app.collage.kaleidoscope = context.defaultKaleidoscope();
+  app.historyBaseline = app.getHistorySnapshot();
+  app.startRecoveryDocument();
+  element('pattern-flip-x').click();
+  element('pattern-flip-y').click();
+  assert.equal(app.collage.kaleidoscope.flipX, true);
+  assert.equal(app.collage.kaleidoscope.flipY, true);
+  assert.equal(app.collage.kaleidoscope.mirror, true);
+  assert.equal(app.historyUndo.length, 2);
+  await app.flushRecovery();
+  assert.equal(app.recovery.saved.project.collage.kaleidoscope.flipX, true);
+  assert.equal(app.recovery.saved.project.collage.kaleidoscope.flipY, true);
+  await app.undo();
+  assert.equal(app.collage.kaleidoscope.flipX, true);
+  assert.equal(app.collage.kaleidoscope.flipY, false);
+  await app.redo();
+  assert.equal(app.collage.kaleidoscope.flipY, true);
+  app.saveProject();
+  const saved = JSON.parse(await context.downloadedBlob.text());
+  assert.equal(saved.collage.kaleidoscope.flipX, true);
+  assert.equal(saved.collage.kaleidoscope.flipY, true);
+});
+
+test('Kaleidoscope framing arrow keys follow screen direction after rotation and flips', async () => {
+  const { app, context, element } = createHistoryApp();
+  await app.recoveryReady;
+  app.patternControls.sync = () => {};
+  app.collage.mode = 'kaleidoscope';
+  app.collage.kaleidoscope = { ...context.defaultKaleidoscope(), flipX: true, flipY: true, sourceRotation: 90 };
+  app.collage.patternTexture = { width: 400, height: 300 };
+  app.historyBaseline = app.getHistorySnapshot();
+  const event = { key: 'ArrowRight', preventDefault() {}, stopPropagation() {} };
+  element('source-pad').listeners.keydown(event);
+  assert.ok(Math.abs(app.collage.kaleidoscope.panX) < 1e-10);
+  assert.ok(Math.abs(app.collage.kaleidoscope.panY - 0.01) < 1e-10);
+  assert.equal(app.historyUndo.length, 1);
+});
+
+test('Kaleidoscope color controls edit the source without an image selection', async () => {
+  const { app, context, element } = createHistoryApp();
+  await app.recoveryReady;
+  app.collage.mode = 'kaleidoscope';
+  app.collage.kaleidoscope = context.defaultKaleidoscope();
+  app.collage.selectedImageIndex = null;
+  app.historyBaseline = app.getHistorySnapshot();
+  app.setupEditorListeners();
+  app.beginHistoryTransaction('adj-brightness');
+  element('adj-brightness').listeners.input({ target: { value: '55' } });
+  app.commitHistoryTransaction('adj-brightness');
+  assert.equal(app.collage.images[0].brightness, 55);
+  assert.equal(app.historyUndo.length, 1);
+  await app.undo();
+  assert.equal(app.collage.images[0].brightness, 30);
+  await app.redo();
+  assert.equal(app.collage.images[0].brightness, 55);
+  element('reset-adjustments').click();
+  assert.equal(app.collage.images[0].brightness, 0);
+  assert.equal(app.collage.images[0].opacity, 100);
+});
+
+test('Kaleidoscope edits, resets and cancellation retain one source and exact history and recovery', async () => {
+  const { app, context } = createHistoryApp();
+  await app.recoveryReady;
+  app.patternControls.sync = () => {};
+  app.collage.mode = 'kaleidoscope';
+  app.collage.kaleidoscope = context.defaultKaleidoscope();
+  app.historyBaseline = app.getHistorySnapshot();
+  app.startRecoveryDocument();
+  await app.flushRecovery();
+  app.patternControls.edit({ segments: 12, mirror: false, rotation: 25 }, true);
+  assert.equal(app.historyUndo.length, 1);
+  await app.flushRecovery();
+  assert.equal(app.recovery.saved.project.collage.images.length, 1);
+  assert.equal(app.recovery.saved.project.collage.mode, 'kaleidoscope');
+  assert.equal(app.recovery.saved.project.collage.kaleidoscope.segments, 12);
+  await app.undo();
+  assert.equal(app.collage.kaleidoscope.segments, 8);
+  await app.redo();
+  assert.equal(app.collage.kaleidoscope.rotation, 25);
+  await app.flushRecovery();
+  app.beginHistoryTransaction('source-zoom');
+  app.patternControls.edit({ sourceZoom: 175, panX: 0.6 });
+  assert.equal(app.recoveryPending, null);
+  app.cancelHistoryTransaction('source-zoom');
+  assert.equal(app.collage.kaleidoscope.sourceZoom, 100);
+  assert.equal(app.collage.kaleidoscope.panX, 0);
+  assert.equal(app.collage.kaleidoscope.rotation, 25);
+  app.saveProject();
+  const saved = JSON.parse(await context.downloadedBlob.text());
+  assert.equal(saved.collage.images.length, 1);
+  assert.equal(saved.collage.kaleidoscope.segments, 12);
+});
+
+test('Kaleidoscope Open rejects batches and confirms undoable source replacement without resetting the pattern', async () => {
+  const { app, context, element } = createHistoryApp();
+  await app.recoveryReady;
+  app.currentView = 'editor';
+  app.collage.mode = 'kaleidoscope';
+  app.collage.kaleidoscope = { ...context.defaultKaleidoscope(), segments: 6, panX: 0.25, flipX: true };
+  app.collage.projectVersion = 0;
+  app.collage.hideFloatingMenu = () => {};
+  app.transform.finish = () => true;
+  Object.assign(app.collage.images[0], { src: 'old', rotation: 0, zoom: 100 });
+  app.patternControls.sync = () => {};
+  app.readFileAsDataUrl = async () => 'new';
+  context.CollageCanvas.createImageData = async src => ({ ...app.collage.images[0], src, img: {} });
+  app.historyBaseline = app.getHistorySnapshot();
+  app.startRecoveryDocument();
+  const documentId = app.recoveryDocumentId;
+  const file = { type: 'image/png', name: 'source.png' };
+  app.importFiles([file, file]);
+  assert.equal(app.pendingDroppedFiles, undefined);
+  assert.match(element('toast-container').lastChild.innerHTML, /exactly one/);
+  app.importFiles([file]);
+  assert.equal(element('drop-confirm').hidden, true);
+  assert.equal(element('drop-new').querySelector('strong').textContent, 'Replace source image');
+  await app.confirmDroppedImages(true);
+  assert.equal(app.collage.images.length, 1);
+  assert.equal(app.collage.images[0].src, 'new');
+  assert.equal(app.collage.images[0].brightness, 30);
+  assert.equal(app.collage.kaleidoscope.panX, 0.25);
+  assert.equal(app.collage.kaleidoscope.segments, 6);
+  assert.equal(app.collage.kaleidoscope.flipX, true);
+  assert.equal(app.historyUndo.length, 1);
+  assert.equal(app.recoveryDocumentId, documentId);
+  await app.undo();
+  assert.equal(app.collage.images[0].src, 'old');
+});
+
+test('arrangement initialization follows the recovered image count and recognizes saved presets', async () => {
+  const model = vm.createContext({});
+  for (const name of ['layouts', 'separator-geometry']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, `../src/js/${name}.js`), 'utf8'), model);
+  }
+  const { layouts, getLayout } = vm.runInContext('({ layouts: LAYOUTS, getLayout })', model);
+  for (const count of [2, 5, 20]) {
+    let finishRead;
+    const recoveryStore = {
+      read: () => new Promise(resolve => { finishRead = resolve; }),
+      async claim() {},
+    };
+    const { app, context, element } = createHistoryApp({ recoveryStore });
+    context.LAYOUTS = layouts;
+    app.commitActiveEdit = () => true;
+    app.syncSidePaneLayout = () => {};
+    app.collage.hideFloatingMenu = () => {};
+    app.showArrangementPane();
+    assert.equal(element('arrangement-grid').dataset.empty, 'true');
+    app.closeArrangementPane(false);
+    const presetId = `preset_${count}_balanced`;
+    const snapshot = app.getHistorySnapshot();
+    snapshot.images = Array.from({ length: count }, () => ({ ...snapshot.images[0] }));
+    snapshot.layout = getLayout(presetId, 1920, 1080);
+    finishRead({ project: app.projectEnvelope(snapshot), documentId: 'recovered' });
+    await app.recoveryReady;
+    assert.notEqual(app.recoveryState, 'error');
+    app.showArrangementPane();
+    const markup = element('arrangement-grid').innerHTML;
+    assert.equal(element('arrangement-grid').dataset.empty, 'false');
+    assert.doesNotMatch(markup, /<small>/);
+    const ids = [...markup.matchAll(/data-layout="([^"]+)"/g)].map(match => match[1]);
+    assert.ok(ids.length > 0);
+    assert.ok(ids.every(id => layouts[id].count === count));
+    assert.equal((markup.match(/aria-pressed="true"/g) || []).length, 1);
+    assert.match(markup, new RegExp(`data-layout="${presetId}"[^>]+aria-pressed="true"`));
+    assert.equal(element('arrangement-random').disabled, false);
+    assert.equal(element('arrangement-reset').disabled, false);
+    assert.equal(app.historyUndo.length, 0);
+  }
+});
+
+test('arrangement refresh updates the active preset without rebuilding same-count cards', async () => {
+  const { app, context, element, document } = createHistoryApp();
+  await app.recoveryReady;
+  const model = vm.createContext({});
+  for (const name of ['layouts', 'separator-geometry']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, `../src/js/${name}.js`), 'utf8'), model);
+  }
+  const { layouts, getLayout } = vm.runInContext('({ layouts: LAYOUTS, getLayout })', model);
+  context.LAYOUTS = layouts;
+  app.collage.images = [{}, {}, {}];
+  app.collage.layout = getLayout('preset_3_focus');
+  app.updateArrangementPane();
+  const markup = element('arrangement-grid').innerHTML;
+  const cards = Object.values(layouts).filter(layout => layout.count === 3).map(layout => {
+    const card = element(layout.id);
+    card.dataset = { layout: layout.id };
+    return card;
+  });
+  const querySelectorAll = document.querySelectorAll;
+  document.querySelectorAll = selector => selector === '#arrangement-grid .layout-item'
+    ? cards : querySelectorAll(selector);
+  app.collage.layout = getLayout('preset_3_stacked');
+  app.updateArrangementPane();
+  assert.equal(element('arrangement-grid').innerHTML, markup);
+  assert.equal(cards.filter(card => card.getAttribute('aria-pressed') === 'true').length, 1);
+  assert.equal(element('preset_3_stacked').getAttribute('aria-pressed'), 'true');
+  app.collage.images.push({}, {});
+  app.updateArrangementPane();
+  const ids = [...element('arrangement-grid').innerHTML.matchAll(/data-layout="([^"]+)"/g)].map(match => match[1]);
+  assert.ok(ids.length > 0 && ids.every(id => layouts[id].count === 5));
+  assert.doesNotMatch(element('arrangement-grid').innerHTML, /aria-pressed="true"/);
+});
+
+test('random arrangement is one undo step and persists concrete geometry in projects and recovery', async () => {
+  const { app, context, element } = createHistoryApp();
+  await app.recoveryReady;
+  const model = vm.createContext({});
+  for (const name of ['layouts', 'separator-geometry', 'canvas']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, `../src/js/${name}.js`), 'utf8'), model);
+  }
+  const randomize = vm.runInContext('CollageCanvas.prototype.randomizeArrangement', model);
+  app.collage.images.push({ ...app.collage.images[0], flip: { x: -1, y: 1 } });
+  app.collage.canvasElement = element('canvas');
+  app.collage.canvasElement.width = 1200;
+  app.collage.canvasElement.height = 1200;
+  app.collage.hideFloatingMenu = () => {};
+  app.collage.randomizeArrangement = function () { randomize.call(this, () => 0.2); };
+  app.commitActiveEdit = () => true;
+  app.historyBaseline = app.getHistorySnapshot();
+  const original = JSON.stringify(app.collage.layout);
+  app.startRecoveryDocument();
+  app.applyRandomArrangement();
+  assert.equal(app.historyUndo.length, 1);
+  assert.equal(element('arrangement-random-label').textContent, 'Generate again');
+  assert.equal(app.collage.layout.id, 'mesh');
+  assert.ok(app.collage.layout.faces.some(face => face.points.some((point, index) => {
+    const next = face.points[(index + 1) % face.points.length];
+    return Math.abs(point.x - next.x) > 1e-6 && Math.abs(point.y - next.y) > 1e-6;
+  })));
+  const generated = JSON.stringify(app.collage.layout);
+  app.collage.randomizeArrangement = () => { throw new Error('History must not regenerate'); };
+  await app.undo();
+  assert.equal(JSON.stringify(app.collage.layout), original);
+  await app.redo();
+  assert.equal(JSON.stringify(app.collage.layout), generated);
+  app.updateArrangementPane();
+  assert.equal(element('arrangement-random-label').textContent, 'Generate again');
+  app.saveProject();
+  assert.equal(JSON.stringify(JSON.parse(await context.downloadedBlob.text()).collage.layout), generated);
+  await app.flushRecovery();
+  assert.equal(JSON.stringify(app.recovery.saved.project.collage.layout), generated);
+  app.collage.images = [];
+  app.updateArrangementPane();
+  assert.equal(element('arrangement-random').disabled, true);
+  assert.match(element('arrangement-random-hint').textContent, /at least two/);
+});
+
+test('all-images color scope copies absolute values and groups bulk reset, Undo and recovery', async () => {
+  const { app, element } = createColorHistoryApp();
+  await app.recoveryReady;
+  app.startRecoveryDocument();
+  const transforms = () => JSON.stringify(app.collage.images.map(({ rotation, zoom, panX, panY, flip }) =>
+    ({ rotation, zoom, panX, panY, flip })));
+  const originalTransforms = transforms();
+  const checkbox = element('color-all-images');
+  checkbox.checked = true;
+  checkbox.listeners.change({ target: checkbox });
+  assert.equal(app.historyUndo.length, 1);
+  for (const image of app.collage.images) {
+    assert.equal(image.brightness, 30);
+    assert.equal(image.opacity, 60);
+  }
+  assert.equal(transforms(), originalTransforms);
+  await app.undo();
+  assert.equal(app.collage.colorScope.allImages, false);
+  assert.equal(app.collage.images[1].brightness, -15);
+  await app.redo();
+  assert.equal(app.collage.colorScope.allImages, true);
+  app.beginHistoryTransaction('adj-brightness');
+  for (const value of [40, 80]) {
+    element('adj-brightness').value = value;
+    element('adj-brightness').listeners.input({ target: element('adj-brightness') });
+  }
+  app.commitHistoryTransaction('adj-brightness');
+  assert.equal(app.historyUndo.length, 2);
+  assert.equal(app.collage.colorScope.values.brightness, 80);
+  assert.equal(app.collage.images[1].brightness, 80);
+  element('reset-adjustments').click();
+  assert.equal(app.historyUndo.length, 3);
+  assert.equal(app.collage.images[1].brightness, 0);
+  assert.equal(app.collage.images[1].opacity, 100);
+  await app.undo();
+  assert.equal(app.collage.images[1].brightness, 80);
+  assert.equal(app.collage.colorScope.values.opacity, 60);
+  assert.equal(transforms(), originalTransforms);
+  await app.flushRecovery();
+  assert.equal(app.recovery.saved.project.collage.colorScope.allImages, true);
+  assert.equal(app.recovery.saved.project.collage.colorScope.values.brightness, 80);
+});
+
+test('cancelled bulk sliders restore canonical values; disabling color scope keeps values and independent editing', () => {
+  const { app, element } = createColorHistoryApp();
+  app.collage.setColorScope(true, 0);
+  app.beginHistoryTransaction('adj-opacity');
+  app.collage.updateImage(0, 'opacity', 0);
+  app.cancelHistoryTransaction('adj-opacity');
+  assert.equal(app.collage.colorScope.values.opacity, 60);
+  assert.equal(app.collage.images[1].opacity, 60);
+  element('color-all-images').checked = false;
+  element('color-all-images').listeners.change({ target: element('color-all-images') });
+  assert.equal(app.collage.images[1].brightness, 30);
+  app.collage.updateImage(0, 'brightness', -20);
+  assert.equal(app.collage.images[1].brightness, 30);
+  app.collage.images = [];
+  app.syncColorScopeControls();
+  assert.equal(element('color-all-images').disabled, true);
+  assert.match(element('color-scope-hint').textContent, /Add an image/);
+  assert.equal(element('reset-adjustments').getAttribute('aria-label'), 'Reset color adjustments for this image');
+});
+
+test('color scope projects validate canonical consistency and legacy projects default to independent colors', async () => {
+  const { app, context } = createApp();
+  const project = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/v1-rectangular.kollageen'), 'utf8')).collage;
+  const legacy = await app.prepareProject(project);
+  assert.equal(legacy.colorScope.allImages, false);
+  const values = Object.fromEntries(['brightness', 'contrast', 'saturation', 'opacity']
+    .map(property => [property, legacy.images[0][property]]));
+  const global = {
+    ...project, colorScope: { allImages: true, values },
+    images: project.images.map(image => ({ ...image, ...values })),
+  };
+  const prepared = await app.prepareProject(global);
+  assert.equal(prepared.colorScope.allImages, true);
+  assert.equal(prepared.images[1].opacity, values.opacity);
+  app.collage = { images: global.images, getCollageData: () => global };
+  app.saveProject();
+  const downloaded = JSON.parse(await context.downloadedBlob.text());
+  const reopened = await app.prepareProject(app.projectDocument(downloaded));
+  assert.equal(reopened.colorScope.allImages, true);
+  assert.equal(reopened.colorScope.values.opacity, values.opacity);
+  for (const colorScope of [
+    null, { allImages: 'true', values },
+    { allImages: true, values: { ...values, opacity: -1 } },
+    { allImages: true, values: { ...values, rotation: 90 } },
+  ]) {
+    await assert.rejects(app.prepareProject({ ...global, colorScope }), /Invalid global color/);
+  }
+  await assert.rejects(app.prepareProject({
+    ...global, images: [{ ...global.images[0], opacity: values.opacity === 0 ? 100 : 0 }, global.images[1]],
+  }), /do not match/);
+  const migrated = app.projectDocument({ format: 'kollageen-project', version: 1, collage: global });
+  assert.equal(migrated.colorScope.allImages, false);
+});
+
+test('opening images or a project from landing starts local recovery without selecting a layout', async () => {
+  for (const entry of ['images-open', 'project-open']) {
+    const { app } = createHistoryApp();
+    await app.recoveryReady;
+    app.goToEditor(entry);
+    await app.flushRecovery();
+    assert.equal(app.recoveryDocumentActive, true);
+    assert.equal(app.recovery.saved.project.collage.images.length, 1);
+  }
+});
+
+test('local recovery captures completed edits, not later Crop or slider previews', async () => {
+  const { app } = createHistoryApp();
+  await app.recoveryReady;
+  app.startRecoveryDocument();
+  await app.flushRecovery();
+  app.collage.settings.borderWidth = 25;
+  app.recordHistoryChange();
+  app.transform.active = true;
+  app.collage.images[0].zoom = 300;
+  app.recordHistoryChange();
+  await app.flushRecovery();
+  assert.equal(app.recovery.saved.project.collage.settings.borderWidth, 25);
+  assert.equal(app.recovery.saved.project.collage.images[0].zoom, 150);
+  app.collage.images[0].zoom = 150;
+  app.transform.active = false;
+  app.beginHistoryTransaction('border-width');
+  app.collage.settings.borderWidth = 45;
+  app.collage.onChange();
+  assert.equal(app.recoveryPending, null);
+  app.commitHistoryTransaction('border-width');
+  await app.flushRecovery();
+  assert.equal(app.recovery.saved.project.collage.settings.borderWidth, 45);
+  await app.undo();
+  await app.flushRecovery();
+  assert.equal(app.recovery.saved.project.collage.settings.borderWidth, 25);
+  await app.redo();
+  await app.flushRecovery();
+  assert.equal(app.recovery.saved.project.collage.settings.borderWidth, 45);
+});
+
+test('a queued local checkpoint cannot claim newer edits are preserved or reorder their writes', async () => {
+  const { app } = createHistoryApp();
+  await app.recoveryReady;
+  app.startRecoveryDocument();
+  let release, entered, secondEntered;
+  const writing = new Promise(resolve => { entered = resolve; });
+  const secondWriting = new Promise(resolve => { secondEntered = resolve; });
+  const writes = [];
+  app.recovery.write = async project => {
+    writes.push(project.collage.settings.borderWidth);
+    entered();
+    if (writes.length === 2) secondEntered();
+    await new Promise(resolve => { release = resolve; });
+    return Date.now();
+  };
+  const first = app.flushRecovery();
+  await writing;
+  app.collage.settings.borderWidth = 80;
+  app.recordHistoryChange();
+  release();
+  await first;
+  assert.equal(app.recoveryState, 'saving');
+  const second = app.flushRecovery();
+  await secondWriting;
+  release();
+  await second;
+  assert.deepEqual(writes, [15, 80]);
+  assert.equal(app.recoveryState, 'preserved');
+});
+
+test('failed local preservation retains the previous copy and retries the latest completed state', async () => {
+  const { app, element } = createHistoryApp();
+  await app.recoveryReady;
+  app.startRecoveryDocument();
+  await app.flushRecovery();
+  const previous = app.recovery.saved;
+  const write = app.recovery.write;
+  app.recovery.write = async () => { throw new Error('Quota exhausted'); };
+  app.collage.settings.borderWidth = 65;
+  app.recordHistoryChange();
+  await app.flushRecovery();
+  assert.equal(app.recovery.saved, previous);
+  assert.equal(app.recoveryState, 'error');
+  assert.match(element('view-recovery-detail').textContent, /Last complete copy/);
+  app.collage.settings.borderWidth = 75;
+  app.recordHistoryChange();
+  app.recovery.write = write;
+  await app.retryRecovery();
+  assert.equal(app.recovery.saved.project.collage.settings.borderWidth, 75);
+  assert.equal(app.recoveryState, 'preserved');
+});
+
+test('forgetting local recovery requires confirmation and only the next completed edit recreates it', async () => {
+  const { app, context, element, document } = createHistoryApp();
+  await app.recoveryReady;
+  app.startRecoveryDocument();
+  await app.flushRecovery();
+  context.localStorage.setItem('theme', 'dark');
+  const images = app.collage.images;
+  element('view-panel').hidden = false;
+  element('view-recovery-forget').click();
+  assert.equal(app.recoveryAction, 'forget');
+  assert.equal(element('view-panel').hidden, true);
+  app.closeRecoveryConfirmation();
+  assert.equal(document.activeElement, element('view-btn'));
+  assert.ok(app.recovery.saved);
+  app.requestRecoveryAction('forget');
+  await app.confirmRecoveryAction();
+  assert.equal(app.recovery.saved, null);
+  assert.equal(app.recoveryState, 'forgotten');
+  assert.equal(app.collage.images, images);
+  assert.equal(context.localStorage.getItem('theme'), 'dark');
+  app.saveProject();
+  await app.flushRecovery();
+  assert.equal(app.recovery.saved, null);
+  app.collage.settings.borderWidth = 55;
+  app.recordHistoryChange();
+  await app.flushRecovery();
+  assert.equal(app.recovery.saved.project.collage.settings.borderWidth, 55);
+});
+
+test('forget waits for an in-flight checkpoint and does not recreate it afterward', async () => {
+  const { app } = createHistoryApp();
+  await app.recoveryReady;
+  app.startRecoveryDocument();
+  let release, entered;
+  const writing = new Promise(resolve => { entered = resolve; });
+  app.recovery.write = async project => {
+    entered();
+    await new Promise(resolve => { release = resolve; });
+    app.recovery.saved = project;
+    return Date.now();
+  };
+  const checkpoint = app.flushRecovery();
+  await writing;
+  app.requestRecoveryAction('forget');
+  const forget = app.confirmRecoveryAction();
+  release();
+  await checkpoint;
+  await forget;
+  await app.flushRecovery();
+  assert.equal(app.recovery.saved, null);
+  assert.equal(app.recoveryPending, null);
+  assert.equal(app.recoveryState, 'forgotten');
+});
+
+test('startup recovery cannot replace work opened while its read is pending', async () => {
+  let finishRead;
+  const recoveryStore = { read: () => new Promise(resolve => { finishRead = resolve; }) };
+  const { app } = createHistoryApp({ recoveryStore });
+  let applied = false;
+  app.applyPreparedProject = () => { applied = true; };
+  app.importImages = () => {};
+  app.importFiles([{ type: 'image/png', name: 'new.png' }]);
+  finishRead({ project: app.projectEnvelope(app.getHistorySnapshot()) });
+  await app.recoveryReady;
+  assert.equal(applied, false);
+  assert.notEqual(app.recoveryState, 'error');
+  assert.equal(app.collage.images[0].zoom, 150);
+});
+
+test('a competing recovery writer requires confirmed takeover before replacing its copy', async () => {
+  const { app, element } = createHistoryApp();
+  await app.recoveryReady;
+  app.startRecoveryDocument();
+  await app.flushRecovery();
+  const previous = app.recovery.saved;
+  app.recovery.owned = false;
+  app.recovery.claim = async takeover => {
+    if (!takeover) {
+      const error = new Error('Another writer');
+      error.name = 'RecoveryConflictError';
+      throw error;
+    }
+    app.recovery.owned = true;
+  };
+  app.collage.settings.borderWidth = 70;
+  app.recordHistoryChange();
+  await app.flushRecovery();
+  assert.equal(app.recovery.saved, previous);
+  assert.equal(app.recoveryConflict, true);
+  assert.equal(element('view-recovery-takeover').hidden, false);
+  app.requestRecoveryAction('takeover');
+  app.closeRecoveryConfirmation();
+  assert.equal(app.recovery.saved, previous);
+  app.requestRecoveryAction('takeover');
+  await app.confirmRecoveryAction();
+  assert.equal(app.recovery.saved.project.collage.settings.borderWidth, 70);
+  assert.equal(app.recoveryState, 'preserved');
+});
+
+test('returning from the page cache checks ownership without rewriting or recreating a forgotten copy', async () => {
+  const { app } = createHistoryApp();
+  await app.recoveryReady;
+  app.startRecoveryDocument();
+  await app.flushRecovery();
+  let claims = 0;
+  app.recovery.claim = async () => {
+    claims++;
+    const error = new Error('Another tab changed the copy');
+    error.name = 'RecoveryConflictError';
+    throw error;
+  };
+  await app.resumeRecoveryWriter();
+  assert.equal(app.recoveryState, 'error');
+  assert.equal(app.recoveryPending, null);
+  app.recoveryBlocked = false;
+  app.recoveryState = 'forgotten';
+  await app.resumeRecoveryWriter();
+  assert.equal(claims, 1);
+  assert.equal(app.recoveryState, 'forgotten');
+});
+
+test('legacy recovery resumes automatically and removes the old copy only after a successful checkpoint', async () => {
+  const project = { settings: { borderWidth: 42 }, layout: { id: 'grid_1x1' }, images: [] };
+  const { app, context } = createHistoryApp({
+    savedPreferences: { 'kollageen-project': JSON.stringify(project) },
+  });
+  await app.recoveryReady;
+  assert.equal(app.currentView, 'editor');
+  assert.equal(app.historyUndo.length, 0);
+  assert.equal(app.collage.settings.borderWidth, 42);
+  assert.ok(context.localStorage.getItem('kollageen-project'));
+  await app.flushRecovery();
+  assert.equal(context.localStorage.getItem('kollageen-project'), null);
+  assert.equal(app.recovery.saved.project.collage.images.length, 0);
+});
+
+test('one slider transaction undoes and redoes both linked widths while previews remain uncommitted', async () => {
+  const { app } = createHistoryApp();
+  app.beginHistoryTransaction('border-width');
+  for (const value of [20, 40, 70]) {
+    Object.assign(app.collage.settings, { borderWidth: value, imageGap: value });
+    app.collage.onChange();
+  }
+  assert.equal(app.historyUndo.length, 0);
+  const committed = app.getCommittedDocumentSnapshot();
+  assert.equal(committed.settings.borderWidth, 15);
+  committed.settings.borderWidth = 99;
+  assert.equal(app.historyBaseline.settings.borderWidth, 15);
+  app.commitHistoryTransaction('border-width');
+  assert.equal(app.historyUndo.length, 1);
+  await app.undo();
+  assert.equal(app.collage.settings.borderWidth, 15);
+  assert.equal(app.collage.settings.imageGap, 15);
+  await app.redo();
+  assert.equal(app.collage.settings.borderWidth, 70);
+  assert.equal(app.collage.settings.imageGap, 70);
+});
+
+test('cancelling a slider restores linked settings and image edits without clearing Redo', () => {
+  const { app } = createHistoryApp();
+  const before = app.getHistorySnapshot();
+  app.historyRedo = [before];
+  app.beginHistoryTransaction('crop-zoom');
+  app.collage.images[0].zoom = 300;
+  app.collage.images[0].panX = 0.3;
+  app.collage.settings.borderWidth = app.collage.settings.imageGap = 60;
+  app.cancelHistoryTransaction('crop-zoom');
+  assert.equal(app.collage.images[0].zoom, 150);
+  assert.equal(app.collage.images[0].panX, 0);
+  assert.equal(app.collage.settings.imageGap, 15);
+  assert.equal(app.historyUndo.length, 0);
+  assert.equal(app.historyRedo.length, 1);
+  assert.equal(app.restoringHistory, false);
+});
+
+test('a slider transaction restores its actual starting state after an older pane rollback', async () => {
+  const { app } = createHistoryApp();
+  app.collage.settings.borderWidth = 40;
+  app.beginHistoryTransaction('border-width');
+  app.collage.settings.borderWidth = 80;
+  assert.equal(app.getCommittedDocumentSnapshot().settings.borderWidth, 40);
+  app.commitHistoryTransaction('border-width');
+  await app.undo();
+  assert.equal(app.collage.settings.borderWidth, 40);
+});
+
+test('the color Reset button commits all four properties as one reversible edit', async () => {
+  const { app, element } = createHistoryApp();
+  app.setupEditorListeners();
+  element('reset-adjustments').click();
+  assert.deepEqual(['brightness', 'contrast', 'saturation', 'opacity'].map(key => app.collage.images[0][key]),
+    [0, 0, 0, 100]);
+  assert.equal(app.historyUndo.length, 1);
+  await app.undo();
+  assert.deepEqual(['brightness', 'contrast', 'saturation', 'opacity'].map(key => app.collage.images[0][key]),
+    [30, -20, 40, 60]);
+});
+
+test('unfinished Crop and resize handle previews stay outside snapshots until completion', () => {
+  for (const owner of ['transform', 'resize']) {
+    const { app } = createHistoryApp();
+    app[owner] = { active: true, drag: owner === 'resize' ? {} : null };
+    app.collage.images[0].zoom = 250;
+    app.collage.settings.borderWidth = 90;
+    app.recordHistoryChange();
+    assert.equal(app.historyUndo.length, 0);
+    const snapshot = app.getCommittedDocumentSnapshot();
+    assert.equal(snapshot.images[0].zoom, 150);
+    assert.equal(snapshot.settings.borderWidth, 15);
+    app[owner].active = false;
+    app[owner].drag = null;
+    app.recordHistoryChange();
+    assert.equal(app.historyUndo.length, 1);
+    assert.equal(app.getCommittedDocumentSnapshot().images[0].zoom, 250);
+  }
+});
+
+test('failed history restoration preserves the document and both history stacks', async () => {
+  const { app } = createHistoryApp();
+  app.collage.images[0].zoom = 200;
+  app.recordHistoryChange();
+  app.prepareProject = async () => { throw new Error('Decode failed'); };
+  await app.undo();
+  assert.equal(app.collage.images[0].zoom, 200);
+  assert.equal(app.historyUndo.length, 1);
+  assert.equal(app.historyRedo.length, 0);
+  assert.equal(app.restoringHistory, false);
+});
+
+test('version 1 baseline fixtures retain geometry, empty slots and independent edits through save and reopen', async () => {
+  const { app, context, element } = createApp();
+  for (const name of ['separator-geometry', 'layouts']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, `../src/js/${name}.js`), 'utf8'), context);
+  }
+  context.CANVAS_SIZE_PRESETS['insta-square'] = {};
+  const canvasContext = vm.createContext({});
+  const canvasSource = fs.readFileSync(path.join(__dirname, '../src/js/canvas.js'), 'utf8');
+  const getCollageData = vm.runInContext(`${canvasSource}\nCollageCanvas.prototype.getCollageData;`, canvasContext);
+  app.syncSettingsControls = () => {};
+  for (const name of ['rectangular', 'custom', 'mesh', 'kaleidoscope-layout']) {
+    const project = JSON.parse(fs.readFileSync(path.join(__dirname, `fixtures/v1-${name}.kollageen`), 'utf8'));
+    const prepared = await app.prepareProject(project.collage);
+    assert.equal(prepared.settings.showGrid, undefined, 'Legacy guides are not document settings');
+    assert.equal(app.showGrid, false, 'Opening projects must retain the workspace preference');
+    app.collage = {
+      canvasElement: element('canvas'), settings: {}, images: [], layout: {},
+      render() {}, getCollageData,
+      setCanvasSize(settings) {
+        this.settings = settings;
+        this.canvasElement.width = settings.canvasSize === 'custom' ? settings.customWidth : 1920;
+        this.canvasElement.height = settings.canvasSize === 'custom' ? settings.customHeight : 1080;
+      },
+    };
+    app.applyPreparedProject(prepared);
+    const before = JSON.parse(JSON.stringify(app.getHistorySnapshot()));
+    app.saveProject();
+    const saved = JSON.parse(await context.downloadedBlob.text());
+    assert.equal(saved.collage.settings.showGrid, undefined);
+    const reopened = await app.prepareProject(saved.collage);
+    app.applyPreparedProject(reopened);
+    assert.deepEqual(JSON.parse(JSON.stringify(app.getHistorySnapshot())), before, name);
+    assert.equal(app.collage.images.length, project.collage.images.length);
+    assert.equal(saved.version, 2);
+  }
 });

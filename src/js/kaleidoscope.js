@@ -1,0 +1,396 @@
+function defaultKaleidoscope() {
+  return { segments: 8, mirror: true, flipX: false, flipY: false, rotation: 0, sourceRotation: 0, sourceZoom: 100, panX: 0, panY: 0 };
+}
+
+function validateKaleidoscope(value) {
+  const defaults = defaultKaleidoscope();
+  if (value && Object.keys(value).length === 7 && !('flipX' in value) && !('flipY' in value)) {
+    value = { ...value, flipX: false, flipY: false };
+  }
+  if (!value || Object.keys(value).length !== Object.keys(defaults).length ||
+      Object.keys(value).some(key => !(key in defaults)) ||
+      !Number.isInteger(value.segments) || value.segments < 2 || value.segments > 32 ||
+      typeof value.mirror !== 'boolean' ||
+      typeof value.flipX !== 'boolean' || typeof value.flipY !== 'boolean' ||
+      ![value.rotation, value.sourceRotation].every(v => Number.isFinite(v) && v >= -180 && v <= 180) ||
+      !Number.isFinite(value.sourceZoom) || value.sourceZoom < SLIDER_DEFINITIONS['source-zoom'].min ||
+      value.sourceZoom > SLIDER_DEFINITIONS['source-zoom'].max ||
+      ![value.panX, value.panY].every(v => Number.isFinite(v) && v >= -1 && v <= 1)) {
+    throw new Error('Invalid Kaleidoscope pattern. Use 2-32 whole segments and valid source framing.');
+  }
+  return { ...value };
+}
+
+function kaleidoscopeTextureSize(collage, radius, zoom = collage.kaleidoscope.sourceZoom) {
+  const image = collage.images[0];
+  const density = Math.min(1, radius * zoom / 100 / Math.min(image.img.width, image.img.height));
+  return {
+    width: Math.max(1, Math.ceil(image.img.width * density)),
+    height: Math.max(1, Math.ceil(image.img.height * density)),
+  };
+}
+
+function kaleidoscopeTexture(collage, radius) {
+  const image = collage.images[0];
+  const { width, height } = kaleidoscopeTextureSize(collage, radius);
+  const key = [width, height, image.brightness, image.contrast, image.saturation, collage.settings.borderColor].join(':');
+  if (collage.patternTexture?.image === image.img && collage.patternTexture.key === key) return collage.patternTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = width + 2;
+  canvas.height = height + 2;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Could not allocate the Kaleidoscope source.');
+  if ('filter' in ctx) {
+    ctx.filter = `brightness(${100 + image.brightness}%) contrast(${100 + image.contrast}%) saturate(${100 + image.saturation}%)`;
+    ctx.drawImage(image.img, 1, 1, width, height);
+    ctx.filter = 'none';
+  } else {
+    ctx.drawImage(image.img, 1, 1, width, height);
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    adjustImageColors(pixels.data, image);
+    ctx.putImageData(pixels, 0, 0);
+  }
+  ctx.globalCompositeOperation = 'destination-over';
+  ctx.fillStyle = collage.settings.borderColor;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.globalCompositeOperation = 'source-over';
+  // Edge gutters overlap neighboring reflected tiles without moving source pixels.
+  for (const [sx, sy, sw, sh, dx, dy] of [
+    [1, 1, 1, height, 0, 1], [width, 1, 1, height, width + 1, 1],
+    [1, 1, width, 1, 1, 0], [1, height, width, 1, 1, height + 1],
+    [1, 1, 1, 1, 0, 0], [width, 1, 1, 1, width + 1, 0],
+    [1, height, 1, 1, 0, height + 1], [width, height, 1, 1, width + 1, height + 1],
+  ]) ctx.drawImage(canvas, sx, sy, sw, sh, dx, dy, sw, sh);
+  collage.patternTexture = { image: image.img, key, canvas, width, height };
+  return collage.patternTexture;
+}
+
+function kaleidoscopeRepeatPattern(ctx, texture) {
+  if (texture.repeatPattern) return texture.repeatPattern;
+  const width = texture.width * 2;
+  const height = texture.height * 2;
+  if (width > 8192 || height > 8192 || width * height > 4194304) return null;
+  const tile = document.createElement('canvas');
+  tile.width = width;
+  tile.height = height;
+  const tileContext = tile.getContext('2d');
+  if (!tileContext) throw new Error('Could not allocate the Kaleidoscope repeat tile.');
+  for (let y = 0; y < 2; y++) {
+    for (let x = 0; x < 2; x++) {
+      tileContext.save();
+      tileContext.translate(x ? width : 0, y ? height : 0);
+      tileContext.scale(x ? -1 : 1, y ? -1 : 1);
+      tileContext.drawImage(texture.canvas, -1, -1);
+      tileContext.restore();
+    }
+  }
+  texture.repeatPattern = ctx.createPattern(tile, 'repeat');
+  if (!texture.repeatPattern) throw new Error('Could not create the Kaleidoscope repeat pattern.');
+  return texture.repeatPattern;
+}
+
+function drawKaleidoscopeSource(ctx, texture, radius, pattern) {
+  const scale = radius / Math.min(texture.width, texture.height) * pattern.sourceZoom / 100;
+  const offsetX = texture.width * (pattern.panX - 0.5);
+  const offsetY = texture.height * (pattern.panY - 0.5);
+  const extent = (radius + 4) / scale;
+  ctx.save();
+  ctx.rotate(pattern.sourceRotation * Math.PI / 180);
+  ctx.scale(pattern.flipX ? -scale : scale, pattern.flipY ? -scale : scale);
+  ctx.translate(offsetX, offsetY);
+  const repeat = pattern.sourceZoom <= 50 ? kaleidoscopeRepeatPattern(ctx, texture) : null;
+  if (repeat) {
+    ctx.fillStyle = repeat;
+    ctx.fillRect(-extent - offsetX, -extent - offsetY, extent * 2, extent * 2);
+    ctx.restore();
+    return;
+  }
+  for (let y = Math.floor((-extent - offsetY) / texture.height); y <= Math.floor((extent - offsetY) / texture.height); y++) {
+    for (let x = Math.floor((-extent - offsetX) / texture.width); x <= Math.floor((extent - offsetX) / texture.width); x++) {
+      ctx.save();
+      ctx.translate((x + (x % 2 ? 1 : 0)) * texture.width, (y + (y % 2 ? 1 : 0)) * texture.height);
+      ctx.scale(x % 2 ? -1 : 1, y % 2 ? -1 : 1);
+      ctx.drawImage(texture.canvas, -1, -1);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+class KaleidoscopeControls {
+  constructor(app) {
+    this.app = app;
+    this.pad = document.getElementById('source-pad');
+    document.querySelectorAll('[data-creation-mode]').forEach(button => {
+      button.addEventListener('click', () => this.chooseMode(button.dataset.creationMode));
+    });
+    document.getElementById('pattern-mirror').addEventListener('change', event => this.edit({ mirror: event.target.checked }, true));
+    for (const [id, key] of [['pattern-flip-x', 'flipX'], ['pattern-flip-y', 'flipY']]) {
+      document.getElementById(id).addEventListener('click', () => this.edit({ [key]: !app.collage.kaleidoscope[key] }, true));
+    }
+    for (const [id, key] of [['pattern-segments', 'segments'], ['pattern-rotation', 'rotation'], ['source-rotation', 'sourceRotation'], ['source-zoom', 'sourceZoom']]) {
+      document.getElementById(id).addEventListener('input', event => this.edit({ [key]: Number(event.target.value) }));
+    }
+    document.getElementById('source-reset').addEventListener('click', () => this.edit({ sourceRotation: 0, sourceZoom: 100, panX: 0, panY: 0 }, true));
+    document.getElementById('source-replace').addEventListener('click', () => app.openFiles());
+    document.querySelectorAll('[data-pattern-tab]').forEach(button => {
+      button.addEventListener('click', () => this.selectTab(button.dataset.patternTab));
+      button.addEventListener('keydown', event => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const views = ['symmetry', 'source', 'color'];
+        const current = Math.max(0, views.indexOf(this.view));
+        const view = event.key === 'Home' ? views[0] : event.key === 'End' ? views[views.length - 1]
+          : views[(current + (event.key === 'ArrowRight' ? 1 : views.length - 1)) % views.length];
+        this.selectTab(view, true);
+      });
+    });
+    this.pad.addEventListener('pointerdown', event => {
+      if (event.isPrimary === false) { this.finish(true); return; }
+      if (event.button !== 0 || !this.app.collage?.kaleidoscope || this.drag) return;
+      event.preventDefault();
+      app.sliders?.finish();
+      app.beginHistoryTransaction('source-pan');
+      this.drag = { id: event.pointerId, x: event.clientX, y: event.clientY, pattern: { ...app.collage.kaleidoscope } };
+      this.pad.setPointerCapture(event.pointerId);
+      this.pad.focus();
+    });
+    this.pad.addEventListener('pointermove', event => {
+      if (event.pointerId !== this.drag?.id) return;
+      const rect = this.pad.getBoundingClientRect();
+      const { sourceRotation, sourceZoom, flipX, flipY } = this.drag.pattern;
+      const angle = sourceRotation * Math.PI / 180;
+      const dx = event.clientX - this.drag.x;
+      const dy = event.clientY - this.drag.y;
+      const texture = app.collage.patternTexture;
+      const scale = Math.hypot(rect.width, rect.height) / 2 / Math.min(texture.width, texture.height) * sourceZoom / 100;
+      this.pending = {
+        panX: Math.max(-1, Math.min(1, this.drag.pattern.panX + (flipX ? -1 : 1) * (dx * Math.cos(angle) + dy * Math.sin(angle)) / (scale * texture.width))),
+        panY: Math.max(-1, Math.min(1, this.drag.pattern.panY + (flipY ? -1 : 1) * (-dx * Math.sin(angle) + dy * Math.cos(angle)) / (scale * texture.height))),
+      };
+      if (!this.frame) this.frame = requestAnimationFrame(() => { this.frame = null; this.flush(); });
+    });
+    this.pad.addEventListener('pointerup', event => { if (event.pointerId === this.drag?.id) this.finish(); });
+    for (const event of ['pointercancel', 'lostpointercapture']) {
+      this.pad.addEventListener(event, () => this.finish(true));
+    }
+    window.addEventListener('blur', () => this.finish(true));
+    window.addEventListener('resize', () => this.sync());
+    this.pad.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && this.drag) {
+        this.finish(true);
+      } else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+        const pattern = app.collage.kaleidoscope;
+        const amount = event.shiftKey ? 0.05 : 0.01;
+        const x = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+        const y = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
+        const angle = pattern.sourceRotation * Math.PI / 180;
+        const texture = app.collage.patternTexture;
+        const reference = Math.min(texture.width, texture.height);
+        this.edit({
+          panX: Math.max(-1, Math.min(1, pattern.panX + amount * reference / texture.width * (pattern.flipX ? -1 : 1) * (x * Math.cos(angle) + y * Math.sin(angle)))),
+          panY: Math.max(-1, Math.min(1, pattern.panY + amount * reference / texture.height * (pattern.flipY ? -1 : 1) * (-x * Math.sin(angle) + y * Math.cos(angle)))),
+        }, true);
+      } else return;
+      event.preventDefault();
+      event.stopPropagation();
+    });
+  }
+
+  chooseMode(mode) {
+    this.app.recoveryEpoch++;
+    this.app.creationMode = mode;
+    document.querySelectorAll('[data-creation-mode]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.creationMode === mode));
+    });
+    document.getElementById('landing-layouts').hidden = mode === 'kaleidoscope';
+    document.getElementById('landing-title').innerHTML = mode === 'kaleidoscope'
+      ? 'One image.<br><span>Infinite symmetry.</span>' : 'Your images.<br><span>One beautiful story.</span>';
+    document.getElementById('dropzone-title').textContent = mode === 'kaleidoscope'
+      ? 'Drop an image or a collage' : 'Drop images or a collage';
+    document.querySelector('.drop-copy p').textContent = mode === 'kaleidoscope'
+      ? 'One image or one .kollageen file.' : 'Up to 20 images or one .kollageen file.';
+  }
+
+  selectTab(view, focus = false) {
+    this.app.sliders?.finish();
+    this.finish();
+    this.view = view;
+    document.getElementById('arrangement-panel').setAttribute('data-pattern-view', view);
+    document.querySelectorAll('[data-pattern-tab]').forEach(button => {
+      const selected = button.dataset.patternTab === view;
+      button.setAttribute('aria-selected', String(selected));
+      button.tabIndex = selected ? 0 : -1;
+      if (focus && selected) button.focus();
+    });
+    this.app.syncSidePaneLayout();
+    document.querySelector('#arrangement-panel .panel-content').scrollTop = 0;
+    this.sync();
+  }
+
+  edit(values, transaction = false) {
+    const collage = this.app.collage;
+    if (collage?.mode !== 'kaleidoscope') return;
+    const update = () => {
+      const previous = collage.kaleidoscope;
+      try {
+        collage.kaleidoscope = validateKaleidoscope({ ...previous, ...values });
+        collage.render();
+      } catch (error) {
+        collage.kaleidoscope = previous;
+        collage.render();
+        throw error;
+      }
+      collage.onChange?.();
+    };
+    try {
+      if (transaction) this.app.withHistoryTransaction('pattern', update);
+      else update();
+      this.sync();
+    } catch (error) {
+      console.error('Could not update Kaleidoscope:', error);
+      this.app.sliders?.finish(true);
+      this.app.showToast('Could not render this pattern. Your previous pattern was kept. Try a smaller canvas.', 'error', 6000);
+    }
+  }
+
+  flush() {
+    const pending = this.pending;
+    this.pending = null;
+    if (pending) this.edit(pending);
+  }
+
+  finish(cancelled = false) {
+    if (!this.drag) return;
+    const { id } = this.drag;
+    this.drag = null;
+    if (this.frame) cancelAnimationFrame(this.frame);
+    this.frame = null;
+    if (cancelled) this.pending = null;
+    else this.flush();
+    if (cancelled) this.app.cancelHistoryTransaction('source-pan');
+    else this.app.commitHistoryTransaction('source-pan');
+    if (this.pad.hasPointerCapture(id)) this.pad.releasePointerCapture(id);
+  }
+
+  sync() {
+    const collage = this.app.collage;
+    if (collage?.mode !== 'kaleidoscope') return;
+    const pattern = collage.kaleidoscope;
+    document.getElementById('pattern-mirror-hint').hidden = !pattern.mirror || pattern.segments % 2 === 0;
+    document.getElementById('pattern-mirror').checked = pattern.mirror;
+    document.getElementById('pattern-flip-x').setAttribute('aria-pressed', String(pattern.flipX));
+    document.getElementById('pattern-flip-y').setAttribute('aria-pressed', String(pattern.flipY));
+    for (const [id, key] of [['pattern-segments', 'segments'], ['pattern-rotation', 'rotation'], ['source-rotation', 'sourceRotation'], ['source-zoom', 'sourceZoom']]) {
+      SliderControls.setValue(id, pattern[key]);
+    }
+    if (!collage.images.length) return;
+    for (const property of IMAGE_COLOR_PROPERTIES) {
+      SliderControls.setValue(`adj-${property}`, collage.images[0][property]);
+    }
+    const rect = this.pad.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const density = window.devicePixelRatio || 1;
+    const pixelWidth = Math.round(rect.width * density);
+    const pixelHeight = Math.round(rect.height * density);
+    if (this.pad.width !== pixelWidth) this.pad.width = pixelWidth;
+    if (this.pad.height !== pixelHeight) this.pad.height = pixelHeight;
+    const ctx = this.pad.getContext('2d');
+    if (!ctx) throw new Error('Could not render the source framing preview.');
+    const { width, height } = this.pad;
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = collage.settings.borderColor;
+    ctx.fillRect(0, 0, width, height);
+    ctx.save();
+    ctx.translate(width / 2, height / 2);
+    drawKaleidoscopeSource(ctx, kaleidoscopeTexture(collage, Math.hypot(collage.canvasElement.width, collage.canvasElement.height) / 2),
+      Math.hypot(width, height) / 2, pattern);
+    ctx.beginPath();
+    ctx.moveTo(-10, 0); ctx.lineTo(10, 0);
+    ctx.moveTo(0, -10); ctx.lineTo(0, 10);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.strokeStyle = '#4169ff';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function renderKaleidoscope(collage) {
+  if (!collage.images.length) return;
+  const { width, height } = collage.canvasElement;
+  const pattern = collage.kaleidoscope;
+  const radius = Math.hypot(width, height) / 2;
+  const texture = kaleidoscopeTexture(collage, radius);
+  const buffer = collage.patternBuffer || (collage.patternBuffer = document.createElement('canvas'));
+  if (buffer.width !== width || buffer.height !== height) {
+    buffer.width = width;
+    buffer.height = height;
+  }
+  const ctx = buffer.getContext('2d');
+  if (!ctx) throw new Error('Could not allocate the Kaleidoscope preview.');
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = collage.settings.borderColor;
+  ctx.fillRect(0, 0, width, height);
+  const step = 2 * Math.PI / pattern.segments;
+  const gap = Math.min(collage.settings.imageGap, Math.min(width, height) * Math.sin(step / 2) / 2);
+  const corners = collage.settings.outerRoundness > 0 ? collage.settings.cornerRadius
+    : Math.min(collage.settings.cornerRadius, radius * Math.sin(step / 2) / 2);
+  const base = pattern.rotation * Math.PI / 180 - Math.PI / 2;
+  for (let segment = 0; segment < pattern.segments; segment++) {
+    const angle = base + segment * step;
+    // Opaque source tiles and a subpixel overlap avoid hairline seams; opacity is applied once below.
+    const overlap = !gap && !corners ? 0.75 : 0;
+    const local = pattern.segments === 2 ? [
+      { x: -radius * 2, y: -overlap },
+      { x: radius * 2, y: -overlap },
+      { x: radius * 2, y: radius * 2 },
+      { x: -radius * 2, y: radius * 2 },
+    ] : [
+      { x: -overlap / Math.tan(step / 2), y: -overlap },
+      { x: radius * 2, y: -overlap },
+      { x: radius * 2 * Math.cos(step) - overlap * Math.sin(step), y: radius * 2 * Math.sin(step) + overlap * Math.cos(step) },
+    ];
+    const points = local.map(point => ({
+      x: (width / 2 + point.x * Math.cos(angle) - point.y * Math.sin(angle)) / width,
+      y: (height / 2 + point.x * Math.sin(angle) + point.y * Math.cos(angle)) / height,
+    }));
+    ctx.save();
+    ctx.beginPath();
+    if (gap || corners) roundedMeshOutline(ctx, points, width, height, 0, gap, corners,
+      collage.settings.outerRoundness, collage.getOuterBorderWidth());
+    else {
+      ctx.moveTo(points[0].x * width, points[0].y * height);
+      points.slice(1).forEach(point => ctx.lineTo(point.x * width, point.y * height));
+      ctx.closePath();
+    }
+    ctx.clip();
+    ctx.translate(width / 2, height / 2);
+    ctx.rotate(base + (pattern.mirror && segment % 2 ? segment + 1 : segment) * step);
+    if (pattern.mirror && segment % 2) ctx.scale(1, -1);
+    drawKaleidoscopeSource(ctx, texture, radius, pattern);
+    ctx.restore();
+  }
+  const target = collage.ctx;
+  target.fillStyle = collage.settings.borderColor;
+  target.fillRect(0, 0, width, height);
+  target.save();
+  target.globalAlpha = collage.images[0].opacity / 100;
+  target.drawImage(buffer, 0, 0);
+  target.restore();
+  const border = collage.getOuterBorderWidth();
+  if (border > 0) {
+    target.save();
+    target.beginPath();
+    outerShapePath(target, width, height, collage.settings.outerRoundness);
+    target.clip();
+    const transparent = collage.settings.borderColor === 'transparent';
+    if (transparent) target.globalCompositeOperation = 'destination-out';
+    target.strokeStyle = transparent ? '#000000' : collage.settings.borderColor;
+    target.lineWidth = border * 2;
+    target.stroke();
+    target.restore();
+  }
+}

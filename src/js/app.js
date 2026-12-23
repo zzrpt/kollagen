@@ -3,6 +3,19 @@
  * Handles view switching, event delegation, and initialization
  */
 
+const IMAGE_FILE_TYPES = Object.freeze({
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp',
+  gif: 'image/gif', avif: 'image/avif', bmp: 'image/bmp', svg: 'image/svg+xml',
+  ico: 'image/x-icon', heic: 'image/heic', heif: 'image/heif', tif: 'image/tiff', tiff: 'image/tiff',
+});
+const SAVE_EXTENSIONS = Object.freeze({ project: 'kollageen', png: 'png', jpeg: 'jpg' });
+
+function orientedCanvasPreset(id, width, height) {
+  const opposite = CANVAS_SIZE_PRESETS[id]?.opposite;
+  const preset = CANVAS_SIZE_PRESETS[opposite];
+  return preset?.width === width && preset.height === height ? opposite : id;
+}
+
 class KollageeApp {
   constructor() {
     this.currentView = 'landing';
@@ -12,62 +25,58 @@ class KollageeApp {
     this.historyUndo = [];
     this.historyRedo = [];
     this.historyBaseline = null;
+    this.historyTransaction = null;
     this.restoringHistory = false;
     this.historyVersion = 0;
+    this.recoveryEpoch = 0;
+    this.recoveryDocumentActive = false;
+    this.creationMode = 'collage';
+    this.saveFormat = 'jpeg';
     this.init();
   }
 
   init() {
     // Set initial theme based on system preference
     this.initTheme();
+    this.initGridPreference();
     
     // Setup event listeners
     this.setupEventListeners();
     
     // Load any saved state
-    this.loadState();
+    this.recoveryReady = this.loadState();
     
     console.log('Kollageen initialized');
   }
 
   /**
-   * Initialize theme based on system preference or saved setting
+   * Restore the saved appearance, resolving legacy System preferences once.
    */
   initTheme() {
-    this.systemColorScheme = window.matchMedia('(prefers-color-scheme: dark)');
-    const updateSystemTheme = () => {
-      if (this.themePreference === 'system') this.setTheme('system', false);
-    };
-    if (this.systemColorScheme.addEventListener) {
-      this.systemColorScheme.addEventListener('change', updateSystemTheme);
-    } else if (this.systemColorScheme.addListener) {
-      this.systemColorScheme.addListener(updateSystemTheme);
-    }
-
     let savedTheme = null;
     try {
       savedTheme = localStorage.getItem('theme');
     } catch (error) {
       this.reportStorageUnavailable(error);
     }
-    this.setTheme(savedTheme || 'system');
+    if (savedTheme === 'system') {
+      savedTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    this.setTheme(savedTheme || 'light');
   }
 
   /**
    * Set theme and save preference
    */
   setTheme(theme, persist = true) {
-    if (!['light', 'dark', 'system'].includes(theme)) {
+    if (!['light', 'dark'].includes(theme)) {
       console.warn('Invalid saved theme:', theme);
-      theme = 'system';
+      theme = 'light';
     }
     this.themePreference = theme;
-    const resolvedTheme = theme === 'system'
-      ? (this.systemColorScheme.matches ? 'dark' : 'light')
-      : theme;
-    document.body.setAttribute('data-theme', resolvedTheme);
-    this.currentTheme = resolvedTheme;
-    this.updateThemeToggleUI();
+    document.body.setAttribute('data-theme', theme);
+    this.currentTheme = theme;
+    this.updateAppearanceControls();
     if (persist) {
       try {
         localStorage.setItem('theme', theme);
@@ -77,53 +86,162 @@ class KollageeApp {
     }
     
     // Dispatch custom event for other components
-    window.dispatchEvent(new CustomEvent('themechange', { detail: { theme: resolvedTheme } }));
+    window.dispatchEvent(new CustomEvent('themechange', { detail: { theme } }));
   }
 
   reportStorageUnavailable(error) {
     if (this.storageWarningShown) return;
     this.storageWarningShown = true;
     console.warn('Local storage is unavailable:', error);
-    this.showToast('Local storage is unavailable. Theme preferences cannot be saved between sessions.', 'warning', 6000);
+    this.showToast('Local storage is unavailable. Workspace preferences cannot be saved between sessions.', 'warning', 6000);
   }
 
   /**
-   * Update theme toggle button UI to reflect current theme
+   * Keep the landing and editor appearance switches synchronized.
    */
-  updateThemeToggleUI() {
-    const isDark = this.currentTheme === 'dark';
-    const label = isDark ? 'Switch to light theme' : 'Switch to dark theme';
-    for (const buttonId of ['theme-toggle', 'editor-theme-toggle', 'menu-theme-toggle']) {
-      const toggle = document.getElementById(buttonId);
-      toggle?.setAttribute('aria-label', label);
-      toggle?.setAttribute('title', label);
+  updateAppearanceControls() {
+    for (const id of ['landing-appearance', 'view-appearance']) {
+      const input = document.getElementById(id);
+      if (input) input.checked = this.currentTheme === 'dark';
     }
-    const icon = document.getElementById('toggle-icon');
-    if (icon) icon.textContent = isDark ? '☀' : '☾';
-    const menuLabel = document.getElementById('menu-theme-label');
-    if (menuLabel) menuLabel.textContent = label;
   }
 
-  /**
-   * Toggle between light and dark themes
-   */
-  toggleTheme() {
-    const newTheme = this.currentTheme === 'dark' ? 'light' : 'dark';
-    this.setTheme(newTheme);
+  initGridPreference() {
+    let saved = null;
+    try {
+      saved = localStorage.getItem('show-grid');
+    } catch (error) {
+      this.reportStorageUnavailable(error);
+    }
+    if (saved !== null && saved !== 'true' && saved !== 'false') {
+      console.warn('Invalid saved grid preference:', saved);
+    }
+    this.setShowGrid(saved === 'true', false);
+  }
+
+  setShowGrid(visible, persist = true) {
+    this.showGrid = visible;
+    document.getElementById('show-grid').checked = visible;
+    if (this.collage) {
+      this.collage.showGrid = visible;
+      this.collage.render();
+    }
+    if (persist) {
+      try {
+        localStorage.setItem('show-grid', String(visible));
+      } catch (error) {
+        this.reportStorageUnavailable(error);
+      }
+    }
+  }
+
+  isCompactViewport() {
+    return window.innerWidth <= 768 || window.innerHeight <= 500 ||
+      (window.matchMedia('(pointer: coarse)').matches && window.innerHeight <= 600);
+  }
+
+  toggleView() {
+    if (!document.getElementById('view-panel').hidden) {
+      this.closeView();
+      return;
+    }
+    this.closeMenu('menu-drawer');
+    document.getElementById('view-panel').hidden = false;
+    document.getElementById('view-btn').setAttribute('aria-expanded', 'true');
+    document.getElementById('view-close').focus();
+  }
+
+  closeView(restoreFocus = true) {
+    const panel = document.getElementById('view-panel');
+    if (panel.hidden) return;
+    panel.hidden = true;
+    document.getElementById('view-btn').setAttribute('aria-expanded', 'false');
+    if (restoreFocus) document.getElementById('view-btn').focus();
   }
 
   /**
    * Setup all event listeners
    */
   setupEventListeners() {
-    // Theme toggle
-    document.getElementById('theme-toggle')?.addEventListener('click', () => this.toggleTheme());
-    document.getElementById('editor-theme-toggle')?.addEventListener('click', () => this.toggleTheme());
-    
-    document.getElementById('landing-browse')?.addEventListener('click', () => this.browseFiles());
-    document.getElementById('landing-open')?.addEventListener('click', () => {
-      document.getElementById('project-file-input').click();
+    document.getElementById('source-framing-hint-dismiss')?.addEventListener('click', () => this.dismissSourceFramingHint());
+    for (const id of ['landing-appearance', 'view-appearance']) {
+      document.getElementById(id)?.addEventListener('change', event => this.setTheme(event.target.checked ? 'dark' : 'light'));
+    }
+    document.getElementById('show-grid')?.addEventListener('change', event => this.setShowGrid(event.target.checked));
+    document.getElementById('view-btn')?.addEventListener('click', () => this.toggleView());
+    document.getElementById('view-close')?.addEventListener('click', () => this.closeView());
+    document.getElementById('recovery-open')?.addEventListener('click', () => this.openFiles());
+    document.getElementById('recovery-retry')?.addEventListener('click', () => this.retryRecovery());
+    document.getElementById('recovery-takeover')?.addEventListener('click', () => this.requestRecoveryAction('takeover'));
+    document.getElementById('recovery-new')?.addEventListener('click', () => {
+      this.recoveryBlocked = false;
+      this.goToEditor('layout-selected', 'grid_2x2');
     });
+    for (const id of ['recovery-forget', 'view-recovery-forget']) {
+      document.getElementById(id)?.addEventListener('click', () => this.requestRecoveryAction('forget'));
+    }
+    document.getElementById('view-recovery-retry')?.addEventListener('click', () => this.retryRecovery());
+    document.getElementById('view-recovery-takeover')?.addEventListener('click', () => this.requestRecoveryAction('takeover'));
+    document.getElementById('recovery-confirm')?.addEventListener('click', () => this.confirmRecoveryAction());
+    document.getElementById('recovery-cancel')?.addEventListener('click', () => this.closeRecoveryConfirmation());
+    document.getElementById('recovery-dismiss')?.addEventListener('click', () => {
+      document.getElementById('recovery-notice').hidden = true;
+    });
+    window.addEventListener('beforeunload', event => {
+      if (!this.recoveryPending && !this.recoveryRun) return;
+      event.preventDefault();
+      event.returnValue = '';
+    });
+    window.addEventListener('pagehide', () => {
+      this.recoveryRelease = this.recovery?.release().catch(error => {
+        console.warn('Could not release local recovery ownership:', error);
+      });
+    });
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) this.resumeRecoveryWriter();
+    });
+    const dismissViewOutside = event => {
+      const panel = document.getElementById('view-panel');
+      if (!panel.hidden && !panel.contains(event.target) &&
+          !document.getElementById('view-btn').contains(event.target)) {
+        this.closeView();
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return true;
+      }
+      return false;
+    };
+    document.addEventListener('pointerdown', event => {
+      if (event.isPrimary !== false) {
+        this.sliderPointerStart = event.target.matches?.('input[type="range"]')
+          ? { target: event.target, id: event.pointerId } : null;
+      }
+      this.viewDismissPending = dismissViewOutside(event);
+    }, true);
+    document.addEventListener('pointercancel', event => {
+      if (this.sliderPointerStart?.id === event.pointerId) this.sliderPointerStart = null;
+    }, true);
+    document.addEventListener('click', event => {
+      const sliderStart = this.sliderPointerStart;
+      this.sliderPointerStart = null;
+      if (sliderStart && event.detail !== 0 && event.target !== sliderStart.target) {
+        this.viewDismissPending = false;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+      if (!this.viewDismissPending) {
+        dismissViewOutside(event);
+        return;
+      }
+      // Dismissal must not also crop, select or activate an underlying control.
+      this.viewDismissPending = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, true);
+
+    document.getElementById('landing-open')?.addEventListener('click', () => this.openFiles());
+    document.addEventListener('paste', event => this.handlePaste(event));
 
     const gallery = document.getElementById('layouts-gallery');
     const jumpLinks = document.getElementById('layout-jump-links');
@@ -175,17 +293,13 @@ class KollageeApp {
         this.showToast('Finish opening the collage before adding files.', 'warning');
         return;
       }
-      this.processLandingDrop(e.dataTransfer.files);
+      this.importFiles(e.dataTransfer.files);
     });
 
-    // File input
-    const fileInput = document.getElementById('file-input');
-    if (fileInput) {
-      fileInput.addEventListener('change', (e) => this.handleFileSelect(e));
-    }
-
-    // Editor - Back button
-    document.getElementById('back-btn')?.addEventListener('click', () => this.requestHome());
+    document.getElementById('home-logo')?.addEventListener('click', event => {
+      event.preventDefault();
+      this.requestHome();
+    });
     document.getElementById('shortcuts-btn')?.addEventListener('click', () => this.showShortcutsModal());
     document.getElementById('shortcuts-close')?.addEventListener('click', () => this.closeShortcutsModal());
     document.getElementById('home-cancel')?.addEventListener('click', () => this.closeHomeConfirmation());
@@ -196,7 +310,6 @@ class KollageeApp {
 
     // Editor - Settings button
     document.getElementById('settings-btn')?.addEventListener('click', () => this.toggleSettings());
-    document.getElementById('settings-close')?.addEventListener('click', () => this.toggleSettings());
     document.getElementById('settings-dismiss')?.addEventListener('click', () => this.toggleSettings());
 
     window.addEventListener?.('dragover', (e) => this.handleEditorDragOver(e));
@@ -204,15 +317,11 @@ class KollageeApp {
     window.addEventListener?.('drop', (e) => this.handleEditorDrop(e));
     document.getElementById('drop-cancel')?.addEventListener('click', () => this.closeDropConfirmation());
     document.getElementById('drop-confirm')?.addEventListener('click', () => this.confirmDroppedImages());
-    document.getElementById('bulk-image-input')?.addEventListener('change', (event) => {
+    document.getElementById('drop-new')?.addEventListener('click', () => this.confirmDroppedImages(true));
+    document.getElementById('open-file-input')?.addEventListener('change', (event) => {
       const files = Array.from(event.target.files);
       event.target.value = '';
-      if (files.length) this.queueEditorImages(files, false);
-    });
-    document.getElementById('project-file-input')?.addEventListener('change', (event) => {
-      const file = event.target.files[0];
-      event.target.value = '';
-      if (file) this.openProjectFile(file);
+      this.importFiles(files);
     });
     document.getElementById('project-cancel')?.addEventListener('click', () => this.closeProjectConfirmation());
     document.getElementById('project-confirm')?.addEventListener('click', () => this.confirmOpenProject());
@@ -222,23 +331,22 @@ class KollageeApp {
     document.getElementById('reset-grid-confirm')?.addEventListener('click', () => this.confirmResetGrid());
     document.getElementById('arrangement-close')?.addEventListener('click', () => this.closeArrangementPane());
     document.getElementById('arrangement-reset')?.addEventListener('click', () => this.requestResetGrid());
+    document.getElementById('arrangement-random')?.addEventListener('click', () => this.applyRandomArrangement());
     document.getElementById('arrangement-grid')?.addEventListener('click', event => {
       const card = event.target.closest('.layout-item');
       if (card && event.currentTarget.contains(card)) this.applyArrangement(card.dataset.layout);
     });
 
-    // Editor - Export button
-    document.getElementById('export-btn')?.addEventListener('click', () => this.showExportDialog());
-    document.getElementById('export-close')?.addEventListener('click', () => this.closeExportDialog());
-    document.getElementById('export-cancel')?.addEventListener('click', () => this.closeExportDialog());
-    document.getElementById('export-download')?.addEventListener('click', () => this.downloadExport());
-    document.getElementById('export-format')?.addEventListener('change', (e) => {
-      document.getElementById('export-quality-row').hidden = e.target.value !== 'jpeg';
+    document.getElementById('export-close')?.addEventListener('click', () => this.closeSavePane());
+    document.getElementById('export-download')?.addEventListener('click', () => this.downloadSave());
+    document.querySelectorAll('[data-save-format]').forEach(button => {
+      button.addEventListener('click', () => {
+        this.saveFormat = button.dataset.saveFormat;
+        this.updateSaveFilename(this.saveFormat);
+        this.updateSavePreview();
+      });
     });
-    document.getElementById('export-quality')?.addEventListener('input', (e) => {
-      e.target.nextElementSibling.textContent = e.target.value + '%';
-    });
-
+    document.getElementById('export-filename')?.addEventListener('change', () => this.updateSaveFilename(this.saveFormat));
     // Editor - Menu button
     document.getElementById('menu-btn')?.addEventListener('click', () => this.toggleMenu());
     document.addEventListener('pointerdown', event => {
@@ -249,22 +357,34 @@ class KollageeApp {
         this.closeMenu('menu-drawer');
       }
     });
-    window.addEventListener?.('resize', () => {
+    const updateViewport = () => {
+      if (window.visualViewport) {
+        document.documentElement.style.setProperty('--workspace-height', `${window.visualViewport.height}px`);
+      }
       this.updateMobileDialogSemantics();
-      if (window.innerWidth > 768 && document.getElementById('menu-drawer')?.getAttribute('aria-hidden') === 'false') {
+      if (!this.isCompactViewport() && document.getElementById('menu-drawer')?.getAttribute('aria-hidden') === 'false') {
         this.closeMenu('menu-drawer');
         this.collage?.canvasElement.focus();
       }
-    });
-    this.updateMobileDialogSemantics();
+    };
+    window.addEventListener?.('resize', updateViewport);
+    window.visualViewport?.addEventListener('resize', updateViewport);
+    updateViewport();
 
     // Settings - Sliders
     this.setupSettingsListeners();
 
     // Close menus on Escape
     document.addEventListener('keydown', (e) => {
+      this.viewDismissPending = false;
       if (e.key === 'Escape') {
-        if (document.getElementById('shortcuts-modal')?.getAttribute('aria-hidden') === 'false') {
+        if (this.recoveryAction) {
+          e.preventDefault();
+          this.closeRecoveryConfirmation();
+        } else if (!document.getElementById('view-panel').hidden) {
+          e.preventDefault();
+          this.closeView();
+        } else if (document.getElementById('shortcuts-modal')?.getAttribute('aria-hidden') === 'false') {
           this.closeShortcutsModal();
         } else if (this.homeConfirmationOpen) {
           this.closeHomeConfirmation();
@@ -279,11 +399,13 @@ class KollageeApp {
         } else {
           this.closeAllMenus();
         }
+      } else if (e.key === 'Tab' && this.recoveryAction) {
+        this.trapDialogFocus(e, '#recovery-confirm-modal .modal-content');
       } else if (e.key === 'Tab' && document.getElementById('shortcuts-modal')?.getAttribute('aria-hidden') === 'false') {
         this.trapDialogFocus(e, '#shortcuts-modal .modal-content');
       } else if (e.key === 'Tab' && this.homeConfirmationOpen) {
         this.trapDialogFocus(e, '#home-confirm-modal .modal-content');
-      } else if (e.key === 'Tab' && this.projectDialogOpen) {
+      } else if (e.key === 'Tab' && this.projectDialogOpen && !this.isOpeningProject) {
         this.trapDialogFocus(e, '#project-confirm-modal .modal-content');
       } else if (e.key === 'Tab' && this.resetGridOpen) {
         this.trapDialogFocus(e, '#reset-grid-modal .modal-content');
@@ -291,25 +413,16 @@ class KollageeApp {
         this.trapDialogFocus(e, '#remove-confirm-modal .modal-content');
       } else if (e.key === 'Tab' && this.pendingDroppedFiles) {
         this.trapDialogFocus(e, '#drop-confirm-modal .modal-content');
-      } else if (e.key === 'Tab' && window.innerWidth > 768 &&
+      } else if (e.key === 'Tab' && !this.isCompactViewport() &&
                  document.getElementById('floating-menu')?.getAttribute('aria-hidden') === 'false') {
         this.trapDialogFocus(e, '#floating-menu .image-control-panel');
-      } else if (e.key === 'Tab' && window.innerWidth <= 768) {
-        const dialog = [
-          ['resize-panel', '#resize-panel'],
-          ['settings-dropdown', '#settings-dropdown .settings-panel'],
-          ['adjustment-panel', '#adjustment-panel'],
-          ['arrangement-panel', '#arrangement-panel'],
-          ['export-modal', '#export-modal'],
-        ].find(([id]) => document.getElementById(id)?.getAttribute('aria-hidden') === 'false');
-        if (dialog) this.trapDialogFocus(e, dialog[1]);
       }
     });
 
     document.addEventListener('keydown', event => {
       if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing ||
           event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-          this.homeConfirmationOpen || this.projectDialogOpen || this.resetGridOpen ||
+          this.recoveryAction || this.homeConfirmationOpen || this.projectDialogOpen || this.resetGridOpen ||
           this.pendingRemovalIndex !== null || this.pendingDroppedFiles ||
           event.target.closest('button, select, textarea, a, [contenteditable="true"], input[type="checkbox"], input[type="radio"], input[type="range"], #custom-size-form')) return;
       if (this.hasActiveEdit()) {
@@ -339,92 +452,145 @@ class KollageeApp {
    * Setup settings panel sliders
    */
   setupSettingsListeners() {
-    const sliders = document.querySelectorAll('.settings-row .slider');
-    sliders.forEach(slider => {
-      slider.addEventListener('input', (e) => {
-        const value = e.target.value;
-        const unit = e.target.id.includes('color') ? '' : 
-                     e.target.id.includes('corner') ? 'px' : 
-                     e.target.id.includes('opacity') ? '%' : 'px';
-        
-        const display = e.target.parentElement.querySelector('.slider-value');
-        if (display) {
-          display.textContent = unit ? `${value}${unit}` : value;
-        }
-        
-      });
+    this.sliders = new SliderControls(document, {
+      begin: id => this.beginHistoryTransaction(id),
+      commit: id => this.commitHistoryTransaction(id),
+      cancel: id => this.cancelHistoryTransaction(id),
+      invalid: (label, min, max) => this.showToast(`${label} must be a whole number from ${min} to ${max} degrees.`, 'warning', 5000),
     });
-
-    // Adjustment panel sliders
-    const adjSliders = document.querySelectorAll('.adjustment-panel .slider');
-    adjSliders.forEach(slider => {
-      slider.addEventListener('input', (e) => {
-        const value = e.target.value;
-        const display = e.target.parentElement.querySelector('.slider-value');
-        if (display) {
-          const unit = e.target.id.includes('zoom') ? '%' : 
-                       e.target.id.includes('opacity') ? '%' : '';
-          display.textContent = unit ? `${value}${unit}` : value;
-        }
-      });
-    });
+    this.patternControls = new KaleidoscopeControls(this);
   }
 
-  /**
-   * Browse files trigger
-   */
-  browseFiles() {
-    document.getElementById('file-input')?.click();
+  importBlocked() {
+    return this.recoveryAction || this.projectDialogOpen || this.pendingDroppedFiles || this.isProcessingImages ||
+      this.isReadingClipboard || this.homeConfirmationOpen || this.resetGridOpen ||
+      this.pendingRemovalIndex !== null;
   }
 
-  /**
-   * Handle file input change
-   */
-  handleFileSelect(e) {
-    const files = Array.from(e.target.files);
-    e.target.value = '';
-    if (files.length === 0) return;
-    this.processFiles(files);
+  openFiles() {
+    if (this.importBlocked()) {
+      this.showToast('Finish the current import or confirmation before opening files.', 'warning');
+      return;
+    }
+    this.transform?.finish(true, false);
+    this.closeSidePanes();
+    const input = document.getElementById('open-file-input');
+    input.multiple = (this.currentView === 'editor' ? this.collage?.mode : this.creationMode) !== 'kaleidoscope';
+    input.click();
   }
 
-  processLandingDrop(files) {
-    const dropped = Array.from(files);
-    const projects = dropped.filter(file => /\.kollageen$/i.test(file.name || ''));
+  imageFileType(file) {
+    if (/^image\//i.test(file.type || '')) return file.type;
+    const extension = /\.([^.]+)$/.exec(file.name || '')?.[1].toLowerCase() || '';
+    return Object.prototype.hasOwnProperty.call(IMAGE_FILE_TYPES, extension) ? IMAGE_FILE_TYPES[extension] : null;
+  }
+
+  classifyImport(files, mode = 'collage') {
+    const projects = files.filter(file => /\.kollageen$/i.test(file.name || ''));
     if (projects.length) {
-      if (dropped.length !== 1) {
-        this.showToast('Drop one collage file by itself, without other files.', 'warning', 6000);
-        return;
-      }
-      return this.openProjectFile(projects[0]);
+      if (files.length !== 1) throw new Error('Open one collage file by itself, without other files.');
+      return { project: projects[0] };
     }
-    return this.processFiles(dropped);
+    if (files.some(file => !this.imageFileType(file))) {
+      throw new Error('Unsupported files. Choose images or one .kollageen project; no files were imported.');
+    }
+    if (mode === 'kaleidoscope' && files.length !== 1) {
+      throw new Error('Kaleidoscope needs exactly one source image.');
+    }
+    if (files.length > 20) {
+      throw new Error('You can import up to 20 images at a time. Choose fewer files.');
+    }
+    return { images: files };
   }
 
-  /**
-   * Process selected files
-   */
-  processFiles(files) {
-    const imageFiles = Array.from(files).filter(file => 
-      file.type.startsWith('image/')
-    );
-
-    if (imageFiles.length === 0) {
-      this.showToast('No images selected', 'warning');
+  importFiles(input) {
+    const files = Array.from(input);
+    if (!files.length) return;
+    if (this.importBlocked() || this.hasOpenEditorModal()) {
+      this.showToast('Finish the open dialog or import before opening files.', 'warning');
       return;
     }
-    if (imageFiles.length > 20) {
-      this.showToast('Please select no more than 20 images.', 'warning');
+    let batch;
+    try {
+      batch = this.classifyImport(files, this.currentView === 'editor' ? this.collage?.mode : this.creationMode);
+    } catch (error) {
+      this.showToast(error.message, 'warning', 6000);
       return;
     }
+    this.recoveryEpoch++;
+    if (batch.project) return this.openProjectFile(batch.project);
+    if (this.currentView === 'editor') return this.queueEditorImages(batch.images);
+    return this.importImages(batch.images);
+  }
 
-    const layoutId = getLayoutIdForImageCount(imageFiles.length);
-    this.goToEditor('browse-files', { files: imageFiles, layoutId });
+  handlePaste(event) {
+    if (event.defaultPrevented || event.target?.isContentEditable ||
+        /^(INPUT|TEXTAREA|SELECT)$/.test(event.target?.tagName)) return;
+    let files = Array.from(event.clipboardData?.files || []);
+    if (!files.length) {
+      files = Array.from(event.clipboardData?.items || [])
+        .filter(item => item.kind === 'file').map(item => item.getAsFile()).filter(Boolean);
+    }
+    if (!files.length) return;
+    event.preventDefault();
+    return this.importFiles(files);
+  }
+
+  async pasteFiles() {
+    if (this.importBlocked()) {
+      this.showToast('Finish the current import or confirmation before pasting.', 'warning');
+      return;
+    }
+    if (typeof navigator.clipboard?.read !== 'function') {
+      this.showToast('Clipboard access is unavailable here. Use native Paste, Open, or drop files.', 'warning', 6000);
+      return;
+    }
+    this.closeMenu('menu-drawer');
+    this.closeSidePanes();
+    const documentAtStart = this.collage;
+    const version = documentAtStart?.projectVersion;
+    const view = this.currentView;
+    this.isReadingClipboard = true;
+    let files;
+    try {
+      const items = await navigator.clipboard.read();
+      files = [];
+      for (const item of items) {
+        const type = item.types.find(value => value.startsWith('image/'));
+        if (type) files.push(await item.getType(type));
+        else {
+          for (const candidate of item.types.filter(value => !value.startsWith('text/'))) {
+            const file = await item.getType(candidate);
+            if (/\.kollageen$/i.test(file.name || '')) {
+              files.push(file);
+              break;
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.warn('Clipboard read failed:', error);
+      this.showToast('Could not read clipboard files. Use native Paste, Open, or drop files.', 'warning', 6000);
+      return;
+    } finally {
+      this.isReadingClipboard = false;
+    }
+    if (this.collage !== documentAtStart || this.collage?.projectVersion !== version || this.currentView !== view) {
+      this.showToast('The document changed while reading the clipboard. Paste again.', 'warning');
+      return;
+    }
+    if (!files.length) {
+      this.showToast('No clipboard image files were exposed. For .kollageen files, use native Paste, Open, or drop.', 'warning', 6000);
+      return;
+    }
+    return this.importFiles(files);
   }
 
   /**
    * Navigate to editor view
    */
   goToEditor(entryPoint, data) {
+    if (entryPoint !== 'recovery') this.recoveryEpoch++;
     document.body.setAttribute('data-view', 'editor');
     document.getElementById('landing').setAttribute('aria-hidden', 'true');
     document.getElementById('editor').setAttribute('aria-hidden', 'false');
@@ -436,14 +602,10 @@ class KollageeApp {
     }
 
     let layoutId = null;
-    let files = null;
 
     if (entryPoint === 'layout-selected') {
       layoutId = String(data).replace('-', '_');
       if (layoutId === 'asymmetric') layoutId = 'asymmetric_1';
-    } else if (entryPoint === 'browse-files' && data) {
-      layoutId = data.layoutId;
-      files = data.files;
     }
 
     if (layoutId) {
@@ -453,12 +615,11 @@ class KollageeApp {
       } else {
         this.setLayout(layoutId);
       }
-    }
 
-    if (files?.length) {
-      this.loadFiles(files);
     }
-    
+    if (entryPoint !== 'recovery') this.startRecoveryDocument();
+    this.showSourceFramingHint();
+
     console.log('→ Editor view', entryPoint);
   }
 
@@ -468,36 +629,82 @@ class KollageeApp {
     this.collage.setLayout(layout);
   }
 
-  async loadFiles(files) {
-    if (!this.collage) return;
-    const projectVersion = this.collage.projectVersion;
-    this.collage.clearImages();
-
-    let loaded = 0;
-    for (const file of files) {
-      try {
-        const imageUrl = await this.readFileAsDataUrl(file);
-        if (this.collage.projectVersion !== projectVersion) return;
-        await this.collage.addImage(imageUrl);
-        loaded++;
-      } catch (error) {
-        if (this.collage.projectVersion !== projectVersion) return;
-        console.error('Could not load image:', file.name, error);
+  async importImages(files, createNew = false) {
+    const original = this.collage;
+    const version = original?.projectVersion;
+    const view = this.currentView;
+    const kaleidoscope = (view === 'editor' ? original?.mode : this.creationMode) === 'kaleidoscope';
+    this.isProcessingImages = true;
+    const progress = this.showToast(`Opening ${files.length} image${files.length === 1 ? '' : 's'}…`, 'info', 60000);
+    try {
+      const images = [];
+      for (const file of files) {
+        images.push(await CollageCanvas.createImageData(await this.readFileAsDataUrl(file)));
       }
-    }
-    if (loaded !== files.length) {
-      this.showToast(`Loaded ${loaded} of ${files.length} images. Some files could not be opened.`, 'warning');
-    } else {
-      this.showToast(`${loaded} image${loaded === 1 ? '' : 's'} loaded`, 'success');
+      if (this.collage !== original || this.collage?.projectVersion !== version || this.currentView !== view) {
+        this.showToast('The document changed while loading images. Open them again.', 'warning');
+        return;
+      }
+      if (!this.collage) this.initializeEditor();
+      this.sliders?.finish();
+      this.transform?.finish(true, false);
+      this.collage.hideFloatingMenu();
+      if (createNew || kaleidoscope) {
+        const replacingSource = kaleidoscope && view === 'editor';
+        const source = replacingSource ? {
+          ...images[0], ...Object.fromEntries(IMAGE_COLOR_PROPERTIES.map(key => [key, this.collage.images[0][key]])),
+        } : images[0];
+        const project = {
+          mode: kaleidoscope ? 'kaleidoscope' : 'collage',
+          ...(kaleidoscope ? { kaleidoscope: replacingSource ? { ...this.collage.kaleidoscope } : defaultKaleidoscope() } : {}),
+          settings: replacingSource ? { ...this.collage.settings }
+            : { ...defaultCollageSettings(), ...(kaleidoscope ? {
+              imageGap: 0, linkSpacing: false,
+            } : {}) },
+          layoutId: kaleidoscope ? 'grid_1x1' : getLayoutIdForImageCount(images.length),
+          images: kaleidoscope ? [source] : images,
+        };
+        if (replacingSource) {
+          this.withHistoryTransaction('source-replacement', () => this.applyPreparedProject(project));
+        } else this.applyPreparedProject(project);
+        this.collage.projectVersion++;
+        this.historyVersion++;
+        if (!replacingSource) {
+          if (kaleidoscope) this.patternControls.view = 'symmetry';
+          this.historyUndo = [];
+          this.historyRedo = [];
+          this.historyBaseline = this.getHistorySnapshot();
+          this.updateHistoryButtons();
+          if (this.currentView !== 'landing') this.startRecoveryDocument();
+        }
+        this.collage.viewport?.fit();
+      } else {
+        this.collage.addPreparedImages(images);
+      }
+      if (this.currentView === 'landing') this.goToEditor('images-open');
+      if (kaleidoscope) this.showToast(view === 'editor' ? 'Source replaced' : 'Kaleidoscope created', 'success');
+      else this.showToast(`${createNew ? 'Created a new collage with' : 'Added'} ${images.length} image${images.length === 1 ? '' : 's'}`, 'success');
+      if (kaleidoscope && view === 'landing') this.showArrangementPane();
+    } catch (error) {
+      console.error('Could not import images:', error);
+      this.showToast('Could not open all selected images. No images were added; your current collage was kept.', 'error', 6000);
+    } finally {
+      this.isProcessingImages = false;
+      progress?.remove();
     }
   }
 
   readFileAsDataUrl(file) {
     return new Promise((resolve, reject) => {
+      const type = this.imageFileType(file);
+      if (!type) {
+        reject(new Error('Unsupported image file.'));
+        return;
+      }
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
       reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(file);
+      reader.readAsDataURL(file.type === type ? file : new Blob([file], { type }));
     });
   }
 
@@ -524,9 +731,9 @@ class KollageeApp {
   }
 
   hasOpenEditorModal() {
-    return this.resize?.active || ['settings-dropdown', 'export-modal', 'shortcuts-modal', 'project-confirm-modal', 'remove-confirm-modal', 'reset-grid-modal', 'home-confirm-modal']
+    return this.resize?.active || ['settings-dropdown', 'export-modal', 'shortcuts-modal', 'project-confirm-modal', 'remove-confirm-modal', 'reset-grid-modal', 'home-confirm-modal', 'recovery-confirm-modal']
       .some(id => document.getElementById(id)?.getAttribute('aria-hidden') === 'false') ||
-      (window.innerWidth <= 768 && document.getElementById('arrangement-panel')?.getAttribute('aria-hidden') === 'false');
+      (this.isCompactViewport() && document.getElementById('arrangement-panel')?.getAttribute('aria-hidden') === 'false');
   }
 
   handleEditorDrop(event) {
@@ -543,42 +750,41 @@ class KollageeApp {
       return;
     }
 
-    this.queueEditorImages(Array.from(event.dataTransfer.files), true);
+    this.importFiles(event.dataTransfer.files);
   }
 
-  queueEditorImages(files, requireConfirmation) {
+  queueEditorImages(images) {
     if (this.pendingDroppedFiles || this.isAddingDroppedFiles || this.hasOpenEditorModal()) {
       this.showToast('Finish the open dialog before adding images.', 'warning');
       return;
     }
-    const images = files.filter(file => file.type.startsWith('image/'));
-    if (!images.length) {
-      this.showToast('No images found in the selected files.', 'warning');
-      return;
-    }
-    if (this.collage.images.length + images.length > 20) {
-      this.showToast('You can import up to 20 images. Remove images or choose fewer files.', 'warning', 6000);
-      return;
-    }
-
     const count = images.length;
-    const ignored = files.length - count;
+    const canAdd = this.collage.images.length + count <= 20;
+    this.closeView();
     this.pendingDroppedFiles = images;
     this.dropPreviousFocus = document.activeElement;
-    document.getElementById('drop-confirm-description').textContent =
-      `Add ${count} image${count === 1 ? '' : 's'} to your current collage?`;
-    document.getElementById('drop-confirm-note').textContent = [
-      this.collage.layout?.id === 'mesh'
-        ? 'Images fill empty sections first; the arrangement is preserved.'
-        : 'The layout will adjust to fit all images without empty slots.',
-      ignored ? `${ignored} non-image file${ignored === 1 ? '' : 's'} will be ignored.` : '',
-    ].filter(Boolean).join(' ');
+    document.getElementById('drop-confirm-title').textContent = `Open ${count} image${count === 1 ? '' : 's'}`;
+    document.getElementById('drop-confirm-description').textContent = 'How would you like to use these images?';
+    document.getElementById('drop-add-detail').textContent = !canAdd
+      ? `Would exceed the 20-image limit (${this.collage.images.length} current + ${count} selected). Create a new collage instead.`
+      : ['custom', 'mesh'].includes(this.collage.layout?.id)
+        ? 'Keep your images and edits. Empty sections are filled first.'
+        : 'Keep your images and edits. The layout adjusts to fit without empty slots.';
+    document.getElementById('drop-confirm').disabled = !canAdd;
+    document.getElementById('drop-confirm-note').textContent =
+      'A new collage replaces your current work and local recovery copy. Download a project first if you want to keep it.';
+    const kaleidoscope = this.collage.mode === 'kaleidoscope';
+    document.getElementById('drop-confirm').hidden = kaleidoscope;
+    document.getElementById('drop-new').querySelector('strong').textContent = kaleidoscope ? 'Replace source image' : 'Create new collage';
+    document.getElementById('drop-new').querySelector('small').textContent = kaleidoscope
+      ? 'Keep your pattern, framing, colors and Canvas settings. Undo restores the previous source.'
+      : 'Start fresh with only these images and default canvas settings.';
+    if (kaleidoscope) {
+      document.getElementById('drop-confirm-description').textContent = 'Replace the image used by this pattern?';
+      document.getElementById('drop-confirm-note').textContent = 'Your local recovery copy will update. Download a project first to keep a separate copy.';
+    }
     document.getElementById('drop-confirm-modal').setAttribute('aria-hidden', 'false');
     document.getElementById('drop-cancel').focus();
-    if (!requireConfirmation) {
-      if (ignored) this.showToast(`${ignored} non-image file${ignored === 1 ? '' : 's'} ignored.`, 'warning');
-      return this.confirmDroppedImages();
-    }
   }
 
   closeDropConfirmation({ restoreFocus = true } = {}) {
@@ -596,51 +802,35 @@ class KollageeApp {
     this.dropPreviousFocus = null;
   }
 
-  async confirmDroppedImages() {
+  async confirmDroppedImages(createNew = false) {
     if (!this.pendingDroppedFiles || this.isAddingDroppedFiles) return;
     const files = this.pendingDroppedFiles;
-    const projectVersion = this.collage.projectVersion;
+    if (!createNew && this.collage.images.length + files.length > 20) {
+      this.showToast('Adding these images would exceed 20. Create a new collage or select fewer images.', 'warning');
+      return;
+    }
     this.isAddingDroppedFiles = true;
     const modal = document.getElementById('drop-confirm-modal');
     const cancel = document.getElementById('drop-cancel');
     const confirm = document.getElementById('drop-confirm');
+    const create = document.getElementById('drop-new');
     modal.setAttribute('aria-busy', 'true');
     cancel.disabled = true;
     confirm.disabled = true;
-    document.getElementById('drop-confirm-description').textContent = 'Adding images to your collage…';
+    create.disabled = true;
+    document.getElementById('drop-confirm-description').textContent = this.collage.mode === 'kaleidoscope'
+      ? 'Replacing the source image…' : createNew ? 'Creating your new collage…' : 'Adding images to your collage…';
     document.getElementById('drop-confirm-note').textContent = 'Please wait while the images are loaded.';
 
-    let loaded = 0;
     try {
-      this.transform?.finish(true, false);
-      this.collage.hideFloatingMenu();
-      for (const file of files) {
-        try {
-          const imageUrl = await this.readFileAsDataUrl(file);
-          if (this.collage.projectVersion !== projectVersion) return;
-          await this.collage.addImage(imageUrl);
-        } catch (error) {
-          if (this.collage.projectVersion !== projectVersion) return;
-          console.error('Could not load added image:', file.name, error);
-          continue;
-        }
-        loaded++;
-      }
-    } catch (error) {
-      console.error('Could not update the collage after adding images:', error);
-      this.showToast('Could not update the collage layout after adding images.', 'error', 6000);
-      return;
+      await this.importImages(files, createNew);
     } finally {
       this.isAddingDroppedFiles = false;
       cancel.disabled = false;
       confirm.disabled = false;
+      create.disabled = false;
       modal.removeAttribute('aria-busy');
       this.closeDropConfirmation();
-    }
-    if (loaded !== files.length) {
-      this.showToast(`Added ${loaded} of ${files.length} images. Some files could not be opened.`, 'warning');
-    } else {
-      this.showToast(`Added ${loaded} image${loaded === 1 ? '' : 's'}`, 'success');
     }
   }
 
@@ -651,7 +841,8 @@ class KollageeApp {
     const count = this.collage.images.length;
     document.getElementById('status-dimensions').textContent = `${width} × ${height} px`;
     document.getElementById('status-resolution').textContent = megapixels < 0.01 ? '<0.01 MP' : `${megapixels.toFixed(2)} MP`;
-    document.getElementById('status-images').textContent = `${count} image${count === 1 ? '' : 's'}`;
+    document.getElementById('status-images').textContent = this.collage.mode === 'kaleidoscope'
+      ? '1 source' : `${count} image${count === 1 ? '' : 's'}`;
   }
 
   /**
@@ -660,6 +851,7 @@ class KollageeApp {
   goToLanding() {
     if (!this.commitActiveEdit()) return;
     this.closeAllMenus({ focusCanvas: false });
+    this.recoveryEpoch++;
     if (this.collage) {
       this.imageSwap?.cancelDrag();
       this.collage.separatorEditor?.hide();
@@ -672,8 +864,11 @@ class KollageeApp {
         this.restoringHistory = false;
         return;
       }
+      this.collage.mode = 'collage';
+      this.collage.kaleidoscope = null;
       this.collage.projectVersion++;
       this.historyVersion++;
+      this.collage.colorScope = defaultColorScope();
       this.collage.clearImages();
       this.collage.setLayout(getLayout('grid_2x2', this.collage.canvasElement.width, this.collage.canvasElement.height));
       this.collage.editableLayoutSource = null;
@@ -690,7 +885,10 @@ class KollageeApp {
       this.restoringHistory = false;
       this.updateHistoryButtons();
       this.syncSettingsControls();
+      this.syncModeControls();
     }
+    this.recoveryDocumentActive = false;
+    this.dismissSourceFramingHint();
     document.getElementById('editor-main')?.classList.remove('drag-active');
     document.body.setAttribute('data-view', 'landing');
     document.getElementById('landing').setAttribute('aria-hidden', 'false');
@@ -701,6 +899,7 @@ class KollageeApp {
   }
 
   requestHome() {
+    this.closeView();
     if (!this.collage?.images.length) {
       this.goToLanding();
       return;
@@ -726,6 +925,7 @@ class KollageeApp {
   }
 
   commitActiveEdit() {
+    this.sliders?.finish();
     if (this.resize?.finish(true, false) === false) return false;
     this.transform?.finish(true, false);
     this.closeSettingsPane();
@@ -738,7 +938,6 @@ class KollageeApp {
    */
   toggleSettings() {
     this.transform?.finish(true, false);
-    if (this.resize?.finish(true, false) === false) return;
     const dropdown = document.getElementById('settings-dropdown');
     const isHidden = dropdown.getAttribute('aria-hidden') === 'true';
 
@@ -747,77 +946,93 @@ class KollageeApp {
       this.collage?.hideFloatingMenu();
       this.closeSidePanes();
       this.syncSettingsControls();
-      if (this.collage?.settings) {
-        this.settingsSnapshot = { settings: { ...this.collage.settings }, layout: this.collage.layout };
-      }
       dropdown.setAttribute('aria-hidden', 'false');
-      if (window.innerWidth <= 768) dropdown.querySelector('.settings-content').scrollTop = 0;
+      this.resize?.start();
+      this.selectCanvasTab(this.canvasTab || 'size');
       document.getElementById('settings-btn').setAttribute('aria-expanded', 'true');
       this.syncSidePaneLayout();
-      document.getElementById('settings-dismiss')?.focus();
+      document.getElementById(this.isCompactViewport() ? `canvas-tab-${this.canvasTab}` : 'settings-dismiss').focus();
     } else {
       this.closeSettingsPane();
       this.collage?.canvasElement.focus();
     }
   }
 
+  selectCanvasTab(name, focus = false) {
+    this.sliders?.finish();
+    this.resize?.onEditFinish?.();
+    this.canvasTab = name;
+    this.syncCanvasPresentation();
+    if (focus && this.isCompactViewport()) document.getElementById(`canvas-tab-${name}`).focus();
+    document.querySelector('#settings-dropdown .settings-content').scrollTop = 0;
+    this.syncSidePaneLayout();
+  }
+
+  syncCanvasPresentation() {
+    const compact = this.isCompactViewport();
+    const focusedPane = document.activeElement?.closest('[data-canvas-pane]');
+    if (compact && this.canvasCompact === false && focusedPane) this.canvasTab = focusedPane.dataset.canvasPane;
+    this.canvasCompact = compact;
+    const name = this.canvasTab || 'size';
+    document.querySelectorAll('[data-canvas-tab]').forEach(tab => {
+      const selected = tab.dataset.canvasTab === name;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+    });
+    document.querySelectorAll('[data-canvas-pane]').forEach(pane => {
+      pane.hidden = compact && pane.dataset.canvasPane !== name;
+      pane.setAttribute('role', compact ? 'tabpanel' : 'group');
+    });
+    if (this.resize?.active) this.resize.frame.setAttribute('aria-hidden', String(compact && name !== 'size'));
+    if (!compact && document.activeElement?.closest('[data-canvas-tab]')) {
+      document.getElementById('settings-dismiss').focus();
+    }
+  }
+
   syncSidePaneLayout() {
-    const open = ['settings-dropdown', 'adjustment-panel', 'export-modal', 'arrangement-panel']
+    const open = this.resize?.active || ['settings-dropdown', 'adjustment-panel', 'export-modal', 'arrangement-panel']
       .some(id => document.getElementById(id)?.getAttribute('aria-hidden') === 'false');
     const editor = document.getElementById('editor');
+    const canvasPane = document.getElementById('settings-dropdown');
+    const savePane = document.getElementById('export-modal');
+    const patternPane = document.getElementById('arrangement-panel');
+    const dock = canvasPane.getAttribute('aria-hidden') === 'false' ? canvasPane
+      : savePane.getAttribute('aria-hidden') === 'false' ? savePane
+        : this.collage?.mode === 'kaleidoscope' && patternPane.getAttribute('aria-hidden') === 'false' ? patternPane : null;
+    if (dock) {
+      editor.style.setProperty('--canvas-pane-height', `${dock.getBoundingClientRect().height}px`);
+    } else {
+      editor.style.removeProperty('--canvas-pane-height');
+    }
     if (open) editor.classList.add('editor-pane-active');
     else editor.classList.remove('editor-pane-active');
+    this.collage?.viewport?.refresh();
+    this.resize?.active && this.resize.positionFrame();
+    this.transform?.active && this.transform.positionFrame();
   }
 
   updateMobileDialogSemantics() {
-    for (const selector of ['#settings-dropdown .settings-panel', '#resize-panel', '#adjustment-panel', '#arrangement-panel', '#export-modal']) {
+    for (const selector of ['#settings-dropdown .settings-panel', '#adjustment-panel', '#arrangement-panel', '#export-modal']) {
       const dialog = document.querySelector(selector);
-      if (window.innerWidth <= 768) dialog?.setAttribute('aria-modal', 'true');
-      else dialog?.removeAttribute('aria-modal');
+      dialog?.removeAttribute('aria-modal');
     }
     document.querySelector('#floating-menu .image-control-panel')
-      ?.setAttribute('aria-modal', String(window.innerWidth > 768));
-    this.syncAdjustmentPreview();
+      ?.setAttribute('aria-modal', String(!this.isCompactViewport()));
+    this.syncCanvasPresentation();
+    this.syncSidePaneLayout();
   }
 
-  syncAdjustmentPreview() {
-    const wrapper = this.collage?.canvasElement?.parentElement;
-    const preview = document.getElementById('adjustment-preview');
-    const panel = document.getElementById('adjustment-panel');
-    if (!wrapper || !preview || !panel) return;
-    const mobile = window.innerWidth <= 768 && panel.getAttribute('aria-hidden') === 'false';
-    if (mobile && wrapper.parentElement !== preview) {
-      this.adjustmentCanvasHome = wrapper.parentElement;
-      this.adjustmentCanvasNextSibling = wrapper.nextSibling;
-      preview.append(wrapper);
-    } else if (!mobile && wrapper.parentElement === preview) {
-      this.adjustmentCanvasHome.insertBefore(wrapper, this.adjustmentCanvasNextSibling);
-      this.adjustmentCanvasHome = null;
-      this.adjustmentCanvasNextSibling = null;
-    }
-  }
-
-  closeSettingsPane(commit = true) {
-    if (!commit && this.settingsSnapshot) {
-      try {
-        this.collage.setCanvasSize(this.settingsSnapshot.settings);
-        this.collage.layout = this.settingsSnapshot.layout;
-        this.collage.render();
-        this.syncSettingsControls();
-      } catch (error) {
-        console.error('Could not restore canvas settings:', error);
-        this.showToast('Could not restore the previous canvas settings.', 'error', 6000);
-      }
-    }
-    this.settingsSnapshot = null;
+  closeSettingsPane() {
+    this.resize?.finish(true, false);
     document.getElementById('settings-dropdown')?.setAttribute('aria-hidden', 'true');
     document.getElementById('settings-btn')?.setAttribute('aria-expanded', 'false');
     this.syncSidePaneLayout();
   }
 
   closeSidePanes() {
+    this.closeView(false);
     this.closeSettingsPane();
-    this.closeExportDialog(false);
+    this.closeSavePane(false);
     this.hideAdjustmentPanel();
     this.closeArrangementPane(false);
   }
@@ -858,7 +1073,6 @@ class KollageeApp {
     this.collage?.hideFloatingMenu();
     
     if (isHidden) {
-      document.getElementById('menu-restore-local').hidden = !this.pendingProject;
       drawer.setAttribute('aria-hidden', 'false');
       btn.setAttribute('aria-expanded', 'true');
       setTimeout(() => {
@@ -891,6 +1105,8 @@ class KollageeApp {
    * Close all menus and panels
    */
   closeAllMenus({ focusCanvas = true } = {}) {
+    this.sliders?.finish();
+    this.closeView(false);
     const settingsOpen = document.getElementById('settings-dropdown')?.getAttribute('aria-hidden') === 'false';
     const menuOpen = document.getElementById('menu-drawer')?.getAttribute('aria-hidden') === 'false';
     const imageControlsOpen = document.getElementById('floating-menu')?.getAttribute('aria-hidden') === 'false';
@@ -904,11 +1120,11 @@ class KollageeApp {
     this.resize?.finish(false, focusCanvas);
     this.closeSettingsPane(false);
     document.getElementById('menu-drawer')?.setAttribute('aria-hidden', 'true');
-    this.hideAdjustmentPanel(false);
+    this.hideAdjustmentPanel();
     this.collage?.hideFloatingMenu();
     document.getElementById('floating-menu')?.setAttribute('aria-hidden', 'true');
     document.getElementById('shortcuts-modal')?.setAttribute('aria-hidden', 'true');
-    this.closeExportDialog(false);
+    this.closeSavePane(false);
     this.closeArrangementPane(false);
     
     document.getElementById('settings-btn')?.setAttribute('aria-expanded', 'false');
@@ -918,57 +1134,125 @@ class KollageeApp {
     else if ((imageControlsOpen || adjustmentOpen || exportOpen || arrangementOpen) && focusCanvas) this.collage?.canvasElement.focus();
   }
 
-  closeExportDialog(focusCanvas = true) {
+  closeSavePane(focusCanvas = true) {
     document.getElementById('export-modal')?.setAttribute('aria-hidden', 'true');
     this.syncSidePaneLayout();
     if (focusCanvas) this.collage?.canvasElement.focus();
   }
 
-  async downloadExport() {
-    if (!this.collage) return;
-    const format = document.getElementById('export-format')?.value || 'png';
-    const quality = (parseInt(document.getElementById('export-quality')?.value || '92', 10)) / 100;
-    const nameInput = document.getElementById('export-filename')?.value.trim();
-    const baseName = nameInput || `kollageen-collage-${new Date().toISOString().replace(/[-:.]/g, '')}`;
+  updateSaveFilename(format, refreshDefault = false) {
+    const input = document.getElementById('export-filename');
+    const automatic = !input.value || input.value === this.suggestedSaveFilename;
+    let base = input.value.replace(/\.(kollageen|png|jpe?g)$/i, '');
+    if (!input.value || (automatic && refreshDefault)) {
+      const now = new Date();
+      const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(value => String(value).padStart(2, '0')).join('-');
+      const time = [now.getHours(), now.getMinutes(), now.getSeconds()].map(value => String(value).padStart(2, '0')).join('-');
+      base = `kollageen-collage_${date}_${time}-${String(now.getMilliseconds()).padStart(3, '0')}`;
+    }
+    input.value = `${base}.${SAVE_EXTENSIONS[format]}`;
+    if (automatic) this.suggestedSaveFilename = input.value;
+  }
+
+  getDownloadFilename(format) {
+    const input = document.getElementById('export-filename');
+    const filename = input.value;
+    if (!filename.trim() || filename !== filename.trim() ||
+        /[\\/:*?"<>|\u0000-\u001f]/.test(filename) ||
+        !filename.toLowerCase().endsWith(`.${SAVE_EXTENSIONS[format]}`)) {
+      this.showToast(`Enter a filename ending in .${SAVE_EXTENSIONS[format]} without leading/trailing spaces or any of these characters: \\ / : * ? " < > |`, 'error', 6000);
+      input.focus();
+      return null;
+    }
+    return filename;
+  }
+
+  async downloadSave() {
+    if (!this.collage || this.isDownloading) return;
+    const format = this.saveFormat;
+    const filename = this.getDownloadFilename(format);
+    if (!filename) return;
+    if (format === 'project') {
+      if (this.saveProject(filename)) this.closeSavePane();
+      return;
+    }
     const isJpeg = format === 'jpeg';
+    const button = document.getElementById('export-download');
+    this.isDownloading = button.disabled = true;
     try {
       await this.collage.exportAsImage(
-        `${baseName}.${isJpeg ? 'jpg' : 'png'}`,
+        filename,
         isJpeg ? 'image/jpeg' : 'image/png',
-        quality,
+        1,
+        this.collage.settings.borderColor,
       );
-      this.closeExportDialog();
-      this.showToast('Collage exported', 'success');
+      this.closeSavePane();
+      this.showToast('Image download started', 'success');
     } catch (error) {
       console.error('Could not export collage:', error);
       this.showToast('Could not export the collage.', 'error');
+    } finally {
+      this.isDownloading = button.disabled = false;
     }
   }
 
   /**
    * Show export dialog
    */
-  showExportDialog() {
+  showSavePane(format = 'jpeg') {
     this.transform?.finish(true, false);
     if (this.resize?.finish(true, false) === false) return;
     this.closeMenu('menu-drawer');
     this.closeSidePanes();
     this.collage?.hideFloatingMenu();
-    const filename = document.getElementById('export-filename');
-    const baseName = filename.value.trim().replace(/-\d{8}T\d{9}Z$/, '') || 'kollageen-collage';
-    filename.value = `${baseName}-${new Date().toISOString().replace(/[-:.]/g, '')}`;
-    document.getElementById('export-quality-row').hidden = document.getElementById('export-format').value !== 'jpeg';
+    this.saveFormat = format;
+    this.updateSaveFilename(format, true);
     const modal = document.getElementById('export-modal');
     modal?.setAttribute('aria-hidden', 'false');
-    if (window.innerWidth <= 768) modal.querySelector('.panel-content').scrollTop = 0;
+    if (this.isCompactViewport()) modal.querySelector('.panel-content').scrollTop = 0;
     this.syncSidePaneLayout();
+    this.updateSavePreview();
     document.getElementById('export-close')?.focus();
+  }
+
+  updateSavePreview() {
+    const format = this.saveFormat;
+    const image = format !== 'project';
+    const jpeg = format === 'jpeg';
+    document.querySelectorAll('[data-save-format]').forEach(button => {
+      button.setAttribute('aria-pressed', String(button.dataset.saveFormat === format));
+    });
+    document.getElementById('save-format-hint').textContent = !image
+      ? 'Keep your images, layout and edits to reopen later.'
+      : jpeg ? 'Flattened image using your border and gap color (white when transparent); edits cannot be restored.'
+        : 'Flattened image with transparency; edits cannot be restored.';
+    const button = document.getElementById('export-download');
+    button.textContent = image ? `Download ${jpeg ? 'JPG' : 'PNG'}` : 'Download project';
+    button.disabled = !!this.isDownloading;
+    const { width, height } = this.collage.canvasElement;
+    document.getElementById('save-dimensions').textContent = `${width} × ${height} px`;
+    const preview = document.getElementById('save-preview');
+    preview.hidden = !image;
+    if (!image) return;
+    const scale = Math.min(1, 480 / width, 240 / height);
+    preview.width = Math.max(1, Math.round(width * scale));
+    preview.height = Math.max(1, Math.round(height * scale));
+    try {
+      this.collage.renderExportPreview(preview, jpeg ? this.collage.settings.borderColor : null);
+    } catch (error) {
+      console.error('Could not prepare image preview:', error);
+      button.disabled = true;
+      this.showToast('Could not prepare the image preview. Try another format or a smaller canvas.', 'error', 6000);
+    }
   }
 
   /**
    * Handle keyboard shortcuts
    */
   handleKeyboardShortcuts(e) {
+    if (this.transform?.direct && (e.ctrlKey || e.metaKey) && ['z', 'y'].includes(e.key.toLowerCase())) {
+      this.transform.finishDirect(true);
+    }
     if (this.currentView !== 'editor' || !this.collage || e.defaultPrevented || e.isComposing || e.repeat || e.altKey ||
         this.pendingDroppedFiles || this.pendingRemovalIndex !== null || this.hasOpenEditorModal() ||
         this.transform?.active || this.imageSwap?.drag || this.collage.separatorEditor?.drag ||
@@ -1004,11 +1288,11 @@ class KollageeApp {
           e.preventDefault();
           break;
         case 'e':
-          this.showExportDialog();
+          this.showSavePane('jpeg');
           e.preventDefault();
           break;
         case 'o':
-          document.getElementById('project-file-input').click();
+          this.openFiles();
           e.preventDefault();
           break;
       }
@@ -1019,9 +1303,7 @@ class KollageeApp {
       this.showShortcutsModal();
       e.preventDefault();
     } else if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'g') {
-      const showGrid = !this.collage.settings.showGrid;
-      this.collage.updateSettings('showGrid', showGrid);
-      document.getElementById('show-grid').checked = showGrid;
+      this.setShowGrid(!this.showGrid);
       e.preventDefault();
     } else if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'c' &&
         this.collage.selectedImageIndex !== null) {
@@ -1029,7 +1311,7 @@ class KollageeApp {
       e.preventDefault();
     }
 
-    if (e.key === 'Delete' && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    if (e.key === 'Delete' && !e.ctrlKey && !e.metaKey && !e.shiftKey && this.collage.mode !== 'kaleidoscope') {
       if (this.collage && this.collage.selectedImageIndex !== null) {
         this.requestRemoveImage(this.collage.selectedImageIndex);
       }
@@ -1039,6 +1321,7 @@ class KollageeApp {
 
   requestRemoveImage(imageIndex) {
     if (!this.collage.canRemoveImage(imageIndex)) {
+      this.closeView();
       this.pendingRemovalIndex = imageIndex;
       this.collage.hideFloatingMenu();
       document.getElementById('remove-confirm-modal').setAttribute('aria-hidden', 'false');
@@ -1070,6 +1353,7 @@ class KollageeApp {
   showShortcutsModal() {
     const modal = document.getElementById('shortcuts-modal');
     if (!modal || modal.getAttribute('aria-hidden') === 'false') return;
+    this.closeView();
     this.shortcutsFocus = document.activeElement?.closest('#menu-drawer')
       ? document.getElementById('menu-btn') : document.activeElement;
     modal.setAttribute('aria-hidden', 'false');
@@ -1111,6 +1395,29 @@ class KollageeApp {
     setTimeout(() => {
       toast.remove();
     }, duration);
+    return toast;
+  }
+
+  showSourceFramingHint() {
+    if (this.currentView !== 'editor' || this.collage?.mode !== 'kaleidoscope' ||
+        !this.collage.images.length || this.sourceFramingHintShown) return;
+    try {
+      if (localStorage.getItem('kaleidoscope-framing-hint') === 'seen') return;
+      localStorage.setItem('kaleidoscope-framing-hint', 'seen');
+    } catch (error) {
+      this.reportStorageUnavailable(error);
+    }
+    this.sourceFramingHintShown = true;
+    const hint = document.getElementById('source-framing-hint');
+    hint.hidden = false;
+    clearTimeout(this.sourceFramingHintTimer);
+    this.sourceFramingHintTimer = setTimeout(() => this.dismissSourceFramingHint(), 10000);
+  }
+
+  dismissSourceFramingHint() {
+    clearTimeout(this.sourceFramingHintTimer);
+    const hint = document.getElementById('source-framing-hint');
+    if (hint) hint.hidden = true;
   }
 
   getHistorySnapshot() {
@@ -1118,25 +1425,100 @@ class KollageeApp {
     return JSON.parse(JSON.stringify(this.collage.getCollageData()));
   }
 
+  getCommittedDocumentSnapshot() {
+    const preview = this.transform?.active || this.resize?.drag ||
+      this.collage?.separatorEditor?.drag || this.imageSwap?.drag?.active;
+    const committed = preview ? this.historyBaseline : this.historyTransaction?.before;
+    return committed
+      ? JSON.parse(JSON.stringify(committed))
+      : this.getHistorySnapshot();
+  }
+
+  beginHistoryTransaction(owner) {
+    if (!this.collage || this.restoringHistory || this.historyTransaction?.owner === owner) return;
+    if (this.historyTransaction) this.commitHistoryTransaction(this.historyTransaction.owner);
+    this.historyTransaction = { owner, before: this.getHistorySnapshot() };
+  }
+
+  commitHistoryTransaction(owner) {
+    if (this.historyTransaction?.owner !== owner) return;
+    const { before } = this.historyTransaction;
+    this.historyTransaction = null;
+    this.recordHistoryChange(before);
+  }
+
+  cancelHistoryTransaction(owner) {
+    if (this.historyTransaction?.owner !== owner) return;
+    const { before } = this.historyTransaction;
+    this.historyTransaction = null;
+    this.restoringHistory = true;
+    try {
+      Object.assign(this.collage.settings, before.settings);
+      this.collage.kaleidoscope = before.kaleidoscope ? { ...before.kaleidoscope } : null;
+      this.collage.colorScope = before.colorScope
+        ? { allImages: before.colorScope.allImages, values: { ...before.colorScope.values } }
+        : defaultColorScope();
+      before.images.forEach((image, index) => {
+        Object.assign(this.collage.images[index], image, { flip: { ...image.flip } });
+      });
+      this.collage.render();
+      this.syncSettingsControls();
+      const selected = this.collage.images[this.collage.selectedImageIndex];
+      if (selected) {
+        this.transform.syncControls(selected);
+        for (const property of IMAGE_COLOR_PROPERTIES) {
+          SliderControls.setValue(`adj-${property}`, selected[property]);
+        }
+      }
+      this.syncColorScopeControls();
+      this.patternControls?.sync();
+    } catch (error) {
+      console.error('Could not cancel the slider edit:', error);
+      this.showToast('Could not restore the previous slider values.', 'error');
+    } finally {
+      this.restoringHistory = false;
+      this.updateHistoryButtons();
+    }
+  }
+
+  withHistoryTransaction(owner, edit) {
+    this.sliders?.finish();
+    this.beginHistoryTransaction(owner);
+    try {
+      edit();
+    } catch (error) {
+      this.cancelHistoryTransaction(owner);
+      throw error;
+    }
+    this.commitHistoryTransaction(owner);
+  }
+
   historyStatesEqual(a, b) {
     return JSON.stringify(a) === JSON.stringify(b);
   }
 
-  recordHistoryChange() {
-    if (this.restoringHistory) return;
+  recordHistoryChange(previous = this.historyBaseline) {
+    if (this.initializingEditor || this.applyingProject || this.restoringHistory ||
+        this.historyTransaction || this.transform?.active || this.resize?.drag ||
+        this.collage?.separatorEditor?.drag || this.imageSwap?.drag?.active) return;
     const current = this.getHistorySnapshot();
     if (!current) return;
-    if (!this.historyBaseline) {
+    if (!previous) {
       this.historyBaseline = current;
       this.updateHistoryButtons();
+      this.queueRecovery(current);
       return;
     }
-    if (this.historyStatesEqual(this.historyBaseline, current)) return;
-    this.historyUndo.push(this.historyBaseline);
+    if (this.historyStatesEqual(previous, current)) {
+      this.historyBaseline = current;
+      return;
+    }
+    this.historyUndo.push(previous);
     if (this.historyUndo.length > 50) this.historyUndo.shift();
     this.historyRedo = [];
     this.historyBaseline = current;
     this.updateHistoryButtons();
+    this.queueRecovery(current);
   }
 
   updateHistoryButtons() {
@@ -1161,10 +1543,14 @@ class KollageeApp {
       this.historyBaseline = this.getHistorySnapshot();
       this.updateCollageStatus();
       this.syncSettingsControls();
+      this.syncColorScopeControls();
+      this.queueRecovery(this.historyBaseline);
+      return true;
     } catch (error) {
       if (historyVersion !== this.historyVersion) return;
       console.error('Could not restore history:', error);
       this.showToast('Could not undo or redo this change.', 'error');
+      return false;
     } finally {
       this.restoringHistory = false;
       this.updateHistoryButtons();
@@ -1172,28 +1558,48 @@ class KollageeApp {
   }
 
   undo() {
+    this.transform?.finishDirect?.(true);
+    this.sliders?.finish();
     if (this.restoringHistory || !this.historyUndo.length) return;
     const snapshot = this.historyUndo.pop();
     const current = this.getHistorySnapshot();
     if (current) this.historyRedo.push(current);
-    this.restoreHistorySnapshot(snapshot);
+    const version = this.historyVersion;
+    const restored = this.restoreHistorySnapshot(snapshot).then(success => {
+      if (success === false && version === this.historyVersion) {
+        this.historyUndo.push(snapshot);
+        if (current) this.historyRedo.pop();
+        this.updateHistoryButtons();
+      }
+    });
     this.updateHistoryButtons();
+    return restored;
   }
 
   redo() {
+    this.transform?.finishDirect?.(true);
+    this.sliders?.finish();
     if (this.restoringHistory || !this.historyRedo.length) return;
     const snapshot = this.historyRedo.pop();
     const current = this.getHistorySnapshot();
     if (current) this.historyUndo.push(current);
-    this.restoreHistorySnapshot(snapshot);
+    const version = this.historyVersion;
+    const restored = this.restoreHistorySnapshot(snapshot).then(success => {
+      if (success === false && version === this.historyVersion) {
+        this.historyRedo.push(snapshot);
+        if (current) this.historyUndo.pop();
+        this.updateHistoryButtons();
+      }
+    });
     this.updateHistoryButtons();
+    return restored;
   }
 
   setupCanvasUndoGesture(canvas) {
     let tap = null;
     const canUndoGesture = () => this.currentView === 'editor' && !this.restoringHistory && !this.hasActiveEdit() &&
       !this.hasOpenEditorModal() && !this.pendingDroppedFiles && this.pendingRemovalIndex === null &&
-      !this.imageSwap?.drag?.active && !this.collage.separatorEditor?.drag;
+      !this.imageSwap?.drag?.active && !this.collage.separatorEditor?.drag && !this.collage.viewGestureMoved;
     const withinSlop = touch => {
       const start = tap.points.get(touch.identifier);
       return start && Math.hypot(touch.clientX - start.x, touch.clientY - start.y) <= 10;
@@ -1246,23 +1652,63 @@ class KollageeApp {
     }
 
     // Initialize canvas
+    this.initializingEditor = true;
     this.collage = new CollageCanvas(canvasElement);
+    this.collage.showGrid = this.showGrid;
     this.collage.onCropRequest = index => this.startCrop(index);
     this.collage.onChange = () => {
       this.updateCollageStatus();
       this.recordHistoryChange();
+      this.syncColorScopeControls();
       if (document.getElementById('arrangement-panel')?.getAttribute('aria-hidden') === 'false') {
         this.updateArrangementPane();
       }
     };
     this.updateCollageStatus();
     this.imageSwap = new ImageSwapController(this.collage);
-    this.transform = new ImageTransformEditor(this.collage);
-    this.resize = new CanvasResizeEditor(this.collage, () => this.syncSettingsControls(), (error) => {
+    this.transform = new ImageTransformEditor(this.collage, error => {
+      console.error('Could not update the crop:', error);
+      this.showToast('Could not update the crop. Your previous framing was kept.', 'error', 6000);
+    });
+    this.transform.prepareSource = () => {
+      if (this.currentView !== 'editor' || this.resize?.active || this.restoringHistory ||
+          this.recoveryAction || this.homeConfirmationOpen || this.projectDialogOpen || this.resetGridOpen ||
+          this.pendingRemovalIndex !== null || this.pendingDroppedFiles || this.isProcessingImages ||
+          this.isOpeningProject || this.isAddingDroppedFiles) return false;
+      this.sliders?.finish();
+      this.patternControls?.finish();
+      return true;
+    };
+    this.transform.onSourcePreview = () => {
+      if (document.getElementById('arrangement-panel')?.getAttribute('aria-hidden') === 'false') {
+        this.patternControls?.sync();
+      }
+    };
+    this.resize = new CanvasResizeEditor(this.collage, () => {
+      document.getElementById('settings-btn').setAttribute('aria-expanded', 'false');
+      this.syncSettingsControls();
+      this.syncSidePaneLayout();
+      this.recordHistoryChange();
+    }, (error) => {
       console.error('Could not resize the canvas:', error);
       this.showToast('This canvas size is not supported by your browser. Try a smaller size.', 'error', 6000);
     });
+    this.resize.onStart = () => this.syncSidePaneLayout();
+    this.resize.onEditStart = () => this.beginHistoryTransaction('canvas-size');
+    this.resize.onEditFinish = () => this.commitHistoryTransaction('canvas-size');
+    this.resize.onSizeChange = () => this.syncSettingsControls();
     this.collage.separatorEditor = new SeparatorEditor(this.collage);
+    this.collage.viewport = new CanvasViewport(this.collage, {
+      crop: () => this.transform,
+      resize: () => this.resize,
+      swap: () => this.imageSwap,
+      change: () => {
+        this.collage.updateControlsPosition();
+        if (this.transform.active && !this.transform.direct) this.transform.positionFrame();
+        if (this.resize.active && !this.resize.drag) this.resize.positionFrame();
+        if (this.collage.separatorEditor.selected) this.collage.separatorEditor.position();
+      },
+    });
     this.setupCanvasUndoGesture(canvasElement);
     canvasElement.addEventListener('click', event => {
       if (!this.hasActiveEdit()) return;
@@ -1272,6 +1718,7 @@ class KollageeApp {
         this.transform.canvasClickMoved = false;
         return;
       }
+      if (this.transform.active && this.transform.kaleidoscope) return;
       this.commitActiveEdit();
     }, true);
     canvasElement.addEventListener('click', () => this.closeSidePanes());
@@ -1314,6 +1761,7 @@ class KollageeApp {
 
     // Setup editor event listeners
     this.setupEditorListeners();
+    this.initializingEditor = false;
 
     console.log('Editor initialized');
   }
@@ -1322,6 +1770,32 @@ class KollageeApp {
    * Setup editor-specific event listeners
    */
   setupEditorListeners() {
+    for (const [selector, select] of [
+      ['[data-canvas-tab]', (tab, focus) => this.selectCanvasTab(tab.dataset.canvasTab, focus)],
+      ['[data-adjustment-tab]', (tab, focus) => this.selectAdjustmentTab(tab.dataset.adjustmentTab, focus)],
+    ]) {
+      const tabs = [...document.querySelectorAll(selector)];
+      tabs.forEach((tab, index) => {
+        tab.addEventListener('click', () => select(tab, false));
+        tab.addEventListener('keydown', event => {
+          let next;
+          if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+          else if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
+          else if (event.key === 'Home') next = 0;
+          else if (event.key === 'End') next = tabs.length - 1;
+          else return;
+          event.preventDefault();
+          event.stopPropagation();
+          select(tabs[next], true);
+        });
+      });
+    }
+    if (typeof ResizeObserver !== 'undefined') {
+      this.canvasPaneObserver = new ResizeObserver(() => this.syncSidePaneLayout());
+      this.canvasPaneObserver.observe(document.getElementById('settings-dropdown'));
+      this.canvasPaneObserver.observe(document.getElementById('export-modal'));
+      this.canvasPaneObserver.observe(document.getElementById('arrangement-panel'));
+    }
     // Settings sliders
     for (const [id, key] of [['border-width', 'borderWidth'], ['image-gap', 'imageGap']]) {
       document.getElementById(id)?.addEventListener('input', (e) => {
@@ -1336,55 +1810,48 @@ class KollageeApp {
 
     document.getElementById('border-color')?.addEventListener('input', (e) => {
       this.collage.updateSettings('borderColor', e.target.value);
+      this.syncCanvasColor();
+    });
+    document.getElementById('border-transparent')?.addEventListener('click', () => {
+      const color = this.collage.settings.borderColor === 'transparent'
+        ? document.getElementById('border-color').value : 'transparent';
+      this.collage.updateSettings('borderColor', color);
+      this.syncCanvasColor();
     });
 
     document.getElementById('corner-radius')?.addEventListener('input', (e) => {
       this.collage.updateSettings('cornerRadius', parseInt(e.target.value));
-      e.target.nextElementSibling.textContent = e.target.value + 'px';
     });
 
-    document.querySelectorAll('input[name="canvas-preset"]').forEach(input => {
-      input.addEventListener('change', () => {
-        const settings = { canvasSize: input.value, canvasOrientation: null };
-        if (input.value === 'custom') {
-          settings.customWidth = this.collage.canvasElement.width;
-          settings.customHeight = this.collage.canvasElement.height;
-          if (!isValidCustomSize(settings.customWidth, settings.customHeight)) {
-            this.syncSettingsControls();
-            this.showToast('Custom sizes are limited to 16.7 megapixels. Choose a smaller preset first.', 'warning', 6000);
-            return;
-          }
+    document.getElementById('outer-roundness')?.addEventListener('input', event => {
+      this.collage.updateSettings('outerRoundness', Number(event.target.value));
+      this.syncSpacingControls();
+    });
+
+    document.getElementById('canvas-preset').addEventListener('change', event => {
+      const settings = { canvasSize: event.target.value, canvasOrientation: null };
+      if (settings.canvasSize === 'custom') {
+        settings.customWidth = this.collage.canvasElement.width;
+        settings.customHeight = this.collage.canvasElement.height;
+        if (!isValidCustomSize(settings.customWidth, settings.customHeight)) {
+          this.syncSettingsControls();
+          this.showToast('Custom sizes are limited to 16.7 megapixels. Choose a smaller preset first.', 'warning', 6000);
+          return;
         }
-        this.applyCanvasSettings(settings);
-      });
-    });
-
-    document.querySelectorAll('input[name="canvas-orientation"]').forEach(input => {
-      input.addEventListener('change', () => {
-        this.applyCanvasSettings({ canvasOrientation: input.value });
-      });
-    });
-
-    document.getElementById('custom-size-form')?.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const width = Number(document.getElementById('custom-width').value);
-      const height = Number(document.getElementById('custom-height').value);
-      const error = document.getElementById('custom-size-error');
-      if (!isValidCustomSize(width, height)) {
-        error.textContent = 'Enter whole numbers from 1 to 8192, with no more than 16.7 megapixels total.';
-        error.hidden = false;
-        return;
       }
-      this.applyCanvasSettings({
-        canvasSize: 'custom',
-        canvasOrientation: null,
-        customWidth: width,
-        customHeight: height,
-      });
+      this.applyCanvasSettings(settings);
     });
 
-    document.getElementById('show-grid')?.addEventListener('change', (e) => {
-      this.collage.updateSettings('showGrid', e.target.checked);
+    document.getElementById('canvas-swap').addEventListener('click', () => {
+      const { width, height } = this.collage.canvasElement;
+      if (width === height) return;
+      const current = this.collage.settings.canvasSize;
+      const opposite = orientedCanvasPreset(current, height, width);
+      this.applyCanvasSettings(current === 'custom'
+        ? { customWidth: height, customHeight: width, canvasOrientation: null }
+        : opposite !== current
+          ? { canvasSize: opposite, canvasOrientation: null }
+          : { canvasOrientation: width > height ? 'portrait' : 'landscape' });
     });
 
     // Floating menu actions
@@ -1433,72 +1900,42 @@ class KollageeApp {
     });
 
     // Adjustment panel sliders
-    document.getElementById('adj-brightness')?.addEventListener('input', (e) => {
-      const imageIndex = this.collage.selectedImageIndex;
-      if (imageIndex !== null) {
-        this.collage.updateImage(imageIndex, 'brightness', parseInt(e.target.value));
-        e.target.nextElementSibling.textContent = e.target.value;
-      }
-    });
-
-    document.getElementById('adj-contrast')?.addEventListener('input', (e) => {
-      const imageIndex = this.collage.selectedImageIndex;
-      if (imageIndex !== null) {
-        this.collage.updateImage(imageIndex, 'contrast', parseInt(e.target.value));
-        e.target.nextElementSibling.textContent = e.target.value;
-      }
-    });
-
-    document.getElementById('adj-saturation')?.addEventListener('input', (e) => {
-      const imageIndex = this.collage.selectedImageIndex;
-      if (imageIndex !== null) {
-        this.collage.updateImage(imageIndex, 'saturation', parseInt(e.target.value));
-        e.target.nextElementSibling.textContent = e.target.value;
-      }
-    });
-
-    document.getElementById('adj-opacity')?.addEventListener('input', (e) => {
-      const imageIndex = this.collage.selectedImageIndex;
-      if (imageIndex !== null) {
-        this.collage.updateImage(imageIndex, 'opacity', parseInt(e.target.value));
-        e.target.nextElementSibling.textContent = e.target.value + '%';
-      }
-    });
-
-    for (const id of ['panel-close', 'adjustment-done']) {
-      document.getElementById(id)?.addEventListener('click', () => {
-        this.hideAdjustmentPanel();
-        this.collage.canvasElement.focus();
+    for (const property of IMAGE_COLOR_PROPERTIES) {
+      document.getElementById(`adj-${property}`)?.addEventListener('input', event => {
+        const index = this.collage.mode === 'kaleidoscope' ? 0 : this.collage.selectedImageIndex;
+        if (index !== null) this.collage.updateImage(index, property, Number(event.target.value));
       });
     }
+    document.getElementById('color-all-images')?.addEventListener('change', event => {
+      this.withHistoryTransaction('color-scope', () => {
+        this.collage.setColorScope(event.target.checked, this.collage.selectedImageIndex);
+      });
+      this.syncColorScopeControls();
+    });
+
+    document.getElementById('panel-close')?.addEventListener('click', () => {
+      this.hideAdjustmentPanel();
+      this.collage.canvasElement.focus();
+    });
 
     document.getElementById('reset-adjustments')?.addEventListener('click', () => {
-      const imageIndex = this.collage.selectedImageIndex;
+      const imageIndex = this.collage.mode === 'kaleidoscope' ? 0 : this.collage.selectedImageIndex;
       if (imageIndex === null) return;
-      const defaults = {
-        brightness: 0,
-        contrast: 0,
-        saturation: 0,
-        opacity: 100,
-      };
-      Object.entries(defaults).forEach(([property, value]) => {
-        this.collage.updateImage(imageIndex, property, value);
-      });
-      Object.entries({
-        'adj-brightness': '0',
-        'adj-contrast': '0',
-        'adj-saturation': '0',
-        'adj-opacity': '100%',
-      }).forEach(([id, text]) => {
-        const input = document.getElementById(id);
-        if (input) input.value = id === 'adj-opacity' ? '100' : '0';
-        if (input) input.nextElementSibling.textContent = text;
+      this.withHistoryTransaction('color-reset', () => {
+        const values = {};
+        for (const property of IMAGE_COLOR_PROPERTIES) {
+          const id = `adj-${property}`;
+          const value = SLIDER_DEFINITIONS[id].defaultValue;
+          values[property] = value;
+          SliderControls.setValue(id, value);
+        }
+        this.collage.updateImageColors(imageIndex, values);
       });
     });
 
-    document.querySelectorAll('.menu-item, .header-action').forEach((item) => {
+    document.querySelectorAll('.menu-item[data-action], .header-action[data-action]').forEach((item) => {
       item.addEventListener('click', () => {
-        if (item.dataset.action !== 'theme') this.closeMenu('menu-drawer');
+        this.closeMenu('menu-drawer');
         this.handleMenuAction(item.dataset.action);
       });
     });
@@ -1512,6 +1949,8 @@ class KollageeApp {
   }
 
   applyCanvasSettings(settings) {
+    this.resize?.onEditFinish?.();
+    if (this.resize) this.resize.pendingDimension = null;
     try {
       this.collage.setCanvasSize(settings);
     } catch (error) {
@@ -1519,39 +1958,47 @@ class KollageeApp {
       this.showToast('This canvas size is not supported by your browser. Try a smaller size.', 'error', 6000);
     }
     this.syncSettingsControls();
+    this.resize?.updateRatio();
   }
 
   syncSettingsControls() {
     if (!this.collage) return;
     const { settings, canvasElement } = this.collage;
     const { width, height } = canvasElement;
-    document.querySelectorAll('input[name="canvas-preset"]').forEach(input => {
-      input.checked = input.value === settings.canvasSize;
-    });
-    document.querySelectorAll('input[name="canvas-orientation"]').forEach(input => {
-      input.disabled = width === height;
-      input.checked = width !== height && input.value === (width > height ? 'landscape' : 'portrait');
-    });
-    document.getElementById('canvas-dimensions').textContent = `${width} × ${height} px`;
-    document.getElementById('custom-size-form').hidden = settings.canvasSize !== 'custom';
-    document.getElementById('custom-width').value = width;
-    document.getElementById('custom-height').value = height;
-    document.getElementById('custom-size-error').hidden = true;
-    document.getElementById('show-grid').checked = Boolean(settings.showGrid);
+    const legacy = document.getElementById('canvas-legacy-preset');
+    legacy.hidden = !CANVAS_SIZE_PRESETS[settings.canvasSize]?.legacy;
+    legacy.value = legacy.hidden ? '' : settings.canvasSize;
+    legacy.textContent = `Current size (${width} × ${height})`;
+    document.getElementById('canvas-preset').value = orientedCanvasPreset(settings.canvasSize, width, height);
+    document.getElementById('canvas-swap').disabled = width === height;
+    document.getElementById('resize-width').value = width;
+    document.getElementById('resize-height').value = height;
+    document.getElementById('resize-error').hidden = true;
     this.syncSpacingControls();
-    const cornerRadius = document.getElementById('corner-radius');
-    cornerRadius.value = settings.cornerRadius;
-    cornerRadius.nextElementSibling.textContent = `${settings.cornerRadius}px`;
-    document.getElementById('border-color').value = settings.borderColor;
+    SliderControls.setValue('corner-radius', settings.cornerRadius);
+    SliderControls.setValue('outer-roundness', settings.outerRoundness ?? 0);
+    this.syncCanvasColor();
+  }
+
+  syncCanvasColor() {
+    const color = this.collage.settings.borderColor;
+    const transparent = color === 'transparent';
+    if (!transparent) document.getElementById('border-color').value = color;
+    document.getElementById('border-transparent').setAttribute('aria-pressed', String(transparent));
+    document.getElementById('canvas-color-value').textContent = transparent ? 'Transparent' : color.toUpperCase();
+    document.getElementById('canvas-color-field').style.setProperty('--canvas-color', color);
   }
 
   syncSpacingControls() {
     for (const [id, key] of [['border-width', 'borderWidth'], ['image-gap', 'imageGap']]) {
-      const input = document.getElementById(id);
-      input.value = this.collage.settings[key];
-      input.nextElementSibling.textContent = `${this.collage.settings[key]}px`;
+      SliderControls.setValue(id, this.collage.settings[key]);
     }
     document.getElementById('link-spacing').checked = this.collage.settings.linkSpacing;
+    const note = document.getElementById('canvas-border-limit');
+    const limited = this.collage.settings.outerRoundness > 0 &&
+      this.collage.getOuterBorderWidth() < this.collage.settings.borderWidth;
+    note.hidden = !limited;
+    if (limited) note.textContent = `Effective border: ${this.collage.getOuterBorderWidth()}px at this size. The requested width is kept for larger sizes.`;
   }
 
   /**
@@ -1565,51 +2012,74 @@ class KollageeApp {
     this.collage.selectImage(imageIndex);
     this.collage.hideFloatingMenu();
     const image = this.collage.images[imageIndex];
-    this.adjustmentSnapshot = {
-      image,
-      values: {
-        zoom: image.zoom, rotation: image.rotation, panX: image.panX, panY: image.panY,
-        flip: { ...image.flip }, brightness: image.brightness, contrast: image.contrast,
-        saturation: image.saturation, opacity: image.opacity,
-      },
-    };
     this.transform.syncControls(image);
-    for (const property of ['brightness', 'contrast', 'saturation', 'opacity']) {
-      const input = document.getElementById(`adj-${property}`);
-      input.value = image[property];
-      input.nextElementSibling.textContent = `${image[property]}${property === 'opacity' ? '%' : ''}`;
+    for (const property of IMAGE_COLOR_PROPERTIES) {
+      SliderControls.setValue(`adj-${property}`, image[property]);
     }
+    this.syncColorScopeControls();
 
     const panel = document.getElementById('adjustment-panel');
     if (panel) {
       panel.setAttribute('aria-hidden', 'false');
-      this.syncAdjustmentPreview();
-      if (window.innerWidth <= 768) panel.querySelector('.panel-content').scrollTop = 0;
-      this.syncSidePaneLayout();
-      document.getElementById('panel-close').focus();
+      this.selectAdjustmentTab(this.adjustmentTab || 'transform', true);
     }
   }
 
+  selectAdjustmentTab(name, focus = false) {
+    this.sliders?.finish();
+    this.adjustmentTab = name;
+    for (const [tab, pane] of [
+      ['transform', 'image-transform-controls'], ['color', 'adjustment-color-home'],
+    ]) {
+      const selected = tab === name;
+      const button = document.getElementById(`adjustment-tab-${tab}`);
+      button.setAttribute('aria-selected', String(selected));
+      button.tabIndex = selected ? 0 : -1;
+      document.getElementById(pane).hidden = !selected;
+    }
+    this.syncAdjustmentReset();
+    document.querySelector('#adjustment-panel .panel-content').scrollTop = 0;
+    this.syncSidePaneLayout();
+    if (focus) document.getElementById(`adjustment-tab-${name}`).focus();
+  }
+
+  syncAdjustmentReset() {
+    document.getElementById('crop-reset').hidden = this.adjustmentTab === 'color';
+    document.getElementById('reset-adjustments').hidden =
+      this.collage?.mode !== 'kaleidoscope' && this.adjustmentTab !== 'color';
+  }
+
   startCrop(imageIndex) {
-    if (!this.collage?.images[imageIndex] || this.resize?.active || this.transform?.active) return;
+    if (this.collage?.mode === 'kaleidoscope' || !this.collage?.images[imageIndex] || this.resize?.active || this.transform?.active) return;
     this.closeSidePanes();
     this.collage.lastImageClick = null;
     this.transform.start(imageIndex);
   }
 
+  syncColorScopeControls() {
+    const enabled = this.collage?.colorScope?.allImages ?? false;
+    const empty = !this.collage?.images.length;
+    const checkbox = document.getElementById('color-all-images');
+    checkbox.checked = enabled;
+    checkbox.disabled = empty;
+    document.getElementById('color-scope-hint').textContent = empty
+      ? 'Add an image to change color scope.'
+      : enabled ? 'Color edits and resets affect every image, including images you add.'
+        : "Replaces differing colors with this image's values. Undo restores them.";
+    const reset = document.getElementById('reset-adjustments');
+    reset.title = enabled
+      ? 'Reset color adjustments for all images' : 'Reset color adjustments for this image';
+    reset.setAttribute('aria-label', reset.title);
+  }
+
   /**
    * Hide adjustment panel
    */
-  hideAdjustmentPanel(commit = true) {
-    if (!commit && this.adjustmentSnapshot) {
-      Object.assign(this.adjustmentSnapshot.image, this.adjustmentSnapshot.values);
-      this.collage.render();
-    }
-    this.adjustmentSnapshot = null;
+  hideAdjustmentPanel() {
+    this.sliders?.finish();
     const panel = document.getElementById('adjustment-panel');
     if (panel) {
       panel.setAttribute('aria-hidden', 'true');
-      this.syncAdjustmentPreview();
       this.syncSidePaneLayout();
     }
   }
@@ -1645,8 +2115,12 @@ class KollageeApp {
   }
 
   handleMenuAction(action) {
+    if (action === 'view') {
+      this.toggleView();
+      return;
+    }
     if ((action === 'undo' || action === 'redo') && this.hasActiveEdit() && !this.commitActiveEdit()) return;
-    if (action !== 'home' && action !== 'resize-canvas' &&
+    if (action !== 'home' &&
         this.resize?.finish(true, false) === false) return;
     switch (action) {
       case 'undo':
@@ -1655,36 +2129,17 @@ class KollageeApp {
       case 'redo':
         this.redo();
         break;
-      case 'add-images':
-        this.closeSidePanes();
-        document.getElementById('bulk-image-input').click();
-        break;
-      case 'resize-canvas':
-        this.transform?.finish(true, false);
-        this.closeSidePanes();
-        this.resize.start();
-        break;
       case 'apply-arrangement':
         this.showArrangementPane();
         break;
-      case 'open-project':
-        this.closeSidePanes();
-        document.getElementById('project-file-input').click();
+      case 'open':
+        this.openFiles();
         break;
-      case 'restore-browser':
-        if (this.pendingProject) this.openProject(() => Promise.resolve(this.pendingProject));
-        break;
-      case 'save-project':
-        this.saveProject();
+      case 'save':
+        this.showSavePane();
         break;
       case 'settings':
         this.toggleSettings();
-        break;
-      case 'export':
-        this.showExportDialog();
-        break;
-      case 'theme':
-        this.toggleTheme();
         break;
       case 'shortcuts':
         this.showShortcutsModal();
@@ -1700,9 +2155,11 @@ class KollageeApp {
       `<polygon class="layout-art-color-${index % 4}" points="${face.points.map(point => `${point.x * 100},${point.y * 100}`).join(' ')}"></polygon>`
     ).join('');
     const pressedAttribute = pressed === null ? '' : ` aria-pressed="${pressed}"`;
-    return `<button class="layout-item" type="button" data-layout="${layout.id}" title="${layout.description}"${pressedAttribute}>
+    const detail = pressed === null ? `<small>${layout.count} images</small>`
+      : '<svg class="layout-selected" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
+    return `<button class="layout-item" type="button" data-layout="${layout.id}" title="${pressed === null ? layout.description : layout.name}"${pressedAttribute}>
       <svg class="layout-art" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${polygons}</svg>
-      <span class="layout-caption"><strong>${layout.name}</strong><small>${layout.count} images</small></span>
+      <span class="layout-caption"><strong>${layout.name}</strong>${detail}</span>
     </button>`;
   }
 
@@ -1713,33 +2170,110 @@ class KollageeApp {
     this.collage.separatorEditor?.hide();
     this.collage.hideFloatingMenu();
     this.arrangementCount = null;
+    if (this.collage.mode === 'kaleidoscope') this.patternControls?.selectTab(this.patternControls.view || 'symmetry');
     this.updateArrangementPane();
     document.getElementById('arrangement-panel').setAttribute('aria-hidden', 'false');
-    if (window.innerWidth <= 768) document.querySelector('#arrangement-panel .panel-content').scrollTop = 0;
+    if (this.isCompactViewport()) {
+      document.querySelector('#arrangement-panel .panel-content').scrollTop = 0;
+      if (this.collage.mode !== 'kaleidoscope') {
+        document.querySelector('#arrangement-grid .layout-item[aria-pressed="true"]')
+          ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    }
     this.syncSidePaneLayout();
     document.getElementById('arrangement-close').focus();
   }
 
+  syncModeControls() {
+    const kaleidoscope = this.collage?.mode === 'kaleidoscope';
+    document.body.setAttribute('data-mode', kaleidoscope ? 'kaleidoscope' : 'collage');
+    document.getElementById('pattern-controls').hidden = !kaleidoscope;
+    document.getElementById('collage-arrangements').hidden = kaleidoscope;
+    const colorControls = document.getElementById('adjustment-color');
+    (kaleidoscope ? document.getElementById('pattern-color') : document.getElementById('adjustment-color-home')).appendChild(colorControls);
+    (kaleidoscope ? document.getElementById('color-reset-home') : document.getElementById('adjustment-reset-actions'))
+      .appendChild(document.getElementById('reset-adjustments'));
+    this.syncAdjustmentReset();
+    document.getElementById('arrangement-title').textContent = kaleidoscope ? 'Pattern' : 'Apply arrangement';
+    document.getElementById('arrangement-close').setAttribute('aria-label', kaleidoscope ? 'Close pattern' : 'Close arrangements');
+    document.getElementById('adjustment-title').textContent = kaleidoscope ? 'Source color' : 'Adjust & transform';
+    const arrangementPanel = document.getElementById('arrangement-panel');
+    if (kaleidoscope) arrangementPanel.removeAttribute('aria-describedby');
+    else arrangementPanel.setAttribute('aria-describedby', 'arrangement-description');
+    document.getElementById('shortcuts-arrows').textContent = kaleidoscope
+      ? 'Move the source on the focused artwork or Source framing preview'
+      : 'Select images or adjust crop and separator handles';
+    document.getElementById('panel-close').setAttribute('aria-label', kaleidoscope ? 'Close source color' : 'Close adjust and transform');
+    document.getElementById('menu-btn').setAttribute('aria-label', kaleidoscope ? 'Kaleidoscope menu' : 'Collage menu');
+    document.querySelector('label[for="image-gap"]').textContent = kaleidoscope ? 'Wedge gap' : 'Image gap';
+    document.querySelector('label[for="corner-radius"]').textContent = kaleidoscope ? 'Wedge corners' : 'Image corners';
+    document.querySelectorAll('[data-action="apply-arrangement"]').forEach(button => {
+      button.setAttribute('aria-label', kaleidoscope ? 'Pattern' : 'Apply arrangement');
+      button.setAttribute('title', kaleidoscope ? 'Symmetry and source framing' : 'Choose an image arrangement');
+      const label = button.querySelector('.header-action-label') || button.querySelector('strong');
+      if (label) label.textContent = kaleidoscope ? 'Pattern' : button.classList.contains('menu-item') ? 'Apply arrangement' : 'Arrangement';
+      const description = button.querySelector('small');
+      if (description) description.textContent = kaleidoscope ? 'Symmetry, mirroring and source framing' : 'Choose a layout or reset to grid';
+      const svg = button.querySelector('svg');
+      if (svg) svg.innerHTML = kaleidoscope
+        ? '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M5.6 18.4 18.4 5.6"/>'
+        : '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18M3 12h18"/>';
+    });
+    const canvas = this.collage?.canvasElement;
+    if (canvas?.setAttribute) {
+      this.collageCanvasLabel ||= canvas.getAttribute('aria-label');
+      canvas.setAttribute('aria-label', kaleidoscope
+        ? 'Kaleidoscope artwork. Drag or use arrow keys to move the source; pinch or scroll to zoom it, and twist to rotate. Use the canvas zoom controls to change the view.'
+        : this.collageCanvasLabel);
+      canvas.title = kaleidoscope ? 'Drag to move the source; scroll or pinch to zoom, and twist to rotate.' : 'Double-click an image to crop; drag it onto another to swap.';
+    }
+    if (kaleidoscope) this.showSourceFramingHint();
+    else this.dismissSourceFramingHint();
+    if (!kaleidoscope && this.collage) {
+      this.collage.patternTexture = null;
+      this.collage.patternBuffer = null;
+    }
+    this.patternControls?.sync();
+  }
+
   updateArrangementPane() {
+    if (this.collage.mode === 'kaleidoscope') {
+      this.patternControls?.sync();
+      return;
+    }
     const count = this.collage.images.length;
+    const random = document.getElementById('arrangement-random');
+    random.disabled = count < 2 || count > SEPARATOR_MAX_FACES;
+    const generated = this.lastRandomArrangement &&
+      this.lastRandomArrangement === JSON.stringify(this.collage.layout?.faces || this.collage.layout?.regions);
+    document.getElementById('arrangement-random-label').textContent = generated ? 'Generate again' : 'Random';
+    random.setAttribute('aria-label', generated ? 'Generate another random arrangement' : 'Random arrangement');
+    const hint = document.getElementById('arrangement-random-hint');
+    hint.hidden = count >= 2 && count <= SEPARATOR_MAX_FACES;
+    hint.textContent = count < 2 ? 'Add at least two images to generate an arrangement.'
+      : `Random arrangement supports up to ${SEPARATOR_MAX_FACES} editable sections.`;
     const presets = Object.values(LAYOUTS).filter(layout => layout.count === count);
-    const currentFaces = this.collage.layout?.id === 'mesh' ? JSON.stringify(this.collage.layout.faces) : null;
+    const geometryKey = faces => JSON.stringify(faces.map(({ owner, points }) =>
+      [owner, points.map(({ x, y }) => [x, y])]));
+    const currentFaces = this.collage.layout?.id === 'mesh' ? geometryKey(this.collage.layout.faces) : null;
+    const matchesCurrent = layout => geometryKey(layout.faces()) === currentFaces;
     if (this.arrangementCount !== count) {
-      document.getElementById('arrangement-count').textContent = count
-        ? `${count} image${count === 1 ? '' : 's'}` : 'No images yet';
-      document.getElementById('arrangement-grid').innerHTML = presets.length
-        ? presets.map(layout => this.layoutCardMarkup(layout, JSON.stringify(layout.faces()) === currentFaces)).join('')
-        : `<p class="arrangement-description">${count ? 'No alternative layouts for this image count.' : 'Add images to see matching layouts.'}</p>`;
+      const grid = document.getElementById('arrangement-grid');
+      grid.dataset.empty = String(!presets.length);
+      grid.innerHTML = presets.length
+        ? presets.map(layout => this.layoutCardMarkup(layout, matchesCurrent(layout))).join('')
+        : `<p class="arrangement-description">${count ? 'No presets for this image count.' : 'Add images to see matching layouts.'}</p>`;
       document.getElementById('arrangement-reset').disabled = count === 0;
       this.arrangementCount = count;
       return;
     }
     document.querySelectorAll('#arrangement-grid .layout-item').forEach(card => {
-      card.setAttribute('aria-pressed', String(JSON.stringify(LAYOUTS[card.dataset.layout].faces()) === currentFaces));
+      card.setAttribute('aria-pressed', String(matchesCurrent(LAYOUTS[card.dataset.layout])));
     });
   }
 
   closeArrangementPane(focusCanvas = true) {
+    this.patternControls?.finish();
     document.getElementById('arrangement-panel')?.setAttribute('aria-hidden', 'true');
     this.syncSidePaneLayout();
     if (focusCanvas) this.collage?.canvasElement.focus();
@@ -1752,7 +2286,22 @@ class KollageeApp {
     this.collage.separatorEditor?.hide();
     this.collage.hideFloatingMenu();
     this.collage.setLayout(getLayout(layoutId, width, height));
-    if (window.innerWidth <= 768) this.closeArrangementPane();
+    if (this.isCompactViewport()) this.closeArrangementPane();
+  }
+
+  applyRandomArrangement() {
+    try {
+      if (!this.commitActiveEdit()) return;
+      this.collage.separatorEditor?.hide();
+      this.collage.hideFloatingMenu();
+      this.withHistoryTransaction('random-arrangement', () => this.collage.randomizeArrangement());
+      this.lastRandomArrangement = JSON.stringify(this.collage.layout.faces);
+      this.updateArrangementPane();
+      if (this.isCompactViewport()) this.closeArrangementPane();
+    } catch (error) {
+      console.warn('Could not generate an arrangement:', error);
+      this.showToast(error.message, 'warning', 6000);
+    }
   }
 
   requestResetGrid() {
@@ -1783,21 +2332,32 @@ class KollageeApp {
     this.showToast('Arrangement reset to grid', 'success');
   }
 
-  saveProject() {
+  saveProject(filename = null) {
     let url;
     try {
-      const project = { format: 'kollageen-project', version: 1, collage: this.collage.getCollageData() };
+      if (filename === null) {
+        this.updateSaveFilename('project', true);
+        filename = this.getDownloadFilename('project');
+        if (!filename) return false;
+      }
+      this.transform?.finishDirect?.(true);
+      this.sliders?.finish();
+      const collage = this.getCommittedDocumentSnapshot();
+      if (!collage) throw new Error('No collage is open.');
+      const project = this.projectEnvelope(collage);
       url = URL.createObjectURL(new Blob([JSON.stringify(project)], { type: 'application/json' }));
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'kollageen-collage.kollageen';
+      link.download = filename;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       this.showToast('Editable collage download started', 'success');
+      return true;
     } catch (error) {
       if (url) URL.revokeObjectURL(url);
       console.error('Could not save the collage:', error);
       this.showToast('Could not create the editable collage file.', 'error');
+      return false;
     }
   }
 
@@ -1809,48 +2369,50 @@ class KollageeApp {
         reader.onerror = () => reject(reader.error);
         reader.readAsText(file);
       });
-      const data = JSON.parse(text);
-      if (data?.format !== 'kollageen-project' || data.version !== 1) {
-        throw new Error('Unsupported collage file format or version.');
-      }
-      return data.collage;
+      return this.projectDocument(JSON.parse(text));
     });
   }
 
   async openProject(load) {
     if (this.projectDialogOpen) return;
+    this.recoveryEpoch++;
+    this.closeView();
     this.projectDialogOpen = true;
     this.isOpeningProject = true;
     this.projectPreviousFocus = document.activeElement;
+    const view = document.getElementById(this.currentView === 'landing' ? 'landing' : 'editor');
+    const wasInert = !!view.inert;
+    view.inert = true;
     const modal = document.getElementById('project-confirm-modal');
-    modal.setAttribute('aria-hidden', 'false');
-    modal.setAttribute('aria-busy', 'true');
-    document.getElementById('project-confirm-title').textContent = 'Opening collage…';
-    document.getElementById('project-confirm-description').textContent = 'Checking the file and loading its images. Please wait.';
+    modal.setAttribute('aria-hidden', 'true');
     document.getElementById('project-cancel').disabled = true;
     document.getElementById('project-confirm').disabled = true;
+    const progress = this.showToast('Opening collage…', 'info', 60000);
     try {
       this.preparedProject = await this.prepareProject(await load());
+      view.inert = wasInert;
       this.isOpeningProject = false;
-      modal.removeAttribute('aria-busy');
       document.getElementById('project-cancel').disabled = false;
       document.getElementById('project-confirm').disabled = false;
       if (this.collage?.images.length) {
         document.getElementById('project-confirm-title').textContent = 'Open another collage?';
         document.getElementById('project-confirm-description').textContent =
           'This replaces your current collage. Save it first if you want to keep it.';
+        modal.setAttribute('aria-hidden', 'false');
         document.getElementById('project-cancel').focus();
       } else {
         this.confirmOpenProject();
       }
     } catch (error) {
+      view.inert = wasInert;
       console.error('Could not open the collage:', error);
       this.isOpeningProject = false;
-      modal.removeAttribute('aria-busy');
       document.getElementById('project-cancel').disabled = false;
       document.getElementById('project-confirm').disabled = false;
       this.closeProjectConfirmation();
       this.showToast('Could not open the collage file. It may be invalid or contain an unreadable image.', 'error', 6000);
+    } finally {
+      progress?.remove();
     }
   }
 
@@ -1883,6 +2445,7 @@ class KollageeApp {
       this.collage.hideFloatingMenu();
       this.applyPreparedProject(this.preparedProject);
       if (this.currentView === 'landing') this.goToEditor('project-open');
+      else this.startRecoveryDocument();
       this.closeProjectConfirmation();
       this.showToast('Editable collage opened', 'success');
     } catch (error) {
@@ -1893,6 +2456,17 @@ class KollageeApp {
   }
 
   async prepareProject(project) {
+    const mode = project?.mode === undefined ? 'collage' : project.mode;
+    if (!['collage', 'kaleidoscope'].includes(mode) ||
+        (mode === 'collage' && project?.kaleidoscope !== undefined)) {
+      throw new Error('Unsupported collage mode or document features.');
+    }
+    const sourceZoom = project?.kaleidoscope?.sourceZoom;
+    const sourceZoomClamped = mode === 'kaleidoscope' && Number.isFinite(sourceZoom) &&
+      sourceZoom >= 5 && sourceZoom < SLIDER_DEFINITIONS['source-zoom'].min;
+    const kaleidoscope = mode === 'kaleidoscope' ? validateKaleidoscope(sourceZoomClamped
+      ? { ...project.kaleidoscope, sourceZoom: SLIDER_DEFINITIONS['source-zoom'].min }
+      : project.kaleidoscope) : null;
     const isCustomLayout = ['custom', 'mesh'].includes(project?.layout?.id);
     if (!project || typeof project !== 'object' || !project.settings || !project.layout ||
         !Array.isArray(project.images) ||
@@ -1905,18 +2479,31 @@ class KollageeApp {
       borderWidth: source.borderWidth ?? 15, borderColor: source.borderColor ?? '#ffffff',
       imageGap: source.imageGap ?? 10, linkSpacing: source.linkSpacing ?? true,
       cornerRadius: source.cornerRadius ?? 0,
+      outerRoundness: source.outerRoundness === undefined ? 0 : source.outerRoundness,
       backgroundColor: source.backgroundColor ?? '#000000', canvasSize: source.canvasSize,
       canvasOrientation: source.canvasOrientation ?? null, customWidth: source.customWidth ?? 1920,
-      customHeight: source.customHeight ?? 1080, showGrid: source.showGrid ?? false,
+      customHeight: source.customHeight ?? 1080,
     };
     const inRange = (value, min, max) => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+    const colorScope = project.colorScope === undefined ? defaultColorScope() : project.colorScope;
+    if (!colorScope || typeof colorScope.allImages !== 'boolean' || !colorScope.values ||
+        Object.keys(colorScope.values).some(property => !IMAGE_COLOR_PROPERTIES.includes(property)) ||
+        IMAGE_COLOR_PROPERTIES.some(property => !inRange(colorScope.values[property],
+          property === 'opacity' ? 0 : -100, 100))) {
+      throw new Error('Invalid global color settings.');
+    }
+    if (mode === 'kaleidoscope' && (project.images.length !== 1 || project.layout.id !== 'grid_1x1' || colorScope.allImages)) {
+      throw new Error('Kaleidoscope projects need exactly one source image and independent source colors.');
+    }
     if ((settings.canvasSize !== 'custom' && !Object.prototype.hasOwnProperty.call(CANVAS_SIZE_PRESETS, settings.canvasSize)) ||
         ![null, 'landscape', 'portrait'].includes(settings.canvasOrientation) ||
         !isValidCustomSize(settings.customWidth, settings.customHeight) ||
         !inRange(settings.borderWidth, 0, 1000) || !inRange(settings.imageGap, 0, 1000) ||
         !inRange(settings.cornerRadius, 0, 1000) ||
-        !/^#[0-9a-f]{6}$/i.test(settings.borderColor) || !/^#[0-9a-f]{6}$/i.test(settings.backgroundColor) ||
-        typeof settings.showGrid !== 'boolean' || typeof settings.linkSpacing !== 'boolean') {
+        !inRange(settings.outerRoundness, 0, 100) ||
+        (settings.borderColor !== 'transparent' && !/^#[0-9a-f]{6}$/i.test(settings.borderColor)) ||
+        !/^#[0-9a-f]{6}$/i.test(settings.backgroundColor) ||
+        typeof settings.linkSpacing !== 'boolean') {
       throw new Error('Invalid collage settings.');
     }
     const layout = getLayout(isCustomLayout ? project.layout : project.layout.id, 1, 1);
@@ -1945,6 +2532,13 @@ class KollageeApp {
           !properties.flip || ![-1, 1].includes(properties.flip.x) || ![-1, 1].includes(properties.flip.y)) {
         throw new Error('Invalid image adjustments.');
       }
+      if (colorScope.allImages && IMAGE_COLOR_PROPERTIES.some(property => properties[property] !== colorScope.values[property])) {
+        throw new Error('Global color values do not match the saved images.');
+      }
+      if (mode === 'kaleidoscope' && (properties.rotation !== 0 || properties.zoom !== 100 ||
+          properties.panX !== 0 || properties.panY !== 0 || properties.flip.x !== 1 || properties.flip.y !== 1)) {
+        throw new Error('Kaleidoscope source framing must be stored in its pattern settings.');
+      }
       if (!decodedImages.has(sourceImage.src)) {
         decodedImages.set(sourceImage.src, await CollageCanvas.createImageData(sourceImage.src));
       }
@@ -1954,23 +2548,36 @@ class KollageeApp {
       };
       images.push(image);
     }
-    return { settings, layoutId: project.layout.id, layout: isCustomLayout ? layout : null, images };
+    return {
+      mode, ...(kaleidoscope ? { kaleidoscope } : {}),
+      ...(sourceZoomClamped ? { sourceZoomClamped: true } : {}),
+      settings, layoutId: project.layout.id, layout: isCustomLayout ? layout : null, images,
+      colorScope: { allImages: colorScope.allImages, values: { ...colorScope.values } },
+    };
   }
 
   applyPreparedProject(project) {
     const previous = {
       settings: { ...this.collage.settings }, layout: this.collage.layout,
       images: this.collage.images, selectedImageIndex: this.collage.selectedImageIndex,
+      colorScope: this.collage.colorScope,
+      mode: this.collage.mode, kaleidoscope: this.collage.kaleidoscope,
     };
+    this.applyingProject = true;
     try {
+      this.collage.mode = project.mode || 'collage';
+      this.collage.kaleidoscope = project.kaleidoscope ? { ...project.kaleidoscope } : null;
       this.collage.setCanvasSize(project.settings);
       this.collage.images = project.images;
+      this.collage.colorScope = project.colorScope || defaultColorScope();
       this.collage.selectedImageIndex = null;
       this.collage.layout = getLayout(project.layout || project.layoutId, this.collage.canvasElement.width, this.collage.canvasElement.height);
       this.collage.render();
-      this.collage.onChange?.();
     } catch (error) {
       this.collage.images = previous.images;
+      this.collage.colorScope = previous.colorScope;
+      this.collage.mode = previous.mode;
+      this.collage.kaleidoscope = previous.kaleidoscope;
       this.collage.layout = previous.layout;
       this.collage.selectedImageIndex = previous.selectedImageIndex;
       try {
@@ -1979,22 +2586,290 @@ class KollageeApp {
         console.error('Could not restore the previous canvas:', restoreError);
       }
       throw error;
+    } finally {
+      this.applyingProject = false;
     }
+    this.collage.onChange?.();
     this.syncSettingsControls();
+    this.syncColorScopeControls();
+    this.syncModeControls();
+    if (project.sourceZoomClamped) {
+      this.showToast('Source zoom was adjusted to the new 25% minimum.', 'info', 6000);
+    }
   }
 
-  /**
-   * Load saved application state from localStorage
-   */
-  loadState() {
-    if (this.storageWarningShown) return;
+  projectEnvelope(collage) {
+    return {
+      format: 'kollageen-project', version: 2,
+      collage: { ...collage, mode: collage.mode === undefined ? 'collage' : collage.mode, settings: {
+        ...collage.settings, outerRoundness: collage.settings.outerRoundness ?? 0,
+      } },
+    };
+  }
+
+  projectDocument(data) {
+    if (data?.format !== 'kollageen-project' || ![1, 2].includes(data.version)) {
+      throw new Error('Unsupported collage file format or version.');
+    }
+    if (data.version === 1 && data.collage?.settings) {
+      return {
+        ...data.collage, mode: 'collage', colorScope: defaultColorScope(),
+        settings: { ...data.collage.settings, outerRoundness: 0 },
+      };
+    }
+    if (!['collage', 'kaleidoscope'].includes(data.collage?.mode) || typeof data.collage?.settings?.outerRoundness !== 'number') {
+      throw new Error('Unsupported collage mode or missing outer shape.');
+    }
+    return data.collage;
+  }
+
+  startRecoveryDocument() {
+    this.recoveryDocumentId = crypto.randomUUID();
+    this.recoveryDocumentActive = true;
+    if (this.recoveryReadFailed && !this.recoveryConflict) this.recoveryBlocked = false;
+    this.queueRecovery();
+  }
+
+  queueRecovery(snapshot = this.getCommittedDocumentSnapshot()) {
+    if (!this.recoveryDocumentActive || !snapshot) return;
+    this.recoveryPending = {
+      project: this.projectEnvelope(snapshot),
+      documentId: this.recoveryDocumentId,
+    };
+    if (!this.recoveryBlocked) this.setRecoveryStatus('saving');
+    clearTimeout(this.recoveryTimer);
+    this.recoveryTimer = setTimeout(() => this.flushRecovery(), 200);
+  }
+
+  async flushRecovery() {
+    if (this.recoveryRun) return this.recoveryRun;
+    this.recoveryRun = this.writeRecovery();
     try {
-      const saved = localStorage.getItem('kollageen-project');
-      this.pendingProject = saved ? JSON.parse(saved) : null;
-      document.getElementById('header-restore-local').hidden = !this.pendingProject;
+      await this.recoveryRun;
+    } finally {
+      this.recoveryRun = null;
+      if (this.recoveryPending && !this.recoveryBlocked && !this.recoveryPaused) {
+        this.recoveryTimer = setTimeout(() => this.flushRecovery(), 200);
+      }
+    }
+  }
+
+  async writeRecovery() {
+    await this.recoveryReady;
+    if (!this.recoveryPending || this.recoveryBlocked || this.recoveryPaused) return;
+    const pending = this.recoveryPending;
+    this.recoveryPending = null;
+    try {
+      if (!this.recovery.owned) await this.recovery.claim();
+      this.recoverySavedAt = await this.recovery.write(pending.project, pending.documentId);
+      this.retireLegacyRecovery();
+      this.setRecoveryStatus(this.recoveryPending ? 'saving' : 'preserved');
     } catch (error) {
-      console.warn('Could not read saved project', error);
-      this.showToast('Could not read the saved project.', 'warning');
+      if (!this.recoveryPending) this.recoveryPending = pending;
+      this.reportRecoveryFailure(error);
+    }
+  }
+
+  retireLegacyRecovery(strict = false) {
+    if (!strict && (this.legacyRetired || this.legacyCleanupWarning)) return;
+    try {
+      localStorage.removeItem('kollageen-project');
+      this.legacyRetired = true;
+    } catch (error) {
+      if (strict) throw error;
+      console.warn('Could not remove the legacy recovery copy:', error);
+      if (!this.legacyCleanupWarning) {
+        this.legacyCleanupWarning = true;
+        this.showToast('Local recovery is preserved, but the older browser copy could not be removed.', 'warning', 6000);
+      }
+    }
+  }
+
+  setRecoveryStatus(state) {
+    this.recoveryState = state;
+    const labels = {
+      saving: 'Updating recovery copy…', preserved: 'Latest edits saved for recovery in this browser',
+      error: 'Latest edits could not be saved for recovery', forgotten: 'Recovery copy removed', empty: 'No recovery copy yet',
+    };
+    document.getElementById('view-recovery-status').textContent = labels[state];
+    const previous = this.recoverySavedAt
+      ? ` Last complete copy: ${new Date(this.recoverySavedAt).toLocaleString()}.` : '';
+    document.getElementById('view-recovery-detail').textContent = state === 'error'
+      ? `${this.recoveryConflict ? 'Another tab owns or changed the local copy. Take over to replace it.' : 'Local storage could not preserve this work. Retry or download a project.'}${previous}`
+      : state === 'forgotten' ? 'Current work is unchanged. Automatic recovery resumes after your next completed edit.'
+        : state === 'saving' ? `Latest changes are not ready for recovery yet.${previous}`
+          : `${previous.trim()} Only available in this browser profile and app location. Clearing browser data can remove it. Use Save to download an editable backup.`.trim();
+    for (const id of ['view-recovery-retry', 'recovery-retry']) {
+      document.getElementById(id).hidden = state !== 'error' || !!this.recoveryConflict;
+    }
+    for (const id of ['view-recovery-takeover', 'recovery-takeover']) {
+      document.getElementById(id).hidden = state !== 'error' || !this.recoveryConflict || !this.recoveryDocumentActive;
+    }
+    document.getElementById('view-recovery-forget').disabled = state === 'forgotten' || state === 'empty';
+    if (state !== 'error') document.getElementById('recovery-notice').hidden = true;
+  }
+
+  reportRecoveryFailure(error) {
+    console.warn('Local recovery failed:', error);
+    this.recoveryBlocked = true;
+    this.recoveryConflict = error.name === 'RecoveryConflictError';
+    this.setRecoveryStatus('error');
+    document.getElementById('recovery-message').textContent = this.recoveryConflict
+      ? this.recoveryDocumentActive
+        ? 'Another tab controls the local copy. Your current work stays open; take over only if you want to replace that copy.'
+        : 'Another tab controls the local copy. Open or create a collage, then take over if you want to replace that copy.'
+      : 'The local copy could not be read or updated. Existing stored data was kept. Retry, open a file, or deliberately start new.';
+    document.getElementById('recovery-new').hidden = !!this.recoveryConflict || this.recoveryDocumentActive;
+    document.getElementById('recovery-notice').hidden = false;
+  }
+
+  async loadState() {
+    const epoch = this.recoveryEpoch;
+    try {
+      this.recovery = new RecoveryStore({
+        onLost: error => this.reportRecoveryFailure(error),
+      });
+      const checkpoint = await this.recovery.read();
+      let project = checkpoint ? this.projectDocument(checkpoint.project) : null;
+      if (!checkpoint && !this.recovery.hasHistory) {
+        let legacy;
+        try {
+          legacy = localStorage.getItem('kollageen-project');
+        } catch (error) {
+          this.reportStorageUnavailable(error);
+        }
+        if (legacy) {
+          const parsed = JSON.parse(legacy);
+          project = parsed.format === 'kollageen-project' ? this.projectDocument(parsed) : parsed;
+        }
+      }
+      this.recoverySavedAt = checkpoint?.savedAt;
+      if (!project) {
+        this.setRecoveryStatus(this.recoveryPending ? 'saving' : 'empty');
+        return;
+      }
+      const prepared = await this.prepareProject(project);
+      this.recoveryReadFailed = false;
+      if (epoch !== this.recoveryEpoch) return;
+      this.restoringHistory = true;
+      try {
+        if (!this.collage) this.initializeEditor();
+        this.applyPreparedProject(prepared);
+        this.goToEditor('recovery');
+        this.historyBaseline = this.getHistorySnapshot();
+        this.historyUndo = [];
+        this.historyRedo = [];
+        this.recoveryDocumentId = checkpoint?.documentId || crypto.randomUUID();
+        this.recoveryDocumentActive = true;
+        this.collage.viewport?.fit();
+      } finally {
+        this.restoringHistory = false;
+        this.updateHistoryButtons();
+      }
+      await this.recovery.claim();
+      if (epoch !== this.recoveryEpoch) return;
+      if (!checkpoint) this.queueRecovery();
+      else this.setRecoveryStatus('preserved');
+      this.showToast('Restored on this device', 'info');
+    } catch (error) {
+      this.recoveryReadFailed = true;
+      this.reportRecoveryFailure(error);
+    }
+  }
+
+  async retryRecovery(takeover = false) {
+    if (this.recoveryBusy) return;
+    this.recoveryBusy = true;
+    try {
+      await this.recoveryReady;
+      if (this.recoveryRun) await this.recoveryRun;
+      if (!this.recoveryPending && !this.recoveryDocumentActive) {
+        await this.recovery.release();
+        this.recoveryBlocked = false;
+        this.recoveryReady = this.loadState();
+        await this.recoveryReady;
+        return;
+      }
+      await this.recovery.claim(takeover);
+      this.recoveryBlocked = false;
+      this.recoveryConflict = false;
+      if (!this.recoveryPending && this.recoveryDocumentActive) this.queueRecovery();
+      this.setRecoveryStatus('saving');
+      await this.flushRecovery();
+    } catch (error) {
+      this.reportRecoveryFailure(error);
+    } finally {
+      this.recoveryBusy = false;
+    }
+  }
+
+  async resumeRecoveryWriter() {
+    try {
+      await this.recoveryReady;
+      await this.recoveryRelease;
+      if (!this.recoveryDocumentActive || this.recoveryBlocked || this.recoveryState === 'forgotten') return;
+      await this.recovery.claim();
+    } catch (error) {
+      this.reportRecoveryFailure(error);
+    }
+  }
+
+  requestRecoveryAction(action) {
+    if (this.recoveryBusy || this.recoveryAction || this.importBlocked()) return;
+    this.sliders?.finish();
+    this.recoveryAction = action;
+    this.recoveryFocus = document.activeElement;
+    if (!document.getElementById('view-panel').hidden) {
+      this.closeView(false);
+      this.recoveryFocus = document.getElementById('view-btn');
+    }
+    const forget = action === 'forget';
+    document.getElementById('recovery-confirm-title').textContent = forget ? 'Forget local copy?' : 'Take over local recovery?';
+    document.getElementById('recovery-confirm-description').textContent = forget
+      ? 'Remove the local recovery copy shared by tabs at this app location. Current work, downloads and preferences stay. Preservation resumes after your next completed edit.'
+      : 'Your current completed work will replace the shared local copy. The other tab stays open, but must take over before it can preserve further edits.';
+    document.getElementById('recovery-confirm').textContent = forget ? 'Forget local copy' : 'Take over';
+    document.getElementById('recovery-confirm-modal').setAttribute('aria-hidden', 'false');
+    document.getElementById('recovery-cancel').focus();
+  }
+
+  closeRecoveryConfirmation() {
+    if (this.recoveryConfirming) return;
+    this.recoveryAction = null;
+    document.getElementById('recovery-confirm-modal').setAttribute('aria-hidden', 'true');
+    this.recoveryFocus?.focus();
+  }
+
+  async confirmRecoveryAction() {
+    if (!this.recoveryAction || this.recoveryConfirming) return;
+    const action = this.recoveryAction;
+    this.recoveryConfirming = true;
+    document.getElementById('recovery-confirm').disabled = true;
+    document.getElementById('recovery-cancel').disabled = true;
+    try {
+      if (action === 'takeover') await this.retryRecovery(true);
+      else {
+        this.recoveryPaused = true;
+        clearTimeout(this.recoveryTimer);
+        await this.recoveryReady;
+        if (this.recoveryRun) await this.recoveryRun;
+        if (!this.recovery.owned) await this.recovery.claim();
+        this.retireLegacyRecovery(true);
+        await this.recovery.forget();
+        this.recoveryPending = null;
+        this.recoverySavedAt = null;
+        this.recoveryBlocked = false;
+        this.recoveryConflict = false;
+        this.setRecoveryStatus('forgotten');
+      }
+    } catch (error) {
+      this.reportRecoveryFailure(error);
+    } finally {
+      this.recoveryPaused = false;
+      this.recoveryConfirming = false;
+      document.getElementById('recovery-confirm').disabled = false;
+      document.getElementById('recovery-cancel').disabled = false;
+      this.closeRecoveryConfirmation();
     }
   }
 }

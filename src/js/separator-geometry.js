@@ -1,5 +1,6 @@
 // Normalized coordinates keep separator geometry independent of canvas size.
 const SEPARATOR_EPSILON = 1e-8;
+const SEPARATOR_MAX_FACES = 400;
 
 function separatorCross(a, b, c) {
   return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
@@ -352,7 +353,6 @@ function separatorSelectableEdges(faces, graph) {
       if (!edges.some(edge => samePoint(point, edge.a) || samePoint(point, edge.b))) return false;
       const onX = Math.abs(point.x) <= SEPARATOR_EPSILON || Math.abs(point.x - 1) <= SEPARATOR_EPSILON;
       const onY = Math.abs(point.y) <= SEPARATOR_EPSILON || Math.abs(point.y - 1) <= SEPARATOR_EPSILON;
-      if (onX && onY) return false;
       const incidence = visible.filter(edge => samePoint(point, edge.a) || samePoint(point, edge.b)).length;
       return onX || onY || samePoint(point, a) || samePoint(point, b) || incidence >= 3;
     }).sort((left, right) => separatorParameter({ a, b }, left) - separatorParameter({ a, b }, right));
@@ -401,14 +401,14 @@ function separatorPreservesConvexity(previous, next) {
   });
 }
 
-function separatorMapMovedFaces(faces, graph, vertices, next) {
-  if (next.edges.length !== graph.edges.length || next.vertices.length !== graph.vertices.length ||
+function separatorMapMovedFaces(faces, graph, vertices, next, collapsedBoundary = false, movedEdges = null) {
+  if ((!collapsedBoundary && (next.edges.length !== graph.edges.length || next.vertices.length !== graph.vertices.length)) ||
       next.faces.length !== faces.length) return null;
   const used = new Set();
   const mapped = [];
   for (const face of faces) {
     let result = -1;
-    for (const [from, to] of graph.edges) {
+    for (const [edgeIndex, [from, to]] of graph.edges.entries()) {
       const before = { a: graph.vertices[from], b: graph.vertices[to] };
       const midpoint = separatorPointAt(before, 0.5);
       const side = face.points.findIndex((point, index) =>
@@ -418,7 +418,8 @@ function separatorMapMovedFaces(faces, graph, vertices, next) {
       const following = face.points[(side + 1) % face.points.length];
       const direction = Math.sign((following.x - previous.x) * (before.b.x - before.a.x) +
         (following.y - previous.y) * (before.b.y - before.a.y));
-      const after = { a: vertices[from], b: vertices[to] };
+      const after = movedEdges ? movedEdges[edgeIndex] : { a: vertices[from], b: vertices[to] };
+      if (Math.hypot(after.a.x - after.b.x, after.a.y - after.b.y) <= SEPARATOR_EPSILON) continue;
       const nextMidpoint = separatorPointAt(after, 0.5);
       result = next.faces.findIndex((points, index) => !used.has(index) && points.some((point, i) => {
         const end = points[(i + 1) % points.length];
@@ -435,16 +436,35 @@ function separatorMapMovedFaces(faces, graph, vertices, next) {
   return mapped;
 }
 
-function separatorApplyVertices(faces, graph, vertices) {
+function separatorApplyVertices(faces, graph, vertices, allowCorner = false) {
   if (vertices.some(point => point.x < -SEPARATOR_EPSILON || point.x > 1 + SEPARATOR_EPSILON ||
       point.y < -SEPARATOR_EPSILON || point.y > 1 + SEPARATOR_EPSILON)) return null;
-  const segments = graph.edges.map(([a, b]) => ({ a: vertices[a], b: vertices[b] }));
-  if (segments.some(({ a, b }) => Math.hypot(a.x - b.x, a.y - b.y) <= SEPARATOR_EPSILON)) return null;
+  const segments = [];
+  let collapsedBoundary = false;
+  for (const [from, to] of graph.edges) {
+    const a = vertices[from];
+    const b = vertices[to];
+    if (Math.hypot(a.x - b.x, a.y - b.y) <= SEPARATOR_EPSILON) {
+      const before = [graph.vertices[from], graph.vertices[to]];
+      const onBoundary = ['x', 'y'].some(axis => [0, 1].some(value =>
+        before.every(point => Math.abs(point[axis] - value) <= SEPARATOR_EPSILON)));
+      const atCorner = ['x', 'y'].every(axis => [0, 1].some(value =>
+        Math.abs(a[axis] - value) <= SEPARATOR_EPSILON));
+      if (!allowCorner || !onBoundary || !atCorner) return null;
+      collapsedBoundary = true;
+    } else {
+      segments.push({ a, b });
+    }
+  }
+  return separatorApplySegments(faces, graph, vertices, segments, collapsedBoundary);
+}
+
+function separatorApplySegments(faces, graph, vertices, segments, topologyChange, movedEdges = null) {
   let moved;
   try {
     const next = separatorPolygonize(segments);
     if (Math.abs(next.faces.reduce((sum, face) => sum + separatorArea(face), 0) - 1) > SEPARATOR_EPSILON) return null;
-    moved = separatorMapMovedFaces(faces, graph, vertices, next);
+    moved = separatorMapMovedFaces(faces, graph, vertices, next, topologyChange, movedEdges);
   } catch (error) {
     if (['Invalid separator topology.', 'Invalid separator polygon.'].includes(error.message)) return null;
     throw error;
@@ -467,6 +487,7 @@ function separatorMoveHub(faces, hub, delta, group = null) {
   if (!Number.isFinite(delta.x) || !Number.isFinite(delta.y)) throw new Error('Invalid junction movement.');
   const onX = Math.abs(hub.x) <= SEPARATOR_EPSILON || Math.abs(hub.x - 1) <= SEPARATOR_EPSILON;
   const onY = Math.abs(hub.y) <= SEPARATOR_EPSILON || Math.abs(hub.y - 1) <= SEPARATOR_EPSILON;
+  if (onX && onY) return group ? separatorMoveCornerHub(faces, hub, delta, group) : null;
   if ((onX && Math.abs(delta.x) > SEPARATOR_EPSILON) ||
       (onY && Math.abs(delta.y) > SEPARATOR_EPSILON)) return null;
   const graph = separatorPolygonize(separatorSegmentsFromFaces(faces.map(face => face.points)));
@@ -484,11 +505,129 @@ function separatorMoveHub(faces, hub, delta, group = null) {
     if (moving.size > 1) return separatorPointAt({ a: start, b: end }, separatorParameter(group, point));
     return { x: point.x + delta.x, y: point.y + delta.y };
   });
-  return separatorApplyVertices(faces, graph, vertices);
+  const reachesCorner = (onX && [0, 1].some(value => Math.abs(hub.y + delta.y - value) <= SEPARATOR_EPSILON)) ||
+    (onY && [0, 1].some(value => Math.abs(hub.x + delta.x - value) <= SEPARATOR_EPSILON));
+  return separatorApplyVertices(faces, graph, vertices, reachesCorner);
 }
 
-function separatorHubMovementRegion(faces, hub, group, width, height) {
+function separatorMoveCornerHub(faces, hub, delta, group) {
+  if ((Math.abs(delta.x) > SEPARATOR_EPSILON) === (Math.abs(delta.y) > SEPARATOR_EPSILON)) return null;
+  const axis = Math.abs(delta.x) > SEPARATOR_EPSILON ? 'x' : 'y';
+  const fixed = axis === 'x' ? 'y' : 'x';
+  const target = { x: hub.x + delta.x, y: hub.y + delta.y };
+  if (target[axis] < 0 || target[axis] > 1) return null;
   const graph = separatorPolygonize(separatorSegmentsFromFaces(faces.map(face => face.points)));
+  const adjacency = separatorGraph(faces);
+  const same = point => Math.hypot(point.x - hub.x, point.y - hub.y) <= SEPARATOR_EPSILON;
+  const selected = graph.edges.findIndex(([from, to], index) =>
+    group.indices.includes(index) && (same(graph.vertices[from]) || same(graph.vertices[to])));
+  if (selected < 0) return null;
+  const ray = graph.edges[selected].map(index => graph.vertices[index]).find(point => !same(point));
+  const ratio = Math.abs((ray[axis] - hub[axis]) / (ray[fixed] - hub[fixed]));
+  if (!Number.isFinite(ratio) || ratio <= SEPARATOR_EPSILON) return null;
+  const support = separatorHubWeights(graph, hub, [group]);
+  if (!support) return null;
+  const vertices = graph.vertices.map((point, index) => same(point) ? point : ({
+    x: point.x + delta.x * support.weights[index],
+    y: point.y + delta.y * support.weights[index],
+  }));
+  if (vertices.some(point => point.x < 0 || point.x > 1 || point.y < 0 || point.y > 1)) return null;
+  const movedEdges = graph.edges.map(([from, to], index) => {
+    if (!same(graph.vertices[from]) && !same(graph.vertices[to])) return { a: vertices[from], b: vertices[to] };
+    const other = same(graph.vertices[from]) ? graph.vertices[to] : graph.vertices[from];
+    const edge = adjacency.edges[index];
+    const visible = edge.adjacent.length === 2 &&
+      faces[edge.adjacent[0]].owner !== faces[edge.adjacent[1]].owner;
+    // Reopen hidden fan subdivisions between the corner and the selected divider.
+    const slope = Math.abs((other[axis] - hub[axis]) / (other[fixed] - hub[fixed]));
+    const weight = index === selected ? 1 : visible ? 0 : Math.min(1, slope / ratio);
+    const point = { x: hub.x + delta.x * weight, y: hub.y + delta.y * weight };
+    return {
+      a: same(graph.vertices[from]) ? point : vertices[from],
+      b: same(graph.vertices[to]) ? point : vertices[to],
+    };
+  });
+  if (movedEdges.some(edge => Math.hypot(edge.b.x - edge.a.x, edge.b.y - edge.a.y) <= SEPARATOR_EPSILON)) return null;
+  const segments = [...movedEdges, { a: hub, b: target }];
+  return separatorApplySegments(faces, graph, vertices, segments, true, movedEdges);
+}
+
+function separatorHubWeights(graph, hub, groups) {
+  const same = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) <= SEPARATOR_EPSILON;
+  const weights = graph.vertices.map(point => same(point, hub) ? 1 : 0);
+  const assigned = new Set(graph.vertices.flatMap((point, index) => same(point, hub) ? [index] : []));
+  for (const edge of groups) {
+    const start = same(edge.a, hub);
+    if (edge.indices.length <= 1 || (!start && !same(edge.b, hub))) continue;
+    for (const index of new Set(edge.indices.flatMap(edgeIndex => graph.edges[edgeIndex]))) {
+      const t = separatorParameter(edge, graph.vertices[index]);
+      const weight = start ? 1 - t : t;
+      if (assigned.has(index) && Math.abs(weights[index] - weight) > SEPARATOR_EPSILON) return null;
+      weights[index] = weight;
+      assigned.add(index);
+    }
+  }
+  return { weights, assigned };
+}
+
+function separatorConnectedHubSupport(faces, hub, group) {
+  const graph = separatorPolygonize(separatorSegmentsFromFaces(faces.map(face => face.points)));
+  const same = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) <= SEPARATOR_EPSILON;
+  const connected = separatorSelectableEdges(faces, separatorGraph(faces)).filter(edge =>
+    edge.index !== group.index && edge.indices.length > 1 && (same(edge.a, hub) || same(edge.b, hub)));
+  if (!connected.length) return null;
+  const result = separatorHubWeights(graph, hub, [group, ...connected]);
+  return result ? { graph, weights: result.weights } : null;
+}
+
+function separatorBoundaryHubSupport(faces, hub, group, direction) {
+  const onX = Math.abs(hub.x) <= SEPARATOR_EPSILON || Math.abs(hub.x - 1) <= SEPARATOR_EPSILON;
+  const onY = Math.abs(hub.y) <= SEPARATOR_EPSILON || Math.abs(hub.y - 1) <= SEPARATOR_EPSILON;
+  if (onX === onY || !direction) return null;
+  const axis = onX ? 'y' : 'x';
+  const fixed = onX ? 'x' : 'y';
+  const graph = separatorPolygonize(separatorSegmentsFromFaces(faces.map(face => face.points)));
+  const adjacency = separatorGraph(faces);
+  const same = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) <= SEPARATOR_EPSILON;
+  const candidates = graph.vertices.map((point, index) => ({ point, index }))
+    .filter(({ point }) => Math.abs(point[fixed] - hub[fixed]) <= SEPARATOR_EPSILON &&
+      direction * (point[axis] - hub[axis]) > SEPARATOR_EPSILON)
+    .sort((a, b) => direction * (a.point[axis] - b.point[axis]));
+  let anchor = direction < 0 ? 0 : 1;
+  const hidden = [];
+  for (const candidate of candidates) {
+    if (Math.abs(candidate.point[axis] - anchor) <= SEPARATOR_EPSILON) break;
+    const visible = adjacency.edges.some(edge =>
+      (same(edge.a, candidate.point) || same(edge.b, candidate.point)) &&
+      edge.adjacent.length === 2 &&
+      faces[edge.adjacent[0]].owner !== faces[edge.adjacent[1]].owner);
+    if (visible) {
+      anchor = candidate.point[axis];
+      break;
+    }
+    hidden.push(candidate);
+  }
+  if (!hidden.length) return null;
+  const result = separatorHubWeights(graph, hub, [group]);
+  if (!result) return null;
+  for (const { point, index } of hidden) {
+    const weight = (point[axis] - anchor) / (hub[axis] - anchor);
+    if (result.assigned.has(index) && Math.abs(result.weights[index] - weight) > SEPARATOR_EPSILON) return null;
+    result.weights[index] = weight;
+  }
+  return { graph, weights: result.weights, anchor };
+}
+
+function separatorMoveConnectedHub(faces, support, delta, allowCorner = false) {
+  const vertices = support.graph.vertices.map((point, index) => ({
+    x: point.x + delta.x * support.weights[index],
+    y: point.y + delta.y * support.weights[index],
+  }));
+  return separatorApplyVertices(faces, support.graph, vertices, allowCorner);
+}
+
+function separatorHubMovementRegion(faces, hub, group, width, height, support = null) {
+  const graph = support?.graph || separatorPolygonize(separatorSegmentsFromFaces(faces.map(face => face.points)));
   const mapped = separatorMapMovedFaces(faces, graph, graph.vertices, graph);
   if (!mapped) return null;
   const same = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) <= SEPARATOR_EPSILON;
@@ -496,7 +635,7 @@ function separatorHubMovementRegion(faces, hub, group, width, height) {
   const isEnd = group && same(group.b, hub);
   const moving = group && group.indices.length > 1 && (isStart || isEnd)
     ? new Set(group.indices.flatMap(index => graph.edges[index])) : null;
-  const weights = graph.vertices.map((point, index) => {
+  const weights = support?.weights || graph.vertices.map((point, index) => {
     if (!moving) return same(point, hub) ? 1 : 0;
     if (!moving.has(index)) return 0;
     const t = separatorParameter(group, point);
@@ -630,7 +769,7 @@ function separatorOutlines(faces, owner, graph) {
 }
 
 function separatorMeshLayout(sourceFaces, canvasWidth, canvasHeight) {
-  if (!Array.isArray(sourceFaces) || !sourceFaces.length || sourceFaces.length > 400 ||
+  if (!Array.isArray(sourceFaces) || !sourceFaces.length || sourceFaces.length > SEPARATOR_MAX_FACES ||
       sourceFaces.some(face => !face || !Number.isInteger(face.owner) || face.owner < 0 ||
         face.owner >= sourceFaces.length || !Array.isArray(face.points) ||
         face.points.length < 3 || face.points.length > 400 ||

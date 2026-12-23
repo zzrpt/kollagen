@@ -14,6 +14,7 @@ const context = {
   cancelAnimationFrame() {},
 };
 vm.createContext(context);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/canvas.js'), 'utf8'), context);
 vm.runInContext(`${fs.readFileSync(path.join(__dirname, '../src/js/resize.js'), 'utf8')}\nglobalThis.CanvasResizeEditor = CanvasResizeEditor;`, context);
 
 function createResizeEditor() {
@@ -34,7 +35,7 @@ function createResizeEditor() {
     active: true, canvas, collage, frame: { style: {}, setAttribute() {} },
     panel: { setAttribute() {} }, error: {}, widthInput: { value: '1000' }, heightInput: { value: '500' },
     constrainInput: { checked: true }, ratio: 2,
-    originalSettings: { ...collage.settings }, onFinish() {}, onError(error) { throw error; },
+    onFinish() {}, onError(error) { throw error; },
   });
   return { editor, collage, canvas };
 }
@@ -82,12 +83,55 @@ test('typed dimensions keep a stable ratio until unlocked or a handle is used', 
   assert.equal(canvas.width, 2400);
 });
 
-test('invalid pending typed dimensions block commit but can be cancelled', () => {
+test('resize handles freeze the zoomed display rectangle without applying the view transform twice', () => {
+  const { editor, collage, canvas } = createResizeEditor();
+  const transform = 'translate(30px, -10px) scale(2)';
+  canvas.style.transform = transform;
+  let refreshed = 0;
+  collage.viewport = { refresh() { refreshed++; } };
+  editor.pointerDown({
+    pointerType: 'mouse', button: 0, pointerId: 1, clientX: 300, clientY: 200,
+    currentTarget: { dataset: { edge: 'se' }, setPointerCapture() {} },
+    preventDefault() {},
+  });
+  assert.equal(canvas.style.transform, 'none');
+  assert.equal(canvas.style.left, '100px');
+  assert.equal(canvas.style.width, '200px');
+  editor.endDrag(false);
+  assert.equal(canvas.style.transform, transform);
+  assert.equal(refreshed, 1);
+});
+
+test('a completed resize passes the final preview and opposite anchor to the viewport', () => {
+  const { editor, collage, canvas } = createResizeEditor();
+  canvas.getBoundingClientRect = () => canvas.style.position === 'fixed' ? {
+    left: parseFloat(canvas.style.left), top: parseFloat(canvas.style.top),
+    width: parseFloat(canvas.style.width), height: parseFloat(canvas.style.height),
+  } : { left: 100, top: 100, width: 200, height: 100 };
+  let matched;
+  collage.viewport = { matchRect(rect, anchor) { matched = { rect, anchor }; } };
+  editor.pointerDown({
+    pointerType: 'mouse', button: 0, pointerId: 1, clientX: 100, clientY: 100,
+    currentTarget: { dataset: { edge: 'nw' }, setPointerCapture() {} },
+    preventDefault() {},
+  });
+  editor.drag.next = { x: 80, y: 90 };
+  editor.updateDrag();
+  editor.endDrag(false);
+  assert.equal(matched.rect.left, 80);
+  assert.equal(matched.rect.top, 90);
+  assert.ok(Math.abs(matched.rect.width - 220) < 1e-8);
+  assert.ok(Math.abs(matched.rect.height - 110) < 1e-8);
+  assert.equal(matched.anchor.x, 1);
+  assert.equal(matched.anchor.y, 1);
+  assert.equal(canvas.style.position, '');
+});
+
+test('invalid dimensions leave the preview intact and dismissal retains the last valid size', () => {
   const { editor, canvas } = createResizeEditor();
   editor.widthInput.value = '9000';
   editor.pendingDimension = 'width';
-  assert.equal(editor.finish(true, false), false);
-  assert.equal(editor.active, true);
+  assert.equal(editor.applyPending(), false);
   assert.equal(editor.error.hidden, false);
   assert.equal(canvas.width, 1000);
   editor.handleKeydown({
@@ -95,12 +139,12 @@ test('invalid pending typed dimensions block commit but can be cancelled', () =>
   });
   assert.equal(canvas.width, 1000);
   assert.equal(editor.widthInput.value, '9000');
-  editor.finish(false, false);
+  assert.equal(editor.finish(true, false), true);
   assert.equal(editor.active, false);
   assert.equal(canvas.width, 1000);
 });
 
-test('resize limits reject oversized dimensions and cancel restores the original settings', () => {
+test('resize limits reject oversized dimensions and Escape retains valid live edits', () => {
   const { editor, canvas, collage } = createResizeEditor();
   assert.equal(editor.apply(8192, 8192), false);
   assert.equal(canvas.width, 1000);
@@ -108,10 +152,23 @@ test('resize limits reject oversized dimensions and cancel restores the original
   assert.equal(editor.apply(1400, 900), true);
   assert.equal(canvas.width, 1400);
   editor.finish(false, false);
-  assert.equal(canvas.width, 1000);
-  assert.equal(canvas.height, 500);
+  assert.equal(canvas.width, 1400);
+  assert.equal(canvas.height, 900);
   assert.equal(collage.settings.canvasSize, 'custom');
   assert.equal(editor.active, false);
+});
+
+test('a cancelled handle drag restores only its own starting size', () => {
+  const { editor, canvas, collage } = createResizeEditor();
+  editor.apply(1400, 900);
+  editor.drag = {
+    settings: { ...collage.settings }, handle: {}, canvasTransform: '',
+  };
+  editor.apply(1600, 1000);
+  editor.endDrag(true);
+  assert.equal(canvas.width, 1400);
+  assert.equal(canvas.height, 900);
+  assert.equal(editor.active, true);
 });
 
 test('keyboard handles change only the appropriate axis and honor shift steps', () => {

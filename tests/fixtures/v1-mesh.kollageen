@@ -1,0 +1,18 @@
+{
+  "format": "kollageen-project",
+  "version": 1,
+  "collage": {
+    "settings": { "canvasSize": "web-1920x1080", "borderWidth": 18, "imageGap": 6, "linkSpacing": false },
+    "layout": {
+      "id": "mesh",
+      "faces": [
+        { "owner": 0, "points": [{ "x": 0, "y": 0 }, { "x": 1, "y": 0 }, { "x": 0, "y": 1 }] },
+        { "owner": 1, "points": [{ "x": 1, "y": 0 }, { "x": 1, "y": 1 }, { "x": 0, "y": 1 }] }
+      ]
+    },
+    "images": [
+      { "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4AWJiYGBgAAAAAP//XRcpzQAAAAZJREFUAwAADwADJDd96QAAAABJRU5ErkJggg==", "zoom": 175 },
+      { "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4AWJiYGBgAAAAAP//XRcpzQAAAAZJREFUAwAADwADJDd96QAAAABJRU5ErkJggg==", "brightness": -10 }
+    ]
+  }
+}

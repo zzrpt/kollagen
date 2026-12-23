@@ -15,6 +15,9 @@ class ImageSwapController {
   }
 
   setupListeners() {
+    observeViewportChanges(() => {
+      if (this.drag) this.cancelDrag();
+    });
     for (const element of [this.canvas, this.trigger]) {
       element.addEventListener('pointerdown', event => this.pointerDown(event));
       element.addEventListener('touchstart', event => this.touchStart(event), { passive: true });
@@ -59,6 +62,7 @@ class ImageSwapController {
   }
 
   beginDrag(kind, id, point) {
+    if (this.collage.mode === 'kaleidoscope') return false;
     const menu = document.getElementById('floating-menu');
     if (this.drag || this.collage.transformActive || this.collage.resizeActive ||
         menu?.getAttribute('aria-hidden') === 'false') return false;
@@ -205,15 +209,14 @@ class ImageSwapController {
   }
 
   positionOutline(element, index) {
-    const rect = this.canvas.getBoundingClientRect();
+    const mapping = canvasScreenMapping(this.canvas);
     const parent = element.parentElement.getBoundingClientRect();
     const cell = this.collage.getInnerCell(this.collage.layout.cells[index]);
-    const scaleX = rect.width / this.canvas.width;
-    const scaleY = rect.height / this.canvas.height;
-    element.style.left = `${rect.left - parent.left + cell.x * scaleX}px`;
-    element.style.top = `${rect.top - parent.top + cell.y * scaleY}px`;
-    element.style.width = `${cell.width * scaleX}px`;
-    element.style.height = `${cell.height * scaleY}px`;
+    const rect = mapping.bounds(cell);
+    element.style.left = `${rect.left - parent.left}px`;
+    element.style.top = `${rect.top - parent.top}px`;
+    element.style.width = `${rect.width}px`;
+    element.style.height = `${rect.height}px`;
     element.hidden = false;
   }
 

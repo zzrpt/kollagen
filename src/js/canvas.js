@@ -1,16 +1,48 @@
 const CANVAS_SIZE_PRESETS = {
-  'web-1920x1080': { width: 1920, height: 1080 },
-  'web-1280x720': { width: 1280, height: 720 },
-  'print-a4-300': { width: 2480, height: 3508 },
-  'print-a3-300': { width: 3508, height: 4961 },
-  'insta-square': { width: 1080, height: 1080 },
-  'insta-story': { width: 1080, height: 1920 },
+  'square-hd': { width: 2000, height: 2000 },
+  'square-print': { width: 4000, height: 4000 },
+  'mobile-portrait': { width: 1206, height: 2622, opposite: 'mobile-landscape' },
+  'mobile-landscape': { width: 2622, height: 1206, opposite: 'mobile-portrait' },
+  'print-a4-landscape-300': { width: 3508, height: 2480, opposite: 'print-a4-300' },
+  'web-1920x1080': { width: 1920, height: 1080, legacy: true },
+  'web-1280x720': { width: 1280, height: 720, legacy: true },
+  'print-a4-300': { width: 2480, height: 3508, opposite: 'print-a4-landscape-300' },
+  'print-a3-300': { width: 3508, height: 4961, legacy: true },
+  'insta-square': { width: 1080, height: 1080, legacy: true },
+  'insta-story': { width: 1080, height: 1920, legacy: true },
 };
 const MAX_CUSTOM_DIMENSION = 8192;
 const MAX_CUSTOM_AREA = 16777216;
 const COLLAGE_GRID_DIVISIONS = 16;
 const IMAGE_DOUBLE_CLICK_DELAY = 350;
 const IMAGE_DOUBLE_CLICK_DISTANCE = 24;
+const IMAGE_COLOR_PROPERTIES = Object.freeze(['brightness', 'contrast', 'saturation', 'opacity']);
+
+function defaultColorScope() {
+  return { allImages: false, values: { brightness: 0, contrast: 0, saturation: 0, opacity: 100 } };
+}
+
+function insetImageCell(cell, width, height, border, imageGap) {
+  const gap = imageGap / 2;
+  const fitInsets = (size, start, end) => {
+    const available = Math.max(0, size - Math.min(1, size));
+    const total = start + end;
+    const scale = total > available ? available / total : 1;
+    return [start * scale, end * scale];
+  };
+  const [left, right] = fitInsets(
+    cell.width, cell.x <= 1e-7 ? border : gap,
+    cell.x + cell.width >= width - 1e-7 ? border : gap,
+  );
+  const [top, bottom] = fitInsets(
+    cell.height, cell.y <= 1e-7 ? border : gap,
+    cell.y + cell.height >= height - 1e-7 ? border : gap,
+  );
+  return {
+    x: cell.x + left, y: cell.y + top,
+    width: cell.width - left - right, height: cell.height - top - bottom,
+  };
+}
 
 function isValidCustomSize(width, height) {
   return Number.isInteger(width) && Number.isInteger(height) &&
@@ -23,6 +55,21 @@ function observeViewportChanges(callback) {
   window.addEventListener('scroll', callback, true);
   window.visualViewport?.addEventListener('resize', callback);
   window.visualViewport?.addEventListener('scroll', callback);
+}
+
+function canvasScreenMapping(canvas) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = rect.width / canvas.width;
+  const scaleY = rect.height / canvas.height;
+  return {
+    rect, scaleX, scaleY,
+    toCanvas: point => ({ x: (point.clientX - rect.left) / scaleX, y: (point.clientY - rect.top) / scaleY }),
+    toClient: point => ({ x: rect.left + point.x * scaleX, y: rect.top + point.y * scaleY }),
+    bounds: cell => ({
+      left: rect.left + cell.x * scaleX, top: rect.top + cell.y * scaleY,
+      width: cell.width * scaleX, height: cell.height * scaleY,
+    }),
+  };
 }
 
 function adjustImageColors(pixels, imageData) {
@@ -42,6 +89,17 @@ function adjustImageColors(pixels, imageData) {
   }
 }
 
+function drawArtworkOutput(target, source, matte = null) {
+  const ctx = target.getContext('2d');
+  if (!ctx) throw new Error('Could not allocate the output canvas.');
+  ctx.clearRect(0, 0, target.width, target.height);
+  if (matte) {
+    ctx.fillStyle = matte === 'transparent' ? '#ffffff' : matte;
+    ctx.fillRect(0, 0, target.width, target.height);
+  }
+  ctx.drawImage(source, 0, 0, target.width, target.height);
+}
+
 function roundedRectanglePath(ctx, x, y, width, height, radius) {
   const r = Math.min(Math.max(0, radius), width / 2, height / 2);
   if (typeof ctx.roundRect === 'function') {
@@ -58,7 +116,152 @@ function roundedRectanglePath(ctx, x, y, width, height, radius) {
   }
 }
 
-function roundedMeshOutline(ctx, outline, width, height, border, gap, radius) {
+function outerShapeContains(width, height, roundness, x, y) {
+  if (x < 0 || y < 0 || x > width || y > height) return false;
+  if (!roundness) return true;
+  const rx = width * roundness / 200;
+  const ry = height * roundness / 200;
+  const cx = Math.max(rx, Math.min(width - rx, x));
+  const cy = Math.max(ry, Math.min(height - ry, y));
+  return ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1 + 1e-12;
+}
+
+function outerShapePath(ctx, width, height, roundness) {
+  if (!roundness) {
+    ctx.rect(0, 0, width, height);
+    return;
+  }
+  const rx = width * roundness / 200;
+  const ry = height * roundness / 200;
+  ctx.moveTo(rx, 0);
+  ctx.lineTo(width - rx, 0);
+  ctx.ellipse(width - rx, ry, rx, ry, 0, -Math.PI / 2, 0);
+  ctx.lineTo(width, height - ry);
+  ctx.ellipse(width - rx, height - ry, rx, ry, 0, 0, Math.PI / 2);
+  ctx.lineTo(rx, height);
+  ctx.ellipse(rx, height - ry, rx, ry, 0, Math.PI / 2, Math.PI);
+  ctx.lineTo(0, ry);
+  ctx.ellipse(rx, ry, rx, ry, 0, Math.PI, Math.PI * 1.5);
+  ctx.closePath();
+}
+
+function outerShapeMask(width, height, roundness, box) {
+  if (!roundness) return '';
+  const commands = [];
+  const point = (x, y) => `${x - box.x} ${y - box.y}`;
+  outerShapePath({
+    moveTo: (x, y) => commands.push(`M ${point(x, y)}`),
+    lineTo: (x, y) => commands.push(`L ${point(x, y)}`),
+    ellipse: (x, y, rx, ry, rotation, start, end) => commands.push(
+      `A ${rx} ${ry} 0 0 1 ${point(x + rx * Math.cos(end), y + ry * Math.sin(end))}`),
+    closePath: () => commands.push('Z'),
+  }, width, height, roundness);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${box.width}" height="${box.height}" viewBox="0 0 ${box.width} ${box.height}"><path fill="white" d="${commands.join(' ')}"/></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
+function clipSlicePolygon(points, lines) {
+  let polygon = points;
+  for (const line of lines) {
+    const output = [];
+    const side = point => line.dx * (point.y - line.y) - line.dy * (point.x - line.x);
+    for (let i = 0; i < polygon.length; i++) {
+      const a = polygon[i];
+      const b = polygon[(i + 1) % polygon.length];
+      const da = side(a);
+      const db = side(b);
+      if (da >= 0) output.push(a);
+      if ((da < 0 && db > 0) || (da > 0 && db < 0)) {
+        const t = da / (da - db);
+        output.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+      }
+    }
+    polygon = output;
+    if (!polygon.length) break;
+  }
+  return polygon.filter((point, index) => Math.hypot(
+    point.x - polygon[(index + polygon.length - 1) % polygon.length].x,
+    point.y - polygon[(index + polygon.length - 1) % polygon.length].y,
+  ) >= 1e-6);
+}
+
+function sliceInsetLines(points, inset) {
+  return points.map((a, index) => {
+    const b = points[(index + 1) % points.length];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const length = Math.hypot(dx, dy);
+    return { x: a.x - dy * inset / length, y: a.y + dx * inset / length, dx, dy };
+  });
+}
+
+let sliceOuterBoundary = null;
+
+function sliceOuterLines(width, height, roundness, border) {
+  const key = `${width}:${height}:${roundness}:${border}`;
+  if (sliceOuterBoundary?.key === key) return sliceOuterBoundary.lines;
+  const points = [];
+  const add = (x, y) => {
+    const previous = points[points.length - 1];
+    if (!previous || Math.hypot(x - previous.x, y - previous.y) > 1e-6) points.push({ x, y });
+  };
+  outerShapePath({
+    moveTo: add, lineTo: add, closePath() {},
+    ellipse(x, y, rx, ry, rotation, start, end) {
+      // Keep the curved boundary within 0.15 document pixels at export resolution.
+      const count = Math.ceil((end - start) / Math.sqrt(8 * 0.15 / Math.max(rx, ry)));
+      for (let i = 0; i <= count; i++) {
+        const angle = start + (end - start) * i / count;
+        add(x + rx * Math.cos(angle), y + ry * Math.sin(angle));
+      }
+    },
+  }, width, height, roundness);
+  if (Math.hypot(points[0].x - points[points.length - 1].x,
+    points[0].y - points[points.length - 1].y) <= 1e-6) points.pop();
+  const lines = sliceInsetLines(points, border);
+  sliceOuterBoundary = { key, lines };
+  return lines;
+}
+
+function roundedConvexSlice(ctx, points, radius) {
+  const inset = value => clipSlicePolygon(points, sliceInsetLines(points, value));
+  const valid = polygon => polygon.length >= 3 && separatorArea(polygon) > 1e-6;
+  let centers = inset(radius);
+  if (!valid(centers)) {
+    let low = 0;
+    let high = radius;
+    centers = points;
+    for (let i = 0; i < 20; i++) {
+      const middle = (low + high) / 2;
+      const candidate = inset(middle);
+      if (valid(candidate)) {
+        low = middle;
+        centers = candidate;
+      } else high = middle;
+    }
+    radius = low;
+  }
+  // Inset then expand with circular joins: short curve segments cannot shrink all corner radii.
+  centers.forEach((point, index) => {
+    const previous = centers[(index + centers.length - 1) % centers.length];
+    const next = centers[(index + 1) % centers.length];
+    const ax = point.x - previous.x;
+    const ay = point.y - previous.y;
+    const bx = next.x - point.x;
+    const by = next.y - point.y;
+    const start = Math.atan2(previous.x - point.x, point.y - previous.y);
+    // A nearly collinear edge must not turn a rounding error into a full-circle arc.
+    const sweep = Math.max(0, Math.atan2(ax * by - ay * bx, ax * bx + ay * by));
+    const x = point.x + radius * Math.cos(start);
+    const y = point.y + radius * Math.sin(start);
+    if (!index) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+    ctx.arc(point.x, point.y, radius, start, start + sweep);
+  });
+  ctx.closePath();
+}
+
+function roundedMeshOutline(ctx, outline, width, height, border, gap, radius, roundness = 0, outerBorder = border) {
   const points = outline.filter((point, index) => {
     const previous = outline[(index + outline.length - 1) % outline.length];
     const next = outline[(index + 1) % outline.length];
@@ -81,26 +284,7 @@ function roundedMeshOutline(ctx, outline, width, height, border, gap, radius) {
   const area = separatorArea(points);
   let inset;
   if (area > 0 && separatorConvexDeficit(points, area) <= 1e-6) {
-    inset = points;
-    for (const line of lines) {
-      const output = [];
-      const side = point => line.dx * (point.y - line.y) - line.dy * (point.x - line.x);
-      for (let i = 0; i < inset.length; i++) {
-        const a = inset[i];
-        const b = inset[(i + 1) % inset.length];
-        const da = side(a);
-        const db = side(b);
-        if (da >= 0) output.push(a);
-        if ((da < 0 && db > 0) || (da > 0 && db < 0)) {
-          const t = da / (da - db);
-          output.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
-        }
-      }
-      inset = output;
-    }
-    inset = inset.filter((point, index) =>
-      Math.hypot(point.x - inset[(index + inset.length - 1) % inset.length].x,
-        point.y - inset[(index + inset.length - 1) % inset.length].y) >= 1e-6);
+    inset = clipSlicePolygon(points, lines);
   } else {
     inset = lines.map((line, index) => {
       const previous = lines[(index + lines.length - 1) % lines.length];
@@ -117,6 +301,15 @@ function roundedMeshOutline(ctx, outline, width, height, border, gap, radius) {
         inset[(index + 1) % inset.length].y - point.y,
       ) < 1e-6) ||
       (area > 0 && inset.some(point => !separatorContains(points, point)))) return;
+
+  if (roundness > 0 && area > 0) {
+    inset = clipSlicePolygon(inset, sliceOuterLines(width, height, roundness, outerBorder));
+    if (inset.length < 3 || separatorArea(inset) <= 1e-6) return;
+    if (separatorConvexDeficit(inset, separatorArea(inset)) <= 1e-6) {
+      roundedConvexSlice(ctx, inset, radius);
+      return;
+    }
+  }
 
   const tangents = inset.map((point, index) => {
     const previous = inset[(index + inset.length - 1) % inset.length];
@@ -159,12 +352,12 @@ function defaultCollageSettings() {
     imageGap: 15,
     linkSpacing: true,
     cornerRadius: 0,
+    outerRoundness: 0,
     backgroundColor: '#000000',
-    canvasSize: 'web-1920x1080',
+    canvasSize: 'square-hd',
     canvasOrientation: null,
-    customWidth: 1920,
-    customHeight: 1080,
-    showGrid: false,
+    customWidth: 2000,
+    customHeight: 2000,
   };
 }
 
@@ -173,8 +366,12 @@ class CollageCanvas {
     this.canvasElement = canvasElement;
     this.ctx = canvasElement.getContext('2d');
     this.images = [];
+    this.mode = 'collage';
+    this.kaleidoscope = null;
+    this.colorScope = defaultColorScope();
     this.layout = null;
     this.settings = defaultCollageSettings();
+    this.showGrid = false;
     this.projectVersion = 0;
     this.selectedImageIndex = null;
     
@@ -188,7 +385,7 @@ class CollageCanvas {
   setupCanvasDimensions() {
     const size = this.settings.canvasSize === 'custom'
       ? { width: this.settings.customWidth, height: this.settings.customHeight }
-      : CANVAS_SIZE_PRESETS[this.settings.canvasSize] || CANVAS_SIZE_PRESETS['web-1920x1080'];
+      : CANVAS_SIZE_PRESETS[this.settings.canvasSize] || CANVAS_SIZE_PRESETS['square-hd'];
     let { width, height } = size;
     if ((this.settings.canvasOrientation === 'landscape' && width < height) ||
         (this.settings.canvasOrientation === 'portrait' && width > height)) {
@@ -283,10 +480,8 @@ class CollageCanvas {
     });
     this.canvasElement.addEventListener('keydown', (e) => this.handleCanvasKeydown(e));
     const updateControlsPosition = () => {
-      if (trigger && !trigger.hidden) this.showImageEditTrigger(Number(trigger.dataset.imageIndex));
-      if (menu?.getAttribute('aria-hidden') === 'false') {
-        this.positionImageControls();
-      }
+      this.viewport?.refresh();
+      this.updateControlsPosition();
     };
     observeViewportChanges(updateControlsPosition);
     if (typeof ResizeObserver !== 'undefined') {
@@ -296,17 +491,28 @@ class CollageCanvas {
   }
 
   getCanvasPoint(e) {
-    const rect = this.canvasElement.getBoundingClientRect();
-    return {
-      x: (e.clientX - rect.left) * (this.canvasElement.width / rect.width),
-      y: (e.clientY - rect.top) * (this.canvasElement.height / rect.height),
-    };
+    return canvasScreenMapping(this.canvasElement).toCanvas(e);
+  }
+
+  containsCanvasPoint(event) {
+    const point = this.getCanvasPoint(event);
+    return outerShapeContains(this.canvasElement.width, this.canvasElement.height,
+      this.settings.outerRoundness, point.x, point.y);
+  }
+
+  updateControlsPosition() {
+    const trigger = document.getElementById('image-edit-trigger');
+    if (trigger && !trigger.hidden) this.showImageEditTrigger(Number(trigger.dataset.imageIndex));
+    if (document.getElementById('floating-menu')?.getAttribute('aria-hidden') === 'false') {
+      this.positionImageControls();
+    }
   }
 
   /**
    * Handle canvas click for image selection
    */
   handleCanvasClick(e) {
+    if (this.mode === 'kaleidoscope') return;
     if (this.transformActive || this.resizeActive) return;
     if (this.separatorEditor?.selectAt(e)) {
       this.lastImageClick = null;
@@ -347,6 +553,7 @@ class CollageCanvas {
   }
 
   handleCanvasKeydown(e) {
+    if (this.mode === 'kaleidoscope') return;
     if (this.transformActive || this.resizeActive || !this.images.length) return;
     if (['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'].includes(e.key)) {
       e.preventDefault();
@@ -367,7 +574,9 @@ class CollageCanvas {
    * Get image index at given canvas coordinates
    */
   getImageAtPoint(x, y) {
-    if (!this.layout) return null;
+    if (this.mode === 'kaleidoscope') return null;
+    if (!this.layout || !outerShapeContains(this.canvasElement.width, this.canvasElement.height,
+      this.settings.outerRoundness, x, y)) return null;
 
     if (this.layout.id === 'mesh') {
       const point = { x: x / this.canvasElement.width, y: y / this.canvasElement.height };
@@ -385,15 +594,14 @@ class CollageCanvas {
   }
 
   showImageEditTrigger(imageIndex) {
+    if (this.mode === 'kaleidoscope') return;
     const trigger = document.getElementById('image-edit-trigger');
     const cell = this.layout?.cells[imageIndex];
     if (!trigger || !cell || imageIndex < 0 || imageIndex >= this.images.length) return;
     clearTimeout(this.menuHideTimer);
-    const rect = this.canvasElement.getBoundingClientRect();
+    const { rect, scaleX, scaleY } = canvasScreenMapping(this.canvasElement);
     const parentRect = trigger.parentElement.getBoundingClientRect();
     const inner = this.getInnerCell(cell);
-    const scaleX = rect.width / this.canvasElement.width;
-    const scaleY = rect.height / this.canvasElement.height;
     const size = Math.min(40, inner.width * scaleX, inner.height * scaleY);
     const center = this.getImageControlsCenter(imageIndex);
     trigger.style.left = `${rect.left - parentRect.left + center.x * scaleX}px`;
@@ -445,10 +653,8 @@ class CollageCanvas {
     panel.style.maxWidth = `${Math.max(1, width - 24)}px`;
     panel.style.maxHeight = `${Math.max(1, height - 24)}px`;
     const panelRect = panel.getBoundingClientRect();
-    const canvasRect = this.canvasElement.getBoundingClientRect();
     const center = this.getImageControlsCenter(index);
-    const x = canvasRect.left + center.x * canvasRect.width / this.canvasElement.width;
-    const y = canvasRect.top + center.y * canvasRect.height / this.canvasElement.height;
+    const { x, y } = canvasScreenMapping(this.canvasElement).toClient(center);
     const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
     panel.style.left = `${clamp(x, left + panelRect.width / 2 + 12, left + width - panelRect.width / 2 - 12)}px`;
     panel.style.top = `${clamp(y, top + panelRect.height / 2 + 12, top + height - panelRect.height / 2 - 12)}px`;
@@ -531,6 +737,28 @@ class CollageCanvas {
     const projectVersion = this.projectVersion;
     const image = await CollageCanvas.createImageData(imageUrl);
     if (this.projectVersion !== projectVersion) throw new Error('The collage was replaced while the image was loading.');
+    this.addPreparedImages([image], targetIndex);
+  }
+
+  addPreparedImages(images, targetIndex = null) {
+    const staged = Object.create(this);
+    staged.images = this.images.slice();
+    for (const image of images) staged.insertPreparedImage(image, targetIndex);
+    const previous = { images: this.images, layout: this.layout };
+    try {
+      this.images = staged.images;
+      this.layout = staged.layout;
+      this.render();
+    } catch (error) {
+      this.images = previous.images;
+      this.layout = previous.layout;
+      this.render();
+      throw error;
+    }
+    this.onChange?.();
+  }
+
+  insertPreparedImage(image, targetIndex) {
     if (this.images.length >= 20) throw new Error('You can import at most 20 images.');
     const nextLayout = this.layout?.id === 'mesh' && this.images.length < this.layout.cells.length
       ? Number.isInteger(targetIndex) && targetIndex >= this.images.length && targetIndex < this.layout.cells.length
@@ -543,11 +771,9 @@ class CollageCanvas {
       : ['custom', 'mesh'].includes(this.layout?.id) && this.images.length
         ? this.layoutWithAddedImage()
         : null;
-    this.images.push(image);
+    this.images.push(this.colorScope?.allImages ? { ...image, ...this.colorScope.values } : image);
     if (nextLayout) this.layout = nextLayout;
     else this.fitLayoutToImages();
-    this.render();
-    this.onChange?.();
   }
 
   fitLayoutToImages() {
@@ -851,6 +1077,21 @@ class CollageCanvas {
     this.onChange?.();
   }
 
+  randomizeArrangement(random = Math.random) {
+    const { width, height } = this.canvasElement;
+    const next = generateRandomArrangement(this.images.length, width, height, this.settings, this.layout, random);
+    const previous = this.layout;
+    try {
+      this.layout = next;
+      this.render();
+    } catch (error) {
+      this.layout = previous;
+      this.render();
+      throw error;
+    }
+    this.onChange?.();
+  }
+
   /**
    * Update settings and re-render
    */
@@ -869,6 +1110,10 @@ class CollageCanvas {
     this.onChange?.();
   }
 
+  getOuterBorderWidth() {
+    return Math.min(this.settings.borderWidth, this.canvasElement.width / 2, this.canvasElement.height / 2);
+  }
+
   /**
    * Render collage to canvas
    */
@@ -876,23 +1121,78 @@ class CollageCanvas {
     if (!this.layout) return;
 
     const ctx = this.ctx;
-    
-    // Clear canvas with background color
-    ctx.fillStyle = this.settings.backgroundColor;
-    ctx.fillRect(0, 0, this.canvasElement.width, this.canvasElement.height);
-
-    // Draw each cell
-    if (this.layout.id === 'mesh') {
-      const graph = separatorGraph(this.layout.faces);
-      this.layout.cells.forEach((cell, index) => this.drawMeshCell(cell, index, graph, showSelection));
-    } else {
-      this.layout.cells.forEach((cell, index) => {
-        this.drawCell(cell, index, showSelection);
-      });
+    const { width, height } = this.canvasElement;
+    const shaped = this.settings.outerRoundness > 0;
+    const transparent = this.settings.borderColor === 'transparent';
+    ctx.clearRect(0, 0, width, height);
+    if (shaped) {
+      ctx.save();
+      ctx.beginPath();
+      outerShapePath(ctx, width, height, this.settings.outerRoundness);
+      ctx.clip();
     }
 
-    if (showSelection && this.settings.showGrid) {
-      this.drawGrid();
+    try {
+      if (!transparent) {
+        ctx.fillStyle = this.settings.backgroundColor;
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      if (this.mode === 'kaleidoscope') {
+        renderKaleidoscope(this);
+        if (showSelection && this.showGrid) this.drawGrid();
+        return;
+      }
+
+      if (this.layout.id === 'mesh') {
+        const graph = separatorGraph(this.layout.faces);
+        this.layout.cells.forEach((cell, index) => this.drawMeshCell(cell, index, graph, showSelection));
+      } else {
+        this.layout.cells.forEach((cell, index) => this.drawCell(cell, index, showSelection));
+      }
+
+      if (shaped && this.settings.borderWidth > 0) {
+        ctx.save();
+        ctx.beginPath();
+        outerShapePath(ctx, width, height, this.settings.outerRoundness);
+        if (transparent) ctx.globalCompositeOperation = 'destination-out';
+        ctx.strokeStyle = transparent ? '#000000' : this.settings.borderColor;
+        // Clipping the outer half of this stroke leaves a constant-width inset.
+        ctx.lineWidth = this.getOuterBorderWidth() * 2;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (showSelection && this.showGrid) this.drawGrid();
+    } finally {
+      if (shaped) ctx.restore();
+    }
+    if (showSelection && shaped && !this.transformActive) this.drawDividerHints();
+  }
+
+  drawDividerHints() {
+    const edges = this.separatorEditor?.getClippedEdges() || [];
+    if (!edges.length) return;
+    const { width, height } = this.canvasElement;
+    const ctx = this.ctx;
+    ctx.save();
+    try {
+      ctx.beginPath();
+      ctx.rect(0, 0, width, height);
+      outerShapePath(ctx, width, height, this.settings.outerRoundness);
+      ctx.clip('evenodd');
+      ctx.beginPath();
+      for (const edge of edges) {
+        ctx.moveTo(edge.a.x * width, edge.a.y * height);
+        ctx.lineTo(edge.b.x * width, edge.b.y * height);
+      }
+      const unit = Math.max(width, height) / 600;
+      ctx.lineWidth = unit;
+      ctx.setLineDash([unit * 4, unit * 4]);
+      ctx.strokeStyle = '#4169ff';
+      ctx.stroke();
+    } finally {
+      ctx.restore();
     }
   }
 
@@ -928,13 +1228,27 @@ class CollageCanvas {
 
     // Draw image with gap
     const { x: innerX, y: innerY, width: innerWidth, height: innerHeight } = this.getInnerCell(cell);
+    const shapedCorners = this.settings.outerRoundness > 0 && this.settings.cornerRadius > 0;
+    if (shapedCorners) {
+      const { width, height } = this.canvasElement;
+      ctx.save();
+      ctx.beginPath();
+      roundedMeshOutline(ctx, [
+        { x: innerX / width, y: innerY / height },
+        { x: (innerX + innerWidth) / width, y: innerY / height },
+        { x: (innerX + innerWidth) / width, y: (innerY + innerHeight) / height },
+        { x: innerX / width, y: (innerY + innerHeight) / height },
+      ], width, height, 0, 0, this.settings.cornerRadius, this.settings.outerRoundness, this.getOuterBorderWidth());
+      ctx.clip();
+    }
 
     if (index < this.images.length) {
       const imageData = this.images[index];
-      this.drawImage(ctx, imageData, innerX, innerY, innerWidth, innerHeight);
+      this.drawImage(ctx, imageData, innerX, innerY, innerWidth, innerHeight,
+        shapedCorners ? 0 : this.settings.cornerRadius);
     } else {
       // Draw placeholder
-      if (this.settings.cornerRadius > 0) {
+      if (this.settings.cornerRadius > 0 && !shapedCorners) {
         ctx.save();
         ctx.beginPath();
         roundedRectanglePath(ctx, innerX, innerY, innerWidth, innerHeight, this.settings.cornerRadius);
@@ -947,8 +1261,9 @@ class CollageCanvas {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('Click to add image', innerX + innerWidth / 2, innerY + innerHeight / 2);
-      if (this.settings.cornerRadius > 0) ctx.restore();
+      if (this.settings.cornerRadius > 0 && !shapedCorners) ctx.restore();
     }
+    if (shapedCorners) ctx.restore();
 
     // Highlight selected image
     if (showSelection && this.selectedImageIndex === index) {
@@ -977,7 +1292,8 @@ class CollageCanvas {
       ctx.beginPath();
       for (const outline of separatorOutlines(this.layout.faces, index, graph)) {
         roundedMeshOutline(ctx, outline, width, height, this.settings.borderWidth,
-          this.settings.imageGap, this.settings.cornerRadius);
+          this.settings.imageGap, this.settings.cornerRadius, this.settings.outerRoundness,
+          this.getOuterBorderWidth());
       }
       ctx.clip();
     }
@@ -999,13 +1315,15 @@ class CollageCanvas {
       ctx.fillText('Click to add image', center.x * width, center.y * height);
     }
     if (this.settings.cornerRadius > 0) ctx.restore();
+    const transparent = this.settings.borderColor === 'transparent';
+    if (transparent) ctx.globalCompositeOperation = 'destination-out';
     for (const edge of graph.edges) {
       const owners = edge.adjacent.map(face => this.layout.faces[face].owner);
       if (!owners.includes(index) || owners.filter(owner => owner === index).length > 1) continue;
       ctx.beginPath();
       ctx.moveTo(edge.a.x * width, edge.a.y * height);
       ctx.lineTo(edge.b.x * width, edge.b.y * height);
-      ctx.strokeStyle = this.settings.borderColor;
+      ctx.strokeStyle = transparent ? '#000000' : this.settings.borderColor;
       const lineWidth = edge.adjacent.length === 1 ? this.settings.borderWidth * 2 : this.settings.imageGap;
       if (lineWidth <= 0) continue;
       ctx.lineWidth = lineWidth;
@@ -1032,28 +1350,7 @@ class CollageCanvas {
   getInnerCell(cell) {
     if (this.layout?.id === 'mesh') return cell;
     const { width, height } = this.canvasElement;
-    const gap = this.settings.imageGap / 2;
-    const border = this.settings.borderWidth;
-    const fitInsets = (size, start, end) => {
-      const available = Math.max(0, size - Math.min(1, size));
-      const total = start + end;
-      const scale = total > available ? available / total : 1;
-      return [start * scale, end * scale];
-    };
-    const [left, right] = fitInsets(
-      cell.width, cell.x <= 1e-7 ? border : gap,
-      cell.x + cell.width >= width - 1e-7 ? border : gap,
-    );
-    const [top, bottom] = fitInsets(
-      cell.height, cell.y <= 1e-7 ? border : gap,
-      cell.y + cell.height >= height - 1e-7 ? border : gap,
-    );
-    return {
-      x: cell.x + left,
-      y: cell.y + top,
-      width: cell.width - left - right,
-      height: cell.height - top - bottom,
-    };
+    return insetImageCell(cell, width, height, this.settings.borderWidth, this.settings.imageGap);
   }
 
   getImageGeometry(imageData, cell) {
@@ -1163,11 +1460,41 @@ class CollageCanvas {
    * Update image property
    */
   updateImage(imageIndex, property, value) {
+    if (IMAGE_COLOR_PROPERTIES.includes(property)) {
+      this.updateImageColors(imageIndex, { [property]: value });
+      return;
+    }
     if (imageIndex < this.images.length) {
       this.images[imageIndex][property] = value;
       this.render();
       this.onChange?.();
     }
+  }
+
+  updateImageColors(imageIndex, values) {
+    if (!this.images[imageIndex]) throw new Error('Select an image before adjusting colors.');
+    const colors = Object.fromEntries(IMAGE_COLOR_PROPERTIES
+      .filter(property => Object.prototype.hasOwnProperty.call(values, property))
+      .map(property => [property, values[property]]));
+    if (this.colorScope?.allImages) {
+      Object.assign(this.colorScope.values, colors);
+      this.images.forEach(image => Object.assign(image, colors));
+    } else {
+      Object.assign(this.images[imageIndex], colors);
+    }
+    this.render();
+    this.onChange?.();
+  }
+
+  setColorScope(allImages, imageIndex) {
+    if (allImages && !this.images[imageIndex]) throw new Error('Add and select an image before applying colors to all images.');
+    const values = allImages
+      ? Object.fromEntries(IMAGE_COLOR_PROPERTIES.map(property => [property, this.images[imageIndex][property]]))
+      : { ...(this.colorScope || defaultColorScope()).values };
+    this.colorScope = { allImages, values };
+    if (allImages) this.images.forEach(image => Object.assign(image, values));
+    this.render();
+    this.onChange?.();
   }
 
   replaceImage(imageIndex, imageUrl) {
@@ -1194,6 +1521,7 @@ class CollageCanvas {
           contrast: previous?.contrast || 0,
           saturation: previous?.saturation || 0,
           opacity: previous?.opacity ?? 100,
+          ...(this.colorScope?.allImages ? this.colorScope.values : {}),
         };
         this.render();
         this.onChange?.();
@@ -1207,11 +1535,27 @@ class CollageCanvas {
   /**
    * Export collage as image
    */
-  exportAsImage(filename = 'collage.png', mimeType = 'image/png', quality = 0.92) {
+  renderExportPreview(target, matte = null) {
+    this.render(false);
+    try {
+      drawArtworkOutput(target, this.canvasElement, matte);
+    } finally {
+      this.render();
+    }
+  }
+
+  exportAsImage(filename = 'collage.png', mimeType = 'image/png', quality = 1, matte = null) {
     return new Promise((resolve, reject) => {
       this.render(false);
       try {
-        this.canvasElement.toBlob((blob) => {
+        let output = this.canvasElement;
+        if (mimeType === 'image/jpeg') {
+          output = document.createElement('canvas');
+          output.width = this.canvasElement.width;
+          output.height = this.canvasElement.height;
+          drawArtworkOutput(output, this.canvasElement, matte ?? this.settings.borderColor);
+        }
+        output.toBlob((blob) => {
           if (!blob) {
             reject(new Error('Could not encode the collage.'));
             return;
@@ -1240,9 +1584,16 @@ class CollageCanvas {
    * Get collage data for saving
    */
   getCollageData() {
+    const { showGrid, ...settings } = this.settings;
     return {
+      mode: this.mode || 'collage',
+      ...(this.mode === 'kaleidoscope' ? { kaleidoscope: { ...this.kaleidoscope } } : {}),
+      colorScope: {
+        allImages: this.colorScope?.allImages ?? false,
+        values: { ...(this.colorScope || defaultColorScope()).values },
+      },
       layout: this.layout,
-      settings: this.settings,
+      settings,
       images: this.images.map((img) => ({
         src: img.src,
         rotation: img.rotation,

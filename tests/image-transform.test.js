@@ -9,7 +9,9 @@ const document = {
   getElementById(id) {
     if (!elements.has(id)) elements.set(id, {
       style: {},
+      dataset: {},
       classList: { add() {}, remove() {} },
+      querySelector() { return {}; },
       setAttribute() {},
     });
     return elements.get(id);
@@ -20,11 +22,53 @@ const context = {
   getLayout: (id, width, height) => ({ id, width, height, cells: [] }),
 };
 vm.createContext(context);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/sliders.js'), 'utf8'), context);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/kaleidoscope.js'), 'utf8'), context);
 for (const name of ['canvas', 'transform']) {
   const source = fs.readFileSync(path.join(__dirname, `../src/js/${name}.js`), 'utf8');
   vm.runInContext(`${source}\nglobalThis.${name === 'canvas' ? 'CollageCanvas' : 'ImageTransformEditor'} = ${name === 'canvas' ? 'CollageCanvas' : 'ImageTransformEditor'};`, context);
 }
 const { CollageCanvas, ImageTransformEditor } = context;
+
+test('global colors affect only colors and are inherited by added and replaced images, including zero opacity', async () => {
+  const collage = Object.create(CollageCanvas.prototype);
+  const colors = { brightness: 35, contrast: -12, saturation: 20, opacity: 0 };
+  const original = {
+    src: 'first', ...colors, rotation: 23, zoom: 175,
+    panX: 0.2, panY: -0.3, flip: { x: -1, y: 1 },
+  };
+  const second = { ...original, src: 'second', brightness: -40, opacity: 90, rotation: -42 };
+  Object.assign(collage, {
+    images: [original, second], layout: { id: 'grid_1x2', cells: [{}, {}] },
+    settings: {}, canvasElement: { width: 1200, height: 800 }, render() {},
+    projectVersion: 0,
+  });
+  let changes = 0;
+  collage.onChange = () => { changes++; };
+  collage.setColorScope(true, 0);
+  assert.equal(changes, 1);
+  assert.equal(second.rotation, -42);
+  assert.equal(second.opacity, 0);
+  collage.updateImage(0, 'rotation', 90);
+  assert.equal(second.rotation, -42);
+  collage.addPreparedImages([{ ...original, src: 'third', brightness: 0, opacity: 100 }]);
+  assert.equal(collage.images[2].brightness, 35);
+  assert.equal(collage.images[2].opacity, 0);
+  const previousImage = context.Image;
+  context.Image = class { set src(value) { this.onload(); } };
+  try {
+    assert.equal(await collage.replaceImage(1, 'replacement'), true);
+  } finally {
+    context.Image = previousImage;
+  }
+  assert.equal(collage.images[1].opacity, 0);
+  assert.equal(collage.images[1].rotation, -42);
+  assert.equal(collage.images[1].zoom, 175);
+  const data = collage.getCollageData();
+  assert.equal(data.colorScope.values.opacity, 0);
+  data.colorScope.values.opacity = 100;
+  assert.equal(collage.colorScope.values.opacity, 0);
+});
 
 function createEditor() {
   const image = {
@@ -50,6 +94,7 @@ function createEditor() {
     layout: { cells: [{ x: 0, y: 0, width: 200, height: 120 }] },
     settings: { borderWidth: 0, imageGap: 0 },
     getCanvasPoint: CollageCanvas.prototype.getCanvasPoint,
+    containsCanvasPoint: CollageCanvas.prototype.containsCanvasPoint,
     getInnerCell: CollageCanvas.prototype.getInnerCell,
     getImageGeometry: CollageCanvas.prototype.getImageGeometry,
     fitLayoutToImages: CollageCanvas.prototype.fitLayoutToImages,
@@ -70,6 +115,211 @@ function createEditor() {
 function pointer(id, x, y) {
   return { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, preventDefault() {} };
 }
+
+function createKaleidoscopeEditor(changes = {}) {
+  const fixture = createEditor();
+  fixture.collage.mode = 'kaleidoscope';
+  fixture.collage.kaleidoscope = { ...context.defaultKaleidoscope(), ...changes };
+  fixture.editor.kaleidoscope = true;
+  fixture.editor.original = { ...fixture.collage.kaleidoscope };
+  return fixture;
+}
+
+test('direct kaleidoscope framing batches preview updates and flushes before commit', () => {
+  const { editor, collage } = createKaleidoscopeEditor();
+  const frames = new Map();
+  let nextFrame = 0;
+  let renders = 0;
+  let changes = 0;
+  context.requestAnimationFrame = callback => { frames.set(++nextFrame, callback); return nextFrame; };
+  context.cancelAnimationFrame = id => frames.delete(id);
+  collage.render = () => { renders++; };
+  collage.onChange = () => { changes++; };
+  try {
+    editor.active = false;
+    editor.start(0, true);
+    editor.apply({ zoom: 60, panX: 0.1 });
+    editor.apply({ zoom: 30, panX: 0.2 });
+    assert.equal(frames.size, 1);
+    assert.equal(renders, 0);
+    const [id, callback] = frames.entries().next().value;
+    frames.delete(id);
+    callback();
+    assert.equal(renders, 1);
+    editor.apply({ zoom: 10, panX: 0.3 });
+    assert.equal(collage.kaleidoscope.sourceZoom, 25);
+    editor.finish(true, false);
+    assert.equal(frames.size, 0);
+    assert.equal(renders, 2);
+    assert.equal(changes, 1);
+    assert.equal(collage.kaleidoscope.panX, 0.3);
+  } finally {
+    delete context.requestAnimationFrame;
+    delete context.cancelAnimationFrame;
+  }
+});
+
+test('cancelling a pending direct framing preview restores its original source', () => {
+  const { editor, collage } = createKaleidoscopeEditor();
+  const original = JSON.stringify(collage.kaleidoscope);
+  const frames = new Map();
+  let renders = 0;
+  let changes = 0;
+  context.requestAnimationFrame = callback => { frames.set(1, callback); return 1; };
+  context.cancelAnimationFrame = id => frames.delete(id);
+  collage.render = () => { renders++; };
+  collage.onChange = () => { changes++; };
+  try {
+    editor.active = false;
+    editor.start(0, true);
+    editor.apply({ zoom: 30, panX: 0.4 });
+    editor.finish(false, false);
+    assert.equal(frames.size, 0);
+    assert.equal(JSON.stringify(collage.kaleidoscope), original);
+    assert.equal(renders, 1);
+    assert.equal(changes, 0);
+  } finally {
+    delete context.requestAnimationFrame;
+    delete context.cancelAnimationFrame;
+  }
+});
+
+test('direct framing restores the last rendered source if a preview fails', () => {
+  const { editor, collage } = createKaleidoscopeEditor();
+  const frames = new Map();
+  const original = JSON.stringify(collage.kaleidoscope);
+  let renders = 0;
+  let reported;
+  context.requestAnimationFrame = callback => { frames.set(1, callback); return 1; };
+  context.cancelAnimationFrame = id => frames.delete(id);
+  collage.render = () => { if (!renders++) throw new Error('allocation failed'); };
+  editor.onError = error => { reported = error.message; };
+  try {
+    editor.active = false;
+    editor.start(0, true);
+    editor.apply({ zoom: 30, panX: 0.4 });
+    const callback = frames.get(1);
+    frames.delete(1);
+    callback();
+    assert.equal(JSON.stringify(collage.kaleidoscope), original);
+    assert.equal(reported, 'allocation failed');
+    assert.equal(renders, 2);
+  } finally {
+    delete context.requestAnimationFrame;
+    delete context.cancelAnimationFrame;
+  }
+});
+
+test('kaleidoscope gestures cannot zoom below 25 percent', () => {
+  const { editor, collage } = createKaleidoscopeEditor({ sourceZoom: 30 });
+  const point = { x: 120, y: 58 };
+  editor.applyGesture(editor.gestureState(point), point, 0.1, 0);
+  assert.equal(collage.kaleidoscope.sourceZoom, 25);
+});
+
+test('kaleidoscope crop keeps the touched source point across wedges, flips, zoom and twist', () => {
+  for (const segments of [2, 8]) {
+    for (const index of [0, 1]) {
+      for (const flipX of [false, true]) {
+        for (const flipY of [false, true]) {
+          const { editor, image, collage } = createKaleidoscopeEditor({
+            segments, flipX, flipY, rotation: 23, sourceRotation: -31,
+            sourceZoom: 130, panX: 0.1, panY: -0.1,
+          });
+          const angle = 23 * Math.PI / 180 - Math.PI / 2 + (index + 0.5) * 2 * Math.PI / segments;
+          const point = { x: 100 + 20 * Math.cos(angle), y: 60 + 20 * Math.sin(angle) };
+          const destination = { x: 100 - 25 * Math.cos(angle), y: 60 - 25 * Math.sin(angle) };
+          const start = editor.gestureState(point);
+          const originalImage = JSON.stringify(image);
+          assert.equal(start.wedge.index, index);
+          editor.applyGesture(start, destination, 1.15, 20);
+          const current = collage.kaleidoscope;
+          const source = editor.sourcePoint(destination, start.wedge, current);
+          assert.ok(Math.abs(source.x - (current.panX - 0.5) - start.source.x) < 1e-10);
+          assert.ok(Math.abs(source.y - (current.panY - 0.5) - start.source.y) < 1e-10);
+          assert.equal(current.sourceRotation, index === 1 ? -51 : -11);
+          assert.equal(JSON.stringify(image), originalImage);
+          assert.deepEqual(context.validateKaleidoscope(current), current);
+        }
+      }
+    }
+  }
+});
+
+test('kaleidoscope crop wheel anchors zoom and Done or Cancel owns one transaction', () => {
+  for (const commit of [false, true]) {
+    const { editor, collage } = createKaleidoscopeEditor({ flipX: true, sourceRotation: 25 });
+    const original = JSON.stringify(collage.kaleidoscope);
+    let changes = 0;
+    collage.onChange = () => { changes++; };
+    const event = { clientX: 120, clientY: 40, deltaY: -100, deltaMode: 0, preventDefault() {} };
+    const point = collage.getCanvasPoint(event);
+    const start = editor.gestureState(point);
+    editor.handleWheel(event);
+    const current = collage.kaleidoscope;
+    const source = editor.sourcePoint(point, start.wedge, current);
+    assert.ok(current.sourceZoom > 100);
+    assert.ok(Math.abs(source.x - (current.panX - 0.5) - start.source.x) < 1e-10);
+    assert.ok(Math.abs(source.y - (current.panY - 0.5) - start.source.y) < 1e-10);
+    assert.equal(changes, 0);
+    editor.finish(commit, false);
+    assert.equal(changes, commit ? 1 : 0);
+    assert.equal(JSON.stringify(collage.kaleidoscope) === original, !commit);
+  }
+});
+
+test('kaleidoscope wheel bursts retain their first wedge after crossing a divider', () => {
+  const { editor, collage } = createKaleidoscopeEditor();
+  const anchor = { clientX: 110, clientY: 40 };
+  const event = { clientX: 90, clientY: 40, deltaY: -50, deltaMode: 0, preventDefault() {} };
+  const point = collage.getCanvasPoint(event);
+  const start = editor.gestureState(point, collage.getCanvasPoint(anchor));
+  assert.notEqual(start.wedge.index, editor.wedgeAt(point).index);
+  editor.handleWheel(event, true, anchor);
+  const pattern = collage.kaleidoscope;
+  const source = editor.sourcePoint(point, start.wedge, pattern);
+  assert.ok(Math.abs(source.x - (pattern.panX - 0.5) - start.source.x) < 1e-10);
+  assert.ok(Math.abs(source.y - (pattern.panY - 0.5) - start.source.y) < 1e-10);
+});
+
+test('unmirrored kaleidoscope wedges rotate in the gesture direction', () => {
+  const { editor, collage } = createKaleidoscopeEditor({ mirror: false, flipY: true });
+  const point = { x: 120, y: 58 };
+  const start = editor.gestureState(point);
+  assert.equal(start.wedge.index, 1);
+  editor.applyGesture(start, point, 1, 25);
+  assert.equal(collage.kaleidoscope.sourceRotation, 25);
+});
+
+test('kaleidoscope crop restores framing and reports a rendering failure', () => {
+  const { editor, collage } = createKaleidoscopeEditor();
+  const original = JSON.stringify(collage.kaleidoscope);
+  let renders = 0;
+  let reported;
+  collage.render = () => { if (!renders++) throw new Error('allocation failed'); };
+  editor.onError = error => { reported = error.message; };
+  editor.apply({ zoom: 150 });
+  assert.equal(reported, 'allocation failed');
+  assert.equal(JSON.stringify(collage.kaleidoscope), original);
+  assert.equal(renders, 2);
+});
+
+test('kaleidoscope double clicks do not open a crop toolbar', () => {
+  const { collage } = createKaleidoscopeEditor();
+  let requests = 0;
+  collage.onCropRequest = index => { assert.equal(index, 0); requests++; };
+  const click = (x, y, timeStamp) => ({
+    clientX: x, clientY: y, timeStamp,
+    preventDefault() {}, stopImmediatePropagation() {},
+  });
+  collage.handleCanvasClick = CollageCanvas.prototype.handleCanvasClick;
+  collage.handleCanvasClick(click(110, 50, 100));
+  collage.handleCanvasClick(click(110, 50, 200));
+  assert.equal(requests, 0);
+  collage.handleCanvasClick(click(-10, -10, 300));
+  collage.handleCanvasClick(click(-10, -10, 400));
+  assert.equal(requests, 0);
+});
 
 test('crop distinguishes clicks from drags and multi-touch gestures', () => {
   const { editor } = createEditor();
@@ -225,12 +475,10 @@ test('crop position is included in project data', () => {
   assert.equal(saved.images[0].panY, -0.1);
 });
 
-test('native trackpad gestures change zoom and rotation and can be committed', () => {
+test('anchored crop gestures change zoom and rotation and can be committed', () => {
   const { editor, image } = createEditor();
-  const event = { clientX: 100, clientY: 60, scale: 1.5, rotation: 30, preventDefault() {} };
-  editor.gestureStart(event);
-  editor.gestureChange(event);
-  editor.gestureEnd(event);
+  const point = { x: 100, y: 60 };
+  editor.applyGesture(editor.gestureState(point), point, 1.5, 30);
   editor.finish(true, false);
   assert.equal(image.zoom, 150);
   assert.equal(image.rotation, 30);
@@ -243,6 +491,8 @@ test('adjustment transforms affect the selected image without entering crop mode
   collage.layout.cells.push({ ...collage.layout.cells[0] });
   collage.selectedImageIndex = 1;
   editor.active = false;
+  let changes = 0;
+  collage.onChange = () => { changes++; };
   const panel = document.getElementById('adjustment-panel');
   panel.getAttribute = () => 'false';
   editor.apply({ zoom: 180 });
@@ -254,9 +504,11 @@ test('adjustment transforms affect the selected image without entering crop mode
   assert.equal(image.zoom, 100);
   assert.equal(image.rotation, 0);
   assert.equal(editor.active, false);
+  assert.equal(changes, 3);
   panel.getAttribute = () => 'true';
   editor.rotate(90);
   assert.equal(second.rotation, 120);
+  assert.equal(changes, 3);
 });
 
 test('crop mode exposes its controls and restores the canvas instructions on exit', () => {
@@ -298,6 +550,101 @@ test('export excludes selection indicators and reports encoding failure', async 
   };
   await assert.rejects(CollageCanvas.prototype.exportAsImage.call(collage), /Could not encode/);
   assert.deepEqual(renders, [false, true]);
+});
+
+test('transparent border color becomes white in JPEG without changing the transparent artwork', async t => {
+  const calls = [];
+  const previousCreate = document.createElement;
+  document.createElement = () => ({
+    getContext: () => ({
+      clearRect() {},
+      set fillStyle(value) { calls.push(value); },
+      fillRect(...args) { calls.push(args); },
+      drawImage(source) { calls.push(source); },
+    }),
+    toBlob(callback, mime) { calls.push(mime); callback(null); },
+  });
+  t.after(() => { document.createElement = previousCreate; });
+  const canvas = { width: 600, height: 240 };
+  const collage = {
+    settings: { outerRoundness: 100, borderColor: 'transparent' }, canvasElement: canvas,
+    render(selection = true) { calls.push(selection); },
+  };
+  await assert.rejects(CollageCanvas.prototype.exportAsImage.call(collage, 'oval.jpg', 'image/jpeg'), /Could not encode/);
+  assert.deepEqual(calls, [false, '#ffffff', [0, 0, 600, 240], canvas, 'image/jpeg', true]);
+});
+
+test('PNG previews retain alpha while JPEG previews replace a transparent border color with white', () => {
+  const fills = [];
+  const source = {};
+  const target = {
+    width: 100, height: 100,
+    getContext: () => ({
+      clearRect() { fills.length = 0; },
+      set fillStyle(value) { fills.push(value); },
+      fillRect() {}, drawImage() {},
+    }),
+  };
+  const collage = { canvasElement: source, render() {} };
+  CollageCanvas.prototype.renderExportPreview.call(collage, target, 'transparent');
+  assert.deepEqual(fills, ['#ffffff']);
+  CollageCanvas.prototype.renderExportPreview.call(collage, target);
+  assert.deepEqual(fills, []);
+});
+
+test('transparent borders clear previous artwork without painting an opaque canvas background', () => {
+  const calls = [];
+  const collage = Object.assign(Object.create(CollageCanvas.prototype), {
+    settings: { borderColor: 'transparent', backgroundColor: '#000000', outerRoundness: 0 },
+    canvasElement: { width: 100, height: 100 }, layout: { cells: [] },
+    ctx: { clearRect() { calls.push('clear'); }, fillRect() { calls.push('fill'); } },
+  });
+  collage.render(false);
+  assert.deepEqual(calls, ['clear']);
+  collage.settings.borderColor = '#123456';
+  collage.render(false);
+  assert.deepEqual(calls, ['clear', 'clear', 'fill']);
+});
+
+test('transparent mesh gaps erase artwork inside their clipped section instead of painting a color', () => {
+  const strokes = [];
+  const operations = [];
+  const ctx = {
+    globalCompositeOperation: 'source-over',
+    save() { operations.push(this.globalCompositeOperation); },
+    restore() { this.globalCompositeOperation = operations.pop(); },
+    beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, clip() {}, fillRect() {},
+    stroke() { strokes.push([this.globalCompositeOperation, this.strokeStyle, this.lineWidth]); },
+  };
+  const cell = { x: 0, y: 0, width: 50, height: 100 };
+  const collage = Object.assign(Object.create(CollageCanvas.prototype), {
+    ctx, canvasElement: { width: 100, height: 100 },
+    settings: { borderColor: 'transparent', borderWidth: 10, imageGap: 6, cornerRadius: 0 },
+    layout: { faces: [
+      { owner: 0, points: [{ x: 0, y: 0 }, { x: 0.5, y: 0 }, { x: 0.5, y: 1 }, { x: 0, y: 1 }] },
+      { owner: 1 },
+    ] },
+    images: [{}], drawImage() {},
+  });
+  collage.drawMeshCell(cell, 0, { edges: [
+    { a: { x: 0, y: 0 }, b: { x: 0, y: 1 }, adjacent: [0] },
+    { a: { x: 0.5, y: 0 }, b: { x: 0.5, y: 1 }, adjacent: [0, 1] },
+  ] }, false);
+  assert.deepEqual(strokes, [['destination-out', '#000000', 20], ['destination-out', '#000000', 6]]);
+  assert.equal(ctx.globalCompositeOperation, 'source-over');
+});
+
+test('image batch layout failure rolls back every staged addition', () => {
+  const { CollageCanvas: Canvas, getLayout } = createLayoutContext();
+  const collage = Object.create(Canvas.prototype);
+  Object.assign(collage, {
+    images: Array(19).fill({ src: 'existing' }), layout: getLayout('grid_4x5', 600, 400),
+    canvasElement: { width: 600, height: 400 }, render() {},
+  });
+  const original = { images: collage.images, layout: collage.layout };
+  assert.throws(() => collage.addPreparedImages([{ src: 'one' }, { src: 'two' }]), /at most 20/);
+  assert.equal(collage.images, original.images);
+  assert.equal(collage.layout, original.layout);
 });
 
 test('color adjustment fallback applies each filter in order and preserves alpha', () => {
@@ -414,11 +761,12 @@ test('unsupported canvas sizes restore the previous dimensions and layout', () =
   assert.equal(collage.canvasElement.height, 720);
 });
 
-test('grid is rendered in the editor but never in export rendering', () => {
+test('grid is rendered only in the editor and omitted from project and image exports', () => {
   const calls = [];
   const collage = {
     layout: { cells: [] },
-    settings: { backgroundColor: '#000000', showGrid: true },
+    settings: { backgroundColor: '#000000' },
+    showGrid: true,
     canvasElement: { width: 100, height: 100 },
     ctx: { fillRect() {} },
     drawGrid() { calls.push('grid'); },
@@ -426,9 +774,15 @@ test('grid is rendered in the editor but never in export rendering', () => {
   CollageCanvas.prototype.render.call(collage);
   CollageCanvas.prototype.render.call(collage, false);
   assert.deepEqual(calls, ['grid']);
-  collage.settings.showGrid = false;
+  collage.showGrid = false;
   CollageCanvas.prototype.render.call(collage);
   assert.deepEqual(calls, ['grid']);
+  collage.settings.showGrid = true;
+  collage.images = [];
+  const saved = CollageCanvas.prototype.getCollageData.call(collage);
+  assert.equal(saved.settings.showGrid, undefined);
+  assert.equal(saved.settings.backgroundColor, '#000000');
+  assert.equal(collage.settings.showGrid, true);
 });
 
 test('composition grid divides both canvas dimensions into sixteen equal sections', () => {
@@ -446,6 +800,55 @@ test('composition grid divides both canvas dimensions into sixteen equal section
       ['move', 0, i * 25], ['line', 800, i * 25],
     ]);
   }
+});
+
+test('outer shape interpolates elliptical corners and masks rectangular and mesh hit testing', () => {
+  const { CollageCanvas: Canvas, getLayout, outerShapeContains } = createLayoutContext();
+  for (const [width, height] of [[400, 400], [600, 240], [240, 600]]) {
+    assert.equal(outerShapeContains(width, height, 0, 0, 0), true);
+    assert.equal(outerShapeContains(width, height, 50, 0, 0), false);
+    assert.equal(outerShapeContains(width, height, 50, width / 4, 0), true);
+    for (let angle = 0; angle < Math.PI * 2; angle += 0.1) {
+      const dx = Math.cos(angle) * width / 2;
+      const dy = Math.sin(angle) * height / 2;
+      assert.equal(outerShapeContains(width, height, 100, width / 2 + dx, height / 2 + dy), true);
+      assert.equal(outerShapeContains(width, height, 100, width / 2 + dx * 1.001, height / 2 + dy * 1.001), false);
+    }
+    const collage = Object.create(Canvas.prototype);
+    Object.assign(collage, { settings: { outerRoundness: 100 }, canvasElement: { width, height } });
+    for (const id of ['grid_2x2', 'preset_2_slanted']) {
+      collage.layout = getLayout(id, width, height);
+      assert.equal(collage.getImageAtPoint(1, 1), null);
+      assert.notEqual(collage.getImageAtPoint(width / 2, height / 2), null);
+    }
+  }
+});
+
+test('outer shape sweeps preserve geometry and edits while restoring the mask after rendering errors', () => {
+  const { CollageCanvas: Canvas, getLayout } = createLayoutContext();
+  let depth = 0;
+  const ctx = {
+    clearRect() {}, beginPath() {}, clip() {}, moveTo() {}, lineTo() {}, ellipse() {}, closePath() {},
+    fillRect() {}, stroke() {},
+    save() { depth++; }, restore() { depth--; },
+  };
+  const collage = Object.create(Canvas.prototype);
+  Object.assign(collage, {
+    ctx, settings: { outerRoundness: 0, borderWidth: 15 },
+    canvasElement: { width: 600, height: 240 }, layout: getLayout('grid_2x2', 600, 240),
+    images: [{ zoom: 150, panX: 0.2, rotation: 23, flip: { x: -1, y: 1 }, brightness: 12 }],
+    drawCell() {},
+  });
+  const before = JSON.stringify({ layout: collage.layout, images: collage.images, canvas: collage.canvasElement });
+  for (const value of [25, 50, 100, 0]) {
+    collage.updateSettings('outerRoundness', value);
+    assert.equal(depth, 0);
+    assert.equal(JSON.stringify({ layout: collage.layout, images: collage.images, canvas: collage.canvasElement }), before);
+  }
+  collage.settings.outerRoundness = 100;
+  collage.drawCell = () => { throw new Error('Rendering failed'); };
+  assert.throws(() => collage.render(), /Rendering failed/);
+  assert.equal(depth, 0);
 });
 
 test('the 20-image layout can be selected and recalculated', () => {
@@ -507,6 +910,44 @@ test('rounding keeps the visible inset when a short diagonal edge disappears', (
   assert.ok(arcs.every(args => args.every(Number.isFinite)));
 });
 
+test('shaped slices keep the requested radius where straight edges meet the circular border', () => {
+  const { roundedMeshOutline } = createLayoutContext();
+  const arcs = [];
+  const ctx = { moveTo() {}, lineTo() {}, arc(...args) { arcs.push(args); }, closePath() {} };
+  roundedMeshOutline(ctx, [
+    { x: 0.5, y: 0.5 }, { x: 0.5, y: 0 }, { x: 1, y: 0 },
+  ], 2000, 2000, 84, 84, 54, 100);
+  assert.ok(arcs.length >= 3);
+  assert.ok(arcs.every(arc => arc.every(Number.isFinite) && arc[2] === 54));
+  assert.ok(arcs.some(([x, y]) =>
+    Math.abs(x - (1000 + 42 + 54)) < 1e-6 && Math.abs(Math.hypot(x - 1000, y - 1000) - 862) < 0.5));
+  for (const [x, y, radius, start, end] of arcs) {
+    const sweep = (end - start + 2 * Math.PI) % (2 * Math.PI);
+    for (let i = 0; i <= 8; i++) {
+      const angle = start + sweep * i / 8;
+      const px = x + radius * Math.cos(angle);
+      const py = y + radius * Math.sin(angle);
+      assert.ok(Math.hypot(px - 1000, py - 1000) <= 916 + 1e-6);
+      assert.ok(px >= 1042 - 1e-6);
+      assert.ok(px + py <= 2000 - 42 * Math.SQRT2 + 1e-6);
+    }
+  }
+});
+
+test('large slice radii clamp to fit ellipses and intermediate outer shapes without invalid paths', () => {
+  const { roundedMeshOutline } = createLayoutContext();
+  for (const roundness of [50, 100]) {
+    const arcs = [];
+    const ctx = { moveTo() {}, lineTo() {}, arc(...args) { arcs.push(args); }, closePath() {} };
+    roundedMeshOutline(ctx, [
+      { x: 0.5, y: 0.5 }, { x: 0.5, y: 0 }, { x: 1, y: 0 },
+    ], 1200, 600, 25, 30, 1000, roundness);
+    assert.ok(arcs.length >= 3);
+    assert.ok(arcs.every(arc => arc.every(Number.isFinite) && arc[2] > 0 && arc[2] < 1000));
+    assert.ok(arcs.every(arc => arc[2] === arcs[0][2]));
+  }
+});
+
 test('empty rectangular and angled sections honor corner radius', () => {
   const layoutContext = createLayoutContext();
   const { getLayout, CollageCanvas: Canvas } = layoutContext;
@@ -530,6 +971,16 @@ test('empty rectangular and angled sections honor corner radius', () => {
   collage.layout = getLayout('preset_2_slanted', 400, 400);
   collage.drawMeshCell(collage.layout.cells[0], 0, graphFor(collage.layout.faces), false);
   assert.ok(arcs >= 3);
+  collage.settings.outerRoundness = 100;
+  ctx.arc = () => { arcs++; };
+  for (const id of ['grid_1x2', 'preset_2_slanted']) {
+    arcs = 0;
+    collage.layout = getLayout(id, 400, 400);
+    if (collage.layout.id === 'mesh') {
+      collage.drawMeshCell(collage.layout.cells[0], 0, graphFor(collage.layout.faces), false);
+    } else collage.drawCell(collage.layout.cells[0], 0, false);
+    assert.ok(arcs >= 3);
+  }
 });
 
 test('automatic arrangements fill the canvas exactly for every supported image count', () => {

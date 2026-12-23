@@ -33,10 +33,13 @@ Merge combines neighboring sections with the selected image and discards those n
 
 ## Save and export
 
-- **Save collage** or `Ctrl`/`⌘` + `S`: download an editable `.kollageen` project.
-- **Open collage** or `Ctrl`/`⌘` + `O`: load a project file.
-- **Export** or `Ctrl`/`⌘` + `E`: download PNG or JPEG at the canvas dimensions. JPEG quality range is 70–100%, default 92%.
-- Projects are not automatically saved; project files include image data and may be large.
+- **Save**: choose Project / PNG / JPG, then Download. JPG is selected by default.
+- `Ctrl`/`⌘` + `S`: download an editable `.kollageen` project directly.
+- **Open** or `Ctrl`/`⌘` + `O`: open images or a project file.
+- `Ctrl`/`⌘` + `E`: open Save with JPG selected. JPG always uses maximum quality and the border/gap background color; PNG retains transparency. Both use document dimensions.
+- The filename field shows the complete suggested download name, including date/time, milliseconds and extension. You can edit it; downloads use exactly the displayed name.
+- The crossed **Transparent** border/gap option retains transparency in PNG; JPG replaces it with white.
+- Project files include source image data and may be large. Browser-local recovery is automatic, not a downloaded backup; manage it under **View > Automatic recovery**.
 
 ## Keyboard shortcuts
 

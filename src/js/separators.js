@@ -11,6 +11,14 @@ class SeparatorEditor {
     this.drag = null;
     this.bindHandle(this.center);
     this.canvas.addEventListener('pointerleave', () => this.scheduleHide());
+    this.canvas.addEventListener('keydown', event => {
+      if (event.key !== 'Tab' || event.shiftKey || this.collage.resizeActive || this.collage.transformActive) return;
+      const edge = this.getClippedEdges()[0];
+      if (!edge) return;
+      event.preventDefault();
+      this.show(edge);
+      this.focusFirstHandle();
+    });
     window.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || !this.drag) return;
       event.preventDefault();
@@ -45,9 +53,10 @@ class SeparatorEditor {
     handle.addEventListener('click', event => event.stopPropagation());
   }
 
-  getState() {
+  getState(allowResize = false) {
     const layout = this.collage.layout;
-    if (!layout || layout.cells.length < 2 || this.collage.transformActive || this.collage.resizeActive) return null;
+    if (!layout || layout.cells.length < 2 || this.collage.transformActive ||
+        (this.collage.resizeActive && !allowResize)) return null;
     if (this.state?.source === layout) return this.state;
     if (layout.id !== 'mesh' && !makeEditableLayout(layout, this.canvas.width, this.canvas.height)) {
       console.warn('Separator editing is unavailable because this layout does not tile the canvas.');
@@ -61,13 +70,21 @@ class SeparatorEditor {
     return this.state;
   }
 
+  getClippedEdges() {
+    if (!this.collage.settings.outerRoundness) return [];
+    return (this.getState(true)?.edges || []).filter(edge => edge.hubs.some(point =>
+      !outerShapeContains(this.canvas.width, this.canvas.height, this.collage.settings.outerRoundness,
+        point.x * this.canvas.width, point.y * this.canvas.height)));
+  }
+
   nearest(event) {
     const state = this.getState();
     if (!state) return null;
-    const rect = this.canvas.getBoundingClientRect();
+    const { rect } = canvasScreenMapping(this.canvas);
     if (!rect.width || !rect.height) return null;
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
+    if (x < 0 || y < 0 || x > rect.width || y > rect.height) return null;
     let nearest = null;
     let best = 14;
     for (const edge of state.edges) {
@@ -135,6 +152,10 @@ class SeparatorEditor {
         ? 'Drag along the canvas edge; use arrow keys for precision'
         : 'Drag the junction; use arrow keys for precision';
     });
+    const navigation = this.collage.settings?.outerRoundness
+      ? ' Page Up or Page Down selects another divider.' : '';
+    this.center.title = 'Drag to move the separator; use arrow keys for precision.' + navigation;
+    this.hubs.forEach(button => { button.title += navigation; });
     this.layer.hidden = false;
     this.position();
   }
@@ -176,22 +197,29 @@ class SeparatorEditor {
     this.guide.hidden = true;
   }
 
-  boundaryAxes(point) {
-    return {
+  boundaryAxes(point, movement = null) {
+    const boundary = {
       x: Math.abs(point.x) <= SEPARATOR_EPSILON || Math.abs(point.x - 1) <= SEPARATOR_EPSILON,
       y: Math.abs(point.y) <= SEPARATOR_EPSILON || Math.abs(point.y - 1) <= SEPARATOR_EPSILON,
     };
+    if (boundary.x && boundary.y && movement) {
+      const inwardX = movement.x * (point.x < 0.5 ? 1 : -1);
+      const inwardY = movement.y * (point.y < 0.5 ? 1 : -1);
+      if (inwardX > 0 && inwardX >= inwardY) boundary.x = false;
+      else if (inwardY > 0) boundary.y = false;
+    }
+    return boundary;
   }
 
   position() {
     if (!this.selected) return;
-    const rect = this.canvas.getBoundingClientRect();
+    const mapping = canvasScreenMapping(this.canvas);
     const parent = this.layer.parentElement.getBoundingClientRect();
     const { a, b, hubs } = this.selected;
-    const screen = point => ({
-      x: rect.left - parent.left + point.x * rect.width,
-      y: rect.top - parent.top + point.y * rect.height,
-    });
+    const screen = point => {
+      const client = mapping.toClient({ x: point.x * this.canvas.width, y: point.y * this.canvas.height });
+      return { x: client.x - parent.left, y: client.y - parent.top };
+    };
     const start = screen(a);
     const end = screen(b);
     const dx = end.x - start.x;
@@ -199,23 +227,15 @@ class SeparatorEditor {
     const length = Math.hypot(dx, dy) || 1;
     this.layer.dataset.orientation = Math.abs(dy) >= Math.abs(dx) ? 'vertical' : 'horizontal';
     const actualHubs = hubs.map(screen);
-    const projections = actualHubs.map(point => ((point.x - start.x) * dx + (point.y - start.y) * dy) / length);
-    const separated = projections.slice();
-    for (let i = 1; i < separated.length; i++) separated[i] = Math.max(separated[i], separated[i - 1] + 42);
-    const offset = separated.length ? (separated[separated.length - 1] - projections[projections.length - 1]) / 2 : 0;
-    const displayHubs = actualHubs.map((point, index) => ({
-      x: point.x + (separated[index] - projections[index] - offset) * dx / length,
-      y: point.y + (separated[index] - projections[index] - offset) * dy / length,
-    }));
     const midpoint = screen(separatorPointAt({ a, b }, 0.5));
     const center = { ...midpoint };
-    if (displayHubs.some(point => Math.hypot(point.x - center.x, point.y - center.y) < 38)) {
+    if (actualHubs.some(point => Math.hypot(point.x - center.x, point.y - center.y) < 38)) {
       center.x -= 36 * dy / length;
       center.y += 36 * dx / length;
     }
     const handles = [this.center, ...this.hubs];
     const actual = [midpoint, ...actualHubs];
-    const display = [center, ...displayHubs];
+    const display = [center, ...actualHubs];
     while (this.lines.children.length < handles.length) {
       this.lines.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'line'));
     }
@@ -282,8 +302,12 @@ class SeparatorEditor {
     const drag = this.drag;
     const { edge, rect, hub } = drag;
     const vertical = Math.abs((edge.b.y - edge.a.y) * rect.height) >= Math.abs((edge.b.x - edge.a.x) * rect.width);
-    const boundary = hub ? this.boundaryAxes(hub) : { x: !vertical, y: vertical };
+    const boundary = hub ? this.boundaryAxes(hub, { x: dx, y: dy }) : { x: !vertical, y: vertical };
     let movement = { x: boundary.x ? 0 : dx / rect.width, y: boundary.y ? 0 : dy / rect.height };
+    if (hub && boundary.x !== boundary.y) {
+      const axis = boundary.x ? 'y' : 'x';
+      movement[axis] = Math.max(-hub[axis], Math.min(1 - hub[axis], movement[axis]));
+    }
     const unsnapped = { ...movement };
     const anchor = hub || separatorPointAt(edge, 0.5);
     let guide = null;
@@ -313,8 +337,28 @@ class SeparatorEditor {
     }
     const candidate = factor => {
       const delta = { x: movement.x * factor, y: movement.y * factor };
-      return hub ? separatorMoveHub(drag.mesh.faces, hub, delta, edge) :
-        separatorMoveConstrained(drag.mesh.faces, edge, delta);
+      if (!hub) return separatorMoveConstrained(drag.mesh.faces, edge, delta);
+      if (boundary.x !== boundary.y) {
+        const axis = boundary.x ? 'y' : 'x';
+        const direction = Math.sign(delta[axis]);
+        if (direction) {
+          drag.boundarySupports ??= {};
+          if (!(direction in drag.boundarySupports)) {
+            drag.boundarySupports[direction] = separatorBoundaryHubSupport(drag.mesh.faces, hub, edge, direction);
+          }
+          const support = drag.boundarySupports[direction];
+          if (support) {
+            if ((hub[axis] + delta[axis] - support.anchor) * direction > SEPARATOR_EPSILON) return null;
+            const atCorner = [0, 1].some(value => Math.abs(hub[axis] + delta[axis] - value) <= SEPARATOR_EPSILON);
+            const moved = separatorMoveConnectedHub(drag.mesh.faces, support, delta, atCorner);
+            if (moved) return moved;
+          }
+        }
+      }
+      const faces = separatorMoveHub(drag.mesh.faces, hub, delta, edge);
+      if (faces) return faces;
+      if (!('hubSupport' in drag)) drag.hubSupport = separatorConnectedHubSupport(drag.mesh.faces, hub, edge);
+      return drag.hubSupport ? separatorMoveConnectedHub(drag.mesh.faces, drag.hubSupport, delta) : null;
     };
     let faces = Math.hypot(movement.x, movement.y) > SEPARATOR_EPSILON ? candidate(1) : null;
     if (!faces && (movement.x !== unsnapped.x || movement.y !== unsnapped.y)) {
@@ -349,24 +393,38 @@ class SeparatorEditor {
           movement: { x: target.x * valid, y: target.y * valid },
         };
       };
-      let projected = null;
+      const projections = [];
       let best = null;
       if (snapping && hub && !boundary.x && !boundary.y) {
         if (!('hubRegion' in drag)) {
           drag.hubRegion = separatorHubMovementRegion(drag.mesh.faces, hub, edge, rect.width, rect.height);
         }
-        projected = separatorProjectMovement(drag.hubRegion, {
-          x: desired.x * rect.width, y: desired.y * rect.height,
-        });
-        if (projected) {
+        const regions = [drag.hubRegion];
+        if (drag.hubSupport) {
+          if (!('connectedHubRegion' in drag)) {
+            drag.connectedHubRegion = separatorHubMovementRegion(
+              drag.mesh.faces, hub, edge, rect.width, rect.height, drag.hubSupport,
+            );
+          }
+          regions.push(drag.connectedHubRegion);
+        }
+        for (const region of regions) {
+          const projected = separatorProjectMovement(region, {
+            x: desired.x * rect.width, y: desired.y * rect.height,
+          });
+          if (!projected) continue;
+          projections.push(projected);
           movement = { x: projected.x / rect.width, y: projected.y / rect.height };
           const next = candidate(1);
-          if (next) best = { faces: next, movement };
+          if (next && (!best || Math.hypot(projected.x - desired.x * rect.width, projected.y - desired.y * rect.height) <
+              Math.hypot((best.movement.x - desired.x) * rect.width, (best.movement.y - desired.y) * rect.height))) {
+            best = { faces: next, movement };
+          }
         }
       }
       if (!best) {
         best = clamp(desired, true);
-        if (projected) {
+        for (const projected of projections) {
           const alternative = clamp({ x: projected.x / rect.width, y: projected.y / rect.height }, true);
           const distance = result => Math.hypot(
             (result.movement.x - desired.x) * rect.width,
@@ -417,6 +475,10 @@ class SeparatorEditor {
       this.guide.style.top = `${rect.top - parent.top + (x ? 0 : guide.value * rect.height)}px`;
       this.guide.style.width = `${x ? 0 : rect.width}px`;
       this.guide.style.height = `${x ? rect.height : 0}px`;
+      this.guide.style.maskImage = outerShapeMask(rect.width, rect.height, this.collage.settings?.outerRoundness, {
+        x: x ? guide.value * rect.width : 0, y: x ? 0 : guide.value * rect.height,
+        width: x ? 1 : rect.width, height: x ? rect.height : 1,
+      });
     }
   }
 
@@ -469,6 +531,18 @@ class SeparatorEditor {
 
   handleKeydown(event) {
     if (!this.selected || this.drag) return;
+    if (event.key === 'PageUp' || event.key === 'PageDown') {
+      const edges = this.getClippedEdges();
+      if (!edges.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const index = edges.findIndex(edge => edge.index === this.selected.index);
+      const step = event.key === 'PageDown' ? 1 : -1;
+      const next = index < 0 ? (step > 0 ? 0 : edges.length - 1) : (index + step + edges.length) % edges.length;
+      this.show(edges[next]);
+      this.focusFirstHandle();
+      return;
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
@@ -483,7 +557,7 @@ class SeparatorEditor {
     const rect = this.canvas.getBoundingClientRect();
     const hub = event.currentTarget === this.center ? null : this.selected.hubs[Number(event.currentTarget.dataset.hub)];
     if (hub) {
-      const boundary = this.boundaryAxes(hub);
+      const boundary = this.boundaryAxes(hub, { x: dx, y: dy });
       if (boundary.x) dx = 0;
       if (boundary.y) dy = 0;
     } else {

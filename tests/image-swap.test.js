@@ -43,6 +43,7 @@ function createFixture() {
     clearTimeout(id) { timers.delete(id); },
   };
   vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/canvas.js'), 'utf8'), context);
   const source = fs.readFileSync(path.join(__dirname, '../src/js/swap.js'), 'utf8');
   vm.runInContext(`${source}\nglobalThis.ImageSwapController = ImageSwapController;`, context);
   const layout = {
