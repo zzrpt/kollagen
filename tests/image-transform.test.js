@@ -542,36 +542,87 @@ test('removing a hovered image preserves the selection of a later image', () => 
   assert.equal(collage.selectedImageIndex, 1);
 });
 
-test('export excludes selection indicators and reports encoding failure', async () => {
+test('export excludes selection indicators and reports encoding failure', async t => {
   const renders = [];
+  const previousCreate = document.createElement;
+  document.createElement = () => ({ toBlob(callback) { callback(null); } });
+  t.after(() => { document.createElement = previousCreate; });
   const collage = {
-    render(showSelection = true) { renders.push(showSelection); },
-    canvasElement: { toBlob(callback) { callback(null); } },
+    renderToCanvas(target, showSelection, matte) {
+      renders.push([target.width, target.height, showSelection, matte]);
+    },
+    canvasElement: { width: 4000, height: 2000 },
   };
   await assert.rejects(CollageCanvas.prototype.exportAsImage.call(collage), /Could not encode/);
-  assert.deepEqual(renders, [false, true]);
+  assert.deepEqual(renders, [[4000, 2000, false, null]]);
 });
 
-test('transparent border color becomes white in JPEG without changing the transparent artwork', async t => {
+test('export rendering scales artwork directly and restores the editing context on failure', () => {
+  const calls = [];
+  const original = {};
+  const ctx = {
+    save() { calls.push('save'); },
+    restore() { calls.push('restore'); },
+    scale(x, y) { calls.push(['scale', x, y]); },
+    fillRect(...args) { calls.push(['matte', ...args]); },
+  };
+  const collage = {
+    canvasElement: { width: 1000, height: 500 }, ctx: original,
+    render(selection) {
+      assert.equal(this.ctx, ctx);
+      assert.equal(this.renderScale, 4);
+      assert.equal(selection, false);
+    },
+  };
+  const target = { width: 4000, height: 2000, getContext: () => ctx };
+  CollageCanvas.prototype.renderToCanvas.call(collage, target, false, 'transparent');
+  assert.deepEqual(calls, ['save', ['scale', 4, 4], ['matte', 0, 0, 1000, 500], 'restore']);
+  assert.equal(ctx.fillStyle, '#ffffff');
+  assert.equal(collage.ctx, original);
+  collage.render = () => { throw new Error('render failed'); };
+  assert.throws(() => CollageCanvas.prototype.renderToCanvas.call(collage, target), /render failed/);
+  assert.equal(collage.ctx, original);
+  assert.equal(collage.renderingTarget, undefined);
+});
+
+test('large legacy canvases render the live view at a bounded size without resizing the document', t => {
+  const previousCreate = document.createElement;
+  document.createElement = () => ({});
+  t.after(() => { document.createElement = previousCreate; });
+  const calls = [];
+  const collage = {
+    layout: { cells: [] },
+    canvasElement: { width: 4000, height: 2000 },
+    ctx: {
+      clearRect(...args) { calls.push(['clear', ...args]); },
+      drawImage(...args) { calls.push(['draw', ...args.slice(1)]); },
+    },
+    renderToCanvas(target, selection) {
+      assert.equal(target.width, 1600);
+      assert.equal(target.height, 800);
+      assert.equal(selection, true);
+    },
+  };
+  CollageCanvas.prototype.render.call(collage);
+  assert.deepEqual(calls, [['clear', 0, 0, 4000, 2000], ['draw', 0, 0, 4000, 2000]]);
+  assert.equal(collage.canvasElement.width, 4000);
+  assert.equal(collage.canvasElement.height, 2000);
+});
+
+test('JPEG export uses the transparent border color as its matte without changing the artwork', async t => {
   const calls = [];
   const previousCreate = document.createElement;
   document.createElement = () => ({
-    getContext: () => ({
-      clearRect() {},
-      set fillStyle(value) { calls.push(value); },
-      fillRect(...args) { calls.push(args); },
-      drawImage(source) { calls.push(source); },
-    }),
     toBlob(callback, mime) { calls.push(mime); callback(null); },
   });
   t.after(() => { document.createElement = previousCreate; });
   const canvas = { width: 600, height: 240 };
   const collage = {
     settings: { outerRoundness: 100, borderColor: 'transparent' }, canvasElement: canvas,
-    render(selection = true) { calls.push(selection); },
+    renderToCanvas(target, selection, matte) { calls.push([target.width, target.height, selection, matte]); },
   };
   await assert.rejects(CollageCanvas.prototype.exportAsImage.call(collage, 'oval.jpg', 'image/jpeg'), /Could not encode/);
-  assert.deepEqual(calls, [false, '#ffffff', [0, 0, 600, 240], canvas, 'image/jpeg', true]);
+  assert.deepEqual(calls, [[600, 240, false, 'transparent'], 'image/jpeg']);
 });
 
 test('PNG previews retain alpha while JPEG previews replace a transparent border color with white', () => {

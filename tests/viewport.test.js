@@ -5,6 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 function fixture() {
+  const handlers = { window: {}, workspace: {} };
   const outputs = [{}, {}];
   const buttons = ['out', 'in', 'fit', 'out', 'in', 'fit'].map(action => ({
     dataset: { viewAction: action }, addEventListener() {},
@@ -12,7 +13,7 @@ function fixture() {
   const captures = new Set();
   const workspace = {
     getBoundingClientRect: () => ({ left: 30, top: 70, right: 630, bottom: 470, width: 600, height: 400 }),
-    addEventListener() {}, contains: () => true,
+    addEventListener(name, callback) { handlers.workspace[name] = callback; }, contains: () => true,
     setPointerCapture(id) { captures.add(id); },
     hasPointerCapture: id => captures.has(id),
     releasePointerCapture(id) { captures.delete(id); },
@@ -20,6 +21,10 @@ function fixture() {
   };
   const canvas = {
     parentElement: workspace, width: 2000, height: 1200, style: {},
+    attributes: { 'aria-label': 'Edit artwork', title: 'Edit artwork' },
+    getAttribute(name) { return this.attributes[name] ?? null; },
+    setAttribute(name, value) { this.attributes[name] = value; },
+    removeAttribute(name) { delete this.attributes[name]; },
     getBoundingClientRect() {
       const values = this.style.transform?.match(/translate\(([-.\d]+)px, ([-.\d]+)px\) scale\(([-.\d]+)\)/);
       const [, x, y, scale] = values ? values.map(Number) : [0, 0, 0, 1];
@@ -31,7 +36,7 @@ function fixture() {
     },
   };
   const context = vm.createContext({
-    window: { addEventListener() {} },
+    window: { addEventListener(name, callback) { handlers.window[name] = callback; } },
     document: { querySelectorAll: selector => selector === '[data-view-value]' ? outputs : buttons },
   });
   for (const name of ['canvas', 'viewport']) {
@@ -63,7 +68,7 @@ function fixture() {
     stopImmediatePropagation() { this.stopped = true; },
     ...extra,
   });
-  return { viewport, collage, canvas, workspace, crop, resize, swap, outputs, buttons, event, api };
+  return { viewport, collage, canvas, workspace, crop, resize, swap, outputs, buttons, event, api, handlers };
 }
 
 test('zoom anchors canvas pixels, synchronizes controls and leaves project data unchanged', () => {
@@ -91,6 +96,169 @@ test('zoom anchors canvas pixels, synchronizes controls and leaves project data 
   assert.equal(viewport.x, 0);
   assert.equal(viewport.y, 0);
   assert.equal(JSON.stringify(collage.getCollageData()), project);
+});
+
+test('immersive view covers the workspace, follows resizing while snapped, and restores the previous view', () => {
+  const { viewport, canvas, workspace, collage } = fixture();
+  const project = JSON.stringify(collage.getCollageData());
+  viewport.zoomAt(1.5, viewport.center());
+  const before = { scale: viewport.scale, x: viewport.x, y: viewport.y };
+  viewport.setImmersive(true);
+  const rect = canvas.getBoundingClientRect();
+  const space = workspace.getBoundingClientRect();
+  assert.ok(rect.width >= space.width);
+  assert.ok(rect.height >= space.height);
+  assert.ok(Math.abs(rect.width / rect.height - 5 / 3) < 1e-8);
+  assert.equal(viewport.immersiveSnapped, true);
+  viewport.resizeView();
+  assert.equal(viewport.immersiveSnapped, true);
+  viewport.zoomAt(2, viewport.center());
+  assert.equal(viewport.immersiveSnapped, false);
+  viewport.setImmersive(false);
+  assert.equal(viewport.scale, before.scale);
+  assert.equal(viewport.x, before.x);
+  assert.equal(viewport.y, before.y);
+  assert.equal(JSON.stringify(collage.getCollageData()), project);
+});
+
+test('immersive cover handles aspect ratios that require more than the normal maximum zoom', () => {
+  const { viewport, canvas } = fixture();
+  canvas.getBoundingClientRect = function() {
+    const values = this.style.transform.match(/translate\(([-.\d]+)px, ([-.\d]+)px\) scale\(([-.\d]+)\)/);
+    const [, x, y, scale] = values.map(Number);
+    const width = 5 * scale, height = 300 * scale;
+    const left = 330 + x - width / 2, top = 270 + y - height / 2;
+    return { left, top, width, height, right: left + width, bottom: top + height };
+  };
+  viewport.setImmersive(true);
+  assert.equal(viewport.scale, 120);
+  assert.ok(canvas.getBoundingClientRect().width >= 600);
+  viewport.zoomAt(1000, viewport.center());
+  assert.equal(viewport.scale, 120);
+  viewport.setImmersive(false);
+  assert.equal(viewport.scale, 1);
+});
+
+test('view mode pans and pinches artwork without triggering Kaleidoscope source gestures', () => {
+  const { viewport, collage, crop, event } = fixture();
+  collage.mode = 'kaleidoscope';
+  crop.active = true;
+  viewport.setPanMode(true);
+  const down = event(1, 330, 270);
+  viewport.pointerDown(down);
+  assert.equal(down.prevented, true);
+  assert.equal(viewport.gesture.owner, 'pan');
+  assert.equal(viewport.suppressClick, true);
+  viewport.pointerMove(event(1, 360, 290));
+  assert.equal(viewport.x, 30);
+  assert.equal(viewport.y, 20);
+  viewport.pointerDown(event(2, 400, 270));
+  assert.equal(viewport.gesture.owner, 'view');
+  viewport.pointerMove(event(2, 450, 270));
+  assert.equal(crop.gestures.length, 0);
+  viewport.setPanMode(false);
+  assert.equal(viewport.panMode, false);
+});
+
+test('three-finger artwork drags adjust once and block remaining fingers until release', () => {
+  const { viewport, event } = fixture();
+  const updates = [], finishes = [];
+  viewport.options.adjustment = {
+    start: () => true,
+    update: distance => updates.push(distance),
+    finish: commit => finishes.push(commit),
+  };
+  for (let id = 1; id <= 3; id++) viewport.pointerDown(event(id, 180 + id * 40, 220));
+  assert.equal(viewport.gesture.owner, 'adjustment');
+  for (let id = 1; id <= 3; id++) viewport.pointerMove(event(id, 180 + id * 40, 172));
+  assert.equal(updates.at(-1), -48);
+  viewport.pointerUp(event(1, 220, 172), false);
+  viewport.pointerMove(event(2, 260, 100));
+  assert.deepEqual(finishes, [true]);
+  assert.equal(updates.at(-1), -48);
+  viewport.pointerUp(event(2, 260, 100), false);
+  viewport.pointerUp(event(3, 300, 172), false);
+  assert.equal(viewport.blocked, false);
+});
+
+test('three-finger adjustment cancels on interruption and is unavailable in View mode', () => {
+  const { viewport, event } = fixture();
+  const finishes = [];
+  let starts = 0;
+  viewport.options.adjustment = {
+    start: () => { starts++; return true; }, update() {}, finish: commit => finishes.push(commit),
+  };
+  for (let id = 1; id <= 3; id++) viewport.pointerDown(event(id, 180 + id * 40, 220));
+  viewport.pointerUp(event(1, 220, 220), true);
+  assert.deepEqual(finishes, [false]);
+  viewport.setPanMode(true);
+  for (let id = 1; id <= 3; id++) viewport.pointerDown(event(id, 180 + id * 40, 220));
+  assert.equal(starts, 1);
+});
+
+test('a third finger can replace a small provisional pinch without changing the canvas view', () => {
+  const { viewport, event } = fixture();
+  viewport.options.adjustment = { start: () => true, update() {}, finish() {} };
+  viewport.pointerDown(event(1, 220, 220));
+  viewport.pointerDown(event(2, 300, 220));
+  viewport.pointerMove(event(2, 309, 220));
+  assert.notEqual(viewport.scale, 1);
+  viewport.pointerDown(event(3, 380, 220));
+  assert.equal(viewport.gesture.owner, 'adjustment');
+  assert.equal(viewport.scale, 1);
+  assert.equal(viewport.x, 0);
+  assert.equal(viewport.y, 0);
+});
+
+test('a fourth finger cancels adjustment and a touch outside the artwork cannot start it', () => {
+  const { viewport, event } = fixture();
+  const finishes = [];
+  let starts = 0;
+  viewport.options.adjustment = {
+    start: () => { starts++; return true; }, update() {}, finish: commit => finishes.push(commit),
+  };
+  for (let id = 1; id <= 3; id++) viewport.pointerDown(event(id, 180 + id * 40, 220));
+  viewport.pointerDown(event(4, 360, 220));
+  assert.deepEqual(finishes, [false]);
+  viewport.cancel();
+  viewport.pointerDown(event(1, 35, 100));
+  viewport.pointerDown(event(2, 220, 220));
+  viewport.pointerDown(event(3, 300, 220));
+  assert.equal(starts, 1);
+});
+
+test('view mode owns wheel, native pinch, clicks and canvas keys while preserving crop edits', () => {
+  const { viewport, collage, canvas, crop, event, handlers } = fixture();
+  collage.mode = 'kaleidoscope';
+  crop.active = true;
+  const original = JSON.stringify(collage.getCollageData());
+  viewport.setPanMode(true);
+  assert.match(canvas.getAttribute('aria-label'), /Canvas view mode/);
+  const wheel = event(1, 330, 220, { deltaY: -100, deltaMode: 0, timeStamp: 10 });
+  viewport.wheel(wheel);
+  assert.ok(viewport.scale > 1);
+  assert.equal(crop.wheels.length, 0);
+  viewport.nativeGesture(event(0, 330, 220, { type: 'gesturestart' }));
+  assert.equal(viewport.native.owner, 'view');
+  viewport.nativeGesture(event(0, 330, 220, { type: 'gesturechange', scale: 2 }));
+  viewport.nativeGesture(event(0, 330, 220, { type: 'gestureend' }));
+  assert.equal(crop.gestures.length, 0);
+  const click = event(0, 330, 220, { target: canvas, detail: 0 });
+  handlers.workspace.click(click);
+  assert.equal(click.prevented, true);
+  const key = event(0, 0, 0, { target: canvas, key: 'ArrowRight' });
+  const before = viewport.x;
+  handlers.window.keydown(key);
+  assert.equal(key.prevented, true);
+  assert.equal(viewport.x, before + 20);
+  viewport.setImmersive(true);
+  viewport.setImmersive(false);
+  assert.equal(viewport.panMode, true);
+  viewport.setPanMode(false);
+  assert.equal(canvas.getAttribute('aria-label'), 'Edit artwork');
+  assert.equal(JSON.stringify(collage.getCollageData()), original);
+  viewport.wheel(event(1, 330, 220, { deltaY: -100, deltaMode: 0, timeStamp: 500 }));
+  assert.equal(crop.wheels.length, 1);
 });
 
 test('matching a resize preview preserves its rectangle within view limits', () => {

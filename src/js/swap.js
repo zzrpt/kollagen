@@ -62,7 +62,7 @@ class ImageSwapController {
   }
 
   beginDrag(kind, id, point) {
-    if (this.collage.mode === 'kaleidoscope') return false;
+    if (this.collage.mode === 'kaleidoscope' || this.collage.viewport?.panMode) return false;
     const menu = document.getElementById('floating-menu');
     if (this.drag || this.collage.transformActive || this.collage.resizeActive ||
         menu?.getAttribute('aria-hidden') === 'false') return false;

@@ -323,15 +323,20 @@ function renderKaleidoscope(collage) {
   const { width, height } = collage.canvasElement;
   const pattern = collage.kaleidoscope;
   const radius = Math.hypot(width, height) / 2;
-  const texture = kaleidoscopeTexture(collage, radius);
+  const scale = collage.renderScale || 1;
+  const texture = kaleidoscopeTexture(collage, radius * scale);
   const buffer = collage.patternBuffer || (collage.patternBuffer = document.createElement('canvas'));
-  if (buffer.width !== width || buffer.height !== height) {
-    buffer.width = width;
-    buffer.height = height;
+  const bufferWidth = Math.max(1, Math.round(width * scale));
+  const bufferHeight = Math.max(1, Math.round(height * scale));
+  if (buffer.width !== bufferWidth || buffer.height !== bufferHeight) {
+    buffer.width = bufferWidth;
+    buffer.height = bufferHeight;
   }
   const ctx = buffer.getContext('2d');
   if (!ctx) throw new Error('Could not allocate the Kaleidoscope preview.');
-  ctx.clearRect(0, 0, width, height);
+  ctx.clearRect(0, 0, bufferWidth, bufferHeight);
+  ctx.save();
+  ctx.scale(bufferWidth / width, bufferHeight / height);
   ctx.fillStyle = collage.settings.borderColor;
   ctx.fillRect(0, 0, width, height);
   const step = 2 * Math.PI / pattern.segments;
@@ -373,12 +378,13 @@ function renderKaleidoscope(collage) {
     drawKaleidoscopeSource(ctx, texture, radius, pattern);
     ctx.restore();
   }
+  ctx.restore();
   const target = collage.ctx;
   target.fillStyle = collage.settings.borderColor;
   target.fillRect(0, 0, width, height);
   target.save();
   target.globalAlpha = collage.images[0].opacity / 100;
-  target.drawImage(buffer, 0, 0);
+  target.drawImage(buffer, 0, 0, width, height);
   target.restore();
   const border = collage.getOuterBorderWidth();
   if (border > 0) {

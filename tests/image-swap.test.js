@@ -144,6 +144,17 @@ test('a click, an invalid drop, and interrupted or disabled drags do not swap', 
   assert.equal(controller.drag, null);
 });
 
+test('view mode prevents touch holds and pointer drags from starting image swaps', () => {
+  const { controller, collage } = createFixture();
+  collage.viewport = { panMode: true };
+  controller.pointerDown(pointer(25, 50));
+  controller.touchStart(touchEvent([touch(25, 50)]));
+  assert.equal(controller.drag, null);
+  collage.viewport.panMode = false;
+  controller.pointerDown(pointer(25, 50));
+  assert.ok(controller.drag);
+});
+
 test('a touch hold enables dragging while taps, early movement and pinch remain available', () => {
   const { controller, collage, fireHold, preview } = createFixture();
   const [first, second] = collage.images;

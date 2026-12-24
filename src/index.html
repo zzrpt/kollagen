@@ -152,6 +152,7 @@
     <main class="editor-main" id="editor-main" role="main">
       <div class="canvas-wrapper">
         <canvas id="collage-canvas" class="collage-canvas" tabindex="0" aria-label="Collage canvas. Click an image to select it, double-click to crop, or drag it onto another to swap. On touch screens, double-tap to crop, hold before dragging, or tap with two fingers to undo. Use arrow keys to select an image, Enter to focus its edit button, C to crop, or G to toggle the grid." title="Double-click an image to crop; drag it onto another to swap. Press G to toggle the grid."></canvas>
+        <div id="canvas-adjustment-feedback" class="canvas-adjustment-feedback" aria-hidden="true" hidden></div>
         <div id="source-framing-hint" class="source-framing-hint" role="status" hidden>
           <span>Drag to move · Pinch to zoom · Twist to rotate</span>
           <button type="button" id="source-framing-hint-dismiss" aria-label="Dismiss source framing tip" title="Dismiss tip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
@@ -173,6 +174,14 @@
           <button type="button" data-view-action="in" aria-label="Zoom canvas in" title="Zoom canvas in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
           <button type="button" data-view-action="fit" data-view-value aria-label="Canvas zoom 100%. Fit canvas to workspace" title="Fit canvas to workspace">100%</button>
           <button type="button" data-view-action="out" aria-label="Zoom canvas out" title="Zoom canvas out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+          <button type="button" id="canvas-mode-toggle" role="switch" aria-label="View mode" aria-checked="false" aria-keyshortcuts="V" title="Edit mode · Switch to view mode (V)">
+            <svg class="canvas-mode-edit-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>
+            <svg class="canvas-mode-view-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+          </button>
+          <button type="button" id="immersive-toggle" aria-label="Enter immersive mode" aria-pressed="false" aria-keyshortcuts="I" title="Enter immersive mode (I)">
+            <svg class="immersive-enter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5m13-5v5h-5"/></svg>
+            <svg class="immersive-exit-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h5V3m13 5h-5V3M8 21v-5H3m13 5v-5h5"/></svg>
+          </button>
         </div>
       </div>
       <input type="file" id="add-image-input" accept="image/*" hidden>
@@ -263,19 +272,19 @@
             </div>
             <div class="canvas-size-actions">
               <label class="canvas-preset-field" for="canvas-preset">Preset
-              <select id="canvas-preset" class="canvas-field-control" title="Choose a size preset">
-                <option value="square-hd" selected>Square (2000 × 2000) HD</option>
-                <option value="square-print">Square (4000 × 4000) Print</option>
-                <option value="mobile-portrait">Mobile (1206 × 2622) Portrait</option>
-                <option value="mobile-landscape">Mobile (2622 × 1206) Landscape</option>
-                <option value="print-a4-landscape-300">Print (A4) Landscape · 300 ppi</option>
-                <option value="print-a4-300">Print (A4) Portrait · 300 ppi</option>
+              <select id="canvas-preset" class="canvas-field-control" title="Choose a canvas shape">
+                <option value="square-edit" selected>Square</option>
+                <option value="mobile-edit-portrait">Mobile · Portrait</option>
+                <option value="mobile-edit-landscape">Mobile · Landscape</option>
+                <option value="a4-edit-portrait">A4 · Portrait</option>
+                <option value="a4-edit-landscape">A4 · Landscape</option>
                 <option id="canvas-legacy-preset" value="" disabled hidden></option>
                 <option value="custom">Custom size</option>
               </select>
               </label>
               <button id="canvas-swap" class="btn btn-icon" type="button" aria-label="Swap width and height" title="Swap width and height"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4M4 7h16M8 21l-4-4 4-4m12 4H4"/></svg></button>
             </div>
+            <p class="save-hint">Editing size controls the shape and spacing. Choose image resolution when saving.</p>
             <p id="resize-error" class="resize-error" role="alert" hidden></p>
           </form>
         </section>
@@ -341,7 +350,7 @@
 
     <div class="crop-frame" id="crop-frame" aria-hidden="true"><div class="crop-grid"></div></div>
     <div class="crop-toolbar" id="crop-panel" aria-hidden="true" role="group" aria-label="Crop controls">
-      <div class="crop-instructions"><strong>Crop image</strong><span class="crop-help-full">Drag to move · Scroll or pinch to zoom · Twist to rotate</span><span class="crop-help-compact" aria-hidden="true">Drag · Pinch · Twist</span></div>
+      <div class="crop-instructions"><strong>Crop image</strong><span class="crop-help-full">Drag to move · Scroll or pinch to zoom · Twist to rotate</span><span class="crop-help-compact" aria-hidden="true">Drag · Pinch · Twist</span><span class="crop-help-view">View mode · Drag to pan the canvas</span></div>
       <button type="button" class="btn btn-secondary" id="crop-cancel" title="Cancel crop and discard changes">Cancel</button>
       <button type="button" class="btn btn-primary" id="crop-done" title="Keep crop changes">Done</button>
     </div>
@@ -495,12 +504,22 @@
           <button type="button" class="btn btn-secondary" data-save-format="jpeg" aria-pressed="true" aria-describedby="save-format-hint" title="JPG image">JPG<span>Image</span></button>
         </div>
         <p class="save-hint" id="save-format-hint">Flattened image using your border and gap color (white when transparent); edits cannot be restored.</p>
+        <div class="settings-row" id="save-resolution-row">
+          <label for="save-resolution">Image resolution</label>
+          <select id="save-resolution" class="select" aria-describedby="save-resolution-hint save-dimensions">
+            <option value="screen">Screen · 1920 px</option>
+            <option value="large">Large screen · 3840 px</option>
+            <option value="print">Print · 4960 px</option>
+            <option value="canvas">Editing size</option>
+          </select>
+          <p class="save-hint" id="save-resolution-hint">Longest edge. Screen is ideal for sharing; print provides more pixels for larger prints. Detail depends on your original images.</p>
+          <output class="save-dimensions" id="save-dimensions" aria-label="Output dimensions"></output>
+        </div>
         <div class="settings-row">
           <label for="export-filename">Filename</label>
           <input type="text" id="export-filename" class="select" aria-describedby="save-filename-hint" title="Exact download filename, including the extension" required>
         </div>
         <p class="save-hint" id="save-filename-hint">The complete download filename is shown above. You can edit it before downloading.</p>
-        <output class="save-hint" id="save-dimensions" aria-label="Output dimensions"></output>
         <canvas id="save-preview" aria-label="Image download preview" role="img" hidden></canvas>
       </div>
       <div class="panel-footer export-footer">
@@ -540,7 +559,7 @@
         <button type="button" data-view-action="fit" data-view-value aria-label="Canvas zoom 100%. Fit canvas to workspace" title="Fit canvas to workspace">100%</button>
         <button type="button" data-view-action="in" aria-label="Zoom canvas in" title="Zoom canvas in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
       </div>
-      <p class="view-navigation-hint">Scroll or pinch to zoom. Drag the background to pan, or hold Space and drag.</p>
+      <p class="view-navigation-hint">Scroll or pinch to zoom. Drag the background to pan, or hold Space and drag. In Edit mode, drag three fingers up or down on the artwork to adjust spacing or segments.</p>
       <label class="grid-toggle view-setting" for="show-grid" title="Show the editor-only grid. Separator snapping stays enabled.">
         <span>Show grid</span><input type="checkbox" id="show-grid" role="switch"><span class="switch-track" aria-hidden="true"></span>
       </label>
@@ -682,6 +701,14 @@
           <div class="shortcut-item">
             <kbd>G</kbd>
             <span>Show or hide grid lines</span>
+          </div>
+          <div class="shortcut-item">
+            <kbd>I</kbd>
+            <span>Toggle immersive mode</span>
+          </div>
+          <div class="shortcut-item">
+            <kbd>V</kbd>
+            <span>Switch between Edit and View mode</span>
           </div>
           <div class="shortcut-item">
             <kbd>Arrow Keys</kbd>

@@ -48,7 +48,7 @@ Use **Apply arrangement** to choose a preset. **Random** and **Reset to grid** s
 ## Create a Kaleidoscope
 
 Choose **Kaleidoscope** at entry, then Open, drop or paste one image. A new pattern
-starts on a 2000 × 2000 canvas with eight mirrored segments, a 15 px border, and
+starts on a 1200 × 1200 canvas with eight mirrored segments, a 15 px border, and
 zero wedge gap/corners. Existing projects keep their saved dimensions.
 
 **Pattern** offers a 2–32 segment slider, alternate mirroring and pattern rotation.
@@ -85,7 +85,7 @@ changing the requested values.
 
 Pattern edits use the same resets, Undo/Redo, local recovery and Save workflow.
 Editable projects store one original source and nondestructive pattern parameters;
-PNG/JPEG use the full saved dimensions. Return home deliberately to start a
+PNG/JPEG use the resolution chosen in Save. Return home deliberately to start a
 different mode; opening a project restores its own mode.
 
 ## Canvas and export
@@ -100,11 +100,17 @@ The editor logo returns to the main page, asking for confirmation when images ar
 
 **View** provides Zoom/Fit controls, a labelled **Show grid** switch, and an icon-only sun/moon appearance switch. These are browser-local preferences, not collage edits: they do not enter Undo history or saved projects. Landing has the same appearance switch. Light is the default; a previously saved System preference is resolved once and saved as Light or Dark. View can be opened and dismissed without finishing an active Crop or Resize operation.
 
-The workspace has a vertical zoom rail in a reserved gutter beside the preview. Tap or click its percentage to **Fit**; there is no separate Fit button. View uses the same percentage action. Zoom the canvas from 25%-800% relative to Fit, without scaling the controls or changing exported dimensions. Drag the background, Space-drag, or middle-button drag to pan. In Collage, scroll or pinch changes the view unless Crop is active and starts inside the collage. In Kaleidoscope, scroll or pinch starting on the artwork frames the source; use the zoom rail or start outside it to change the view. Controls remain clickable after a gesture.
+The workspace has a zoom rail beside the preview; on portrait phones and short landscape screens it sits horizontally at the bottom right. Tap or click its percentage to **Fit**; there is no separate Fit button. View uses the same percentage action. Zoom the canvas from 25%-800% relative to Fit, without scaling the controls or changing exported dimensions. In the default **Edit mode** (pencil), drag the background, Space-drag, or middle-button drag to pan. In Collage, scroll or pinch changes the view unless Crop is active and starts inside the collage. In Kaleidoscope, scroll or pinch starting on the artwork frames the source.
 
-New collages and Kaleidoscopes default to 2000 × 2000. Presets include 2000 × 2000 and 4000 × 4000 squares; 1206 × 2622 and 2622 × 1206 mobile sizes matching the [iPhone 18 Pro display](https://support.apple.com/en-am/148590); and A4 portrait and landscape at 2480 × 3508 and 3508 × 2480 pixels, respectively. A4 dimensions are sized for printing at 300 pixels per inch; set the print size or resolution in your printing application. Older projects retain their saved sizes. Custom dimensions are limited to 8192 px per side and 16,777,216 pixels total; a browser may impose a lower canvas limit.
+Switch the rail to **View mode** (magnifier) to drag, pinch, or scroll anywhere on the artwork to navigate the canvas without changing images, crop, or separators. Use arrow keys on the focused canvas or switch to pan, and plus/minus on the canvas to zoom. Switch back to Edit to resume editing; an open Crop remains intact. The mode works in either workspace and does not change the project or history.
 
-**Save** offers Project / PNG / JPG format buttons, with JPG selected by default, an image preview, and one explicit Download button. Projects retain sources, layout and edits; images cannot restore editable structure. PNG preserves transparency. JPG always uses maximum quality and the current border/gap color behind transparent pixels, without extra quality or background controls. The filename field shows the complete suggested name, including local date/time, milliseconds and extension, for example `kollageen-collage_2026-12-23_21-17-33-351.jpg`. You can edit it; changing formats updates the extension visibly, and downloading uses exactly the displayed name without hidden additions. Output uses actual document dimensions. Grid, editing controls and separator guides never enter downloads, regardless of workspace zoom. A download-started message is not proof the browser saved the file.
+In Edit mode, drag three fingers up or down on the artwork to increase or decrease border and gap together, or the segment count in Kaleidoscope. The gesture is one undo step and is unavailable during Crop. Some devices reserve three-finger gestures for the operating system.
+
+The rail's **Immersive mode** expands the artwork to fill the workspace without stretching it, hiding the header and status bar. Some artwork may extend beyond the screen; use View mode to navigate, or Fit to see the whole canvas. Contextual editing controls remain available when needed. The app requests browser fullscreen where supported; if it is unavailable, immersive view still works. Exit with the rail button or Escape. Your previous zoom is restored, and neither mode affects the project, history, or export.
+
+New collages and Kaleidoscopes default to a 1200 × 1200 editing canvas. Shape presets offer Square, Mobile and A4, with portrait and landscape options where applicable; swap width and height to change orientation. Presets use modest editing dimensions for responsiveness. Older projects retain their saved sizes, while large canvases are drawn at a reduced interactive resolution. Custom editing dimensions are limited to 8192 px per side and 16,777,216 pixels total; a browser may impose a lower canvas limit.
+
+**Save** offers Project / PNG / JPG format buttons, with JPG selected by default, an image preview, and one explicit Download button. For images, choose Screen (1920 px longest edge), Large screen (3840 px), Print (4960 px), or Editing size; the exact output dimensions are shown. The aspect ratio is retained and the artwork is rendered again from the original sources, not enlarged from the editing preview. The quality of the originals limits available detail; set the physical print size in your printing application. Very large outputs may exceed your browser's canvas limits. Resolution choices do not change the editable project or history. Projects retain sources, layout and edits; images cannot restore editable structure. PNG preserves transparency. JPG always uses maximum quality and the current border/gap color behind transparent pixels, without extra quality or background controls. The filename field shows the complete suggested name, including local date/time, milliseconds and extension, for example `kollageen-collage_2026-12-23_21-17-33-351.jpg`. You can edit it; changing formats updates the extension visibly, and downloading uses exactly the displayed name without hidden additions. Grid, editing controls and separator guides never enter downloads, regardless of workspace zoom. A download-started message is not proof the browser saved the file.
 
 Editable files can be large because original image data is included. Use **Open** to reopen one. Opening another project or returning home requires confirmation where needed. Home clears the editor and undo history, but keeps the last complete local recovery copy.
 
@@ -134,6 +140,8 @@ Grid and Appearance remain independent small browser-local preferences. Unsuppor
 | `?` | Show the shortcuts dialog |
 | `C` | Crop the selected image |
 | `G` | Toggle the composition grid |
+| `I` | Toggle immersive mode |
+| `V` | Switch between Edit and View mode |
 | `Delete` | Remove the selected image |
 | Arrow keys | Navigate/select images; in crop mode, pan; on a focused separator or resize handle, adjust it |
 | `Enter` | Focus the selected image's edit control |

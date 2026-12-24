@@ -171,6 +171,28 @@
   touch-action: none;
 }
 
+.canvas-adjustment-feedback {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  z-index: 85;
+  transform: translateX(-50%);
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-md);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.canvas-adjustment-feedback[hidden] {
+  display: none;
+}
+
 .collage-canvas {
   touch-action: none;
   transform-origin: center;
@@ -998,6 +1020,19 @@ body[data-mode="kaleidoscope"] .collage-canvas:active {
 }
 
 #save-preview[hidden] { display: none; }
+#save-resolution-row[hidden] { display: none; }
+
+.save-dimensions {
+  color: var(--text-primary);
+  font-size: .8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.export-panel select {
+  width: 100%;
+  min-height: 44px;
+}
 
 .save-hint {
   margin: 0;
@@ -1344,6 +1379,19 @@ body[data-mode="kaleidoscope"] .collage-canvas:active {
   display: none;
 }
 
+.crop-instructions .crop-help-view {
+  display: none;
+}
+
+#editor.canvas-view-mode .crop-instructions .crop-help-full,
+#editor.canvas-view-mode .crop-instructions .crop-help-compact {
+  display: none;
+}
+
+#editor.canvas-view-mode .crop-instructions .crop-help-view {
+  display: block;
+}
+
 .crop-control {
   min-width: 0;
 }
@@ -1454,6 +1502,17 @@ body[data-mode="kaleidoscope"] .collage-canvas:active {
 
 @media (max-height: 500px) {
   .crop-toolbar { bottom: max(8px, env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 768px) and (orientation: portrait),
+       (max-height: 500px) and (orientation: landscape) {
+  .crop-toolbar {
+    bottom: calc(var(--status-height, 34px) + max(8px, env(safe-area-inset-bottom)) + 60px);
+  }
+
+  #editor.immersive .crop-toolbar {
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 60px);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1977,7 +2036,8 @@ body[data-mode="kaleidoscope"] #floating-menu {
   #source-pad { height: 64px; margin: 0; }
 }
 
-@media (max-width: 768px) and (orientation: portrait) {
+@media (max-width: 768px) and (orientation: portrait),
+       (max-height: 500px) and (orientation: landscape) {
   body[data-mode="kaleidoscope"] #arrangement-panel {
     height: auto;
     max-height: var(--pane-height);
@@ -2598,6 +2658,87 @@ body[data-mode="kaleidoscope"] #floating-menu {
 .workspace-zoom [data-view-value] {
   padding-inline: 4px;
   font-size: .6875rem;
+}
+
+.workspace-zoom #immersive-toggle {
+  border-top: 1px solid var(--border-color);
+  border-radius: 0 0 8px 8px;
+}
+
+.canvas-mode-view-icon,
+#canvas-mode-toggle[aria-checked="true"] .canvas-mode-edit-icon {
+  display: none;
+}
+
+#canvas-mode-toggle[aria-checked="true"] .canvas-mode-view-icon {
+  display: block;
+}
+
+.workspace-zoom #canvas-mode-toggle[aria-checked="true"] {
+  color: var(--color-primary-600);
+  background: var(--bg-tertiary);
+}
+
+.immersive-exit-icon,
+#immersive-toggle[aria-pressed="true"] .immersive-enter-icon {
+  display: none;
+}
+
+#immersive-toggle[aria-pressed="true"] .immersive-exit-icon {
+  display: block;
+}
+
+@media (max-width: 768px) and (orientation: portrait),
+       (max-height: 500px) and (orientation: landscape) {
+  .canvas-wrapper {
+    padding-right: max(16px, env(safe-area-inset-right));
+  }
+
+  .workspace-zoom {
+    top: auto;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    transform: none;
+    flex-direction: row;
+  }
+
+  .workspace-zoom #immersive-toggle {
+    border-top: 0;
+    border-left: 1px solid var(--border-color);
+    border-radius: 0 8px 8px 0;
+  }
+}
+
+#editor.immersive .editor-header,
+#editor.immersive .editor-status {
+  display: none;
+}
+
+#editor.immersive .editor-main,
+#editor.immersive.editor-pane-active .editor-main {
+  padding: 0;
+}
+
+#editor.immersive .canvas-wrapper {
+  padding: 0;
+}
+
+#editor.immersive .collage-canvas {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+#editor.canvas-view-mode .collage-canvas {
+  cursor: grab;
+}
+
+#editor.canvas-view-mode .collage-canvas:active {
+  cursor: grabbing;
+}
+
+#editor.canvas-view-mode #resize-frame,
+#editor.canvas-view-mode .separator-controls,
+#editor.canvas-view-mode .image-edit-trigger {
+  visibility: hidden;
 }
 
 .view-zoom {

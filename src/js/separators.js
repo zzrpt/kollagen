@@ -12,7 +12,8 @@ class SeparatorEditor {
     this.bindHandle(this.center);
     this.canvas.addEventListener('pointerleave', () => this.scheduleHide());
     this.canvas.addEventListener('keydown', event => {
-      if (event.key !== 'Tab' || event.shiftKey || this.collage.resizeActive || this.collage.transformActive) return;
+      if (event.key !== 'Tab' || event.shiftKey || this.collage.resizeActive || this.collage.transformActive ||
+          this.collage.viewport?.panMode) return;
       const edge = this.getClippedEdges()[0];
       if (!edge) return;
       event.preventDefault();

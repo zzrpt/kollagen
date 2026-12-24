@@ -115,6 +115,7 @@ class ImageTransformEditor {
       if (this.canvasTitle === null) this.canvas.removeAttribute('title');
       else this.canvas.setAttribute('title', this.canvasTitle);
       this.canvasLabel = undefined;
+      this.collage.viewport?.syncViewModeCanvasDescription();
       this.canvasTitle = undefined;
     }
     document.getElementById('editor').classList.remove('crop-active');

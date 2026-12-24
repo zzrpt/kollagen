@@ -188,6 +188,197 @@ test('editor shortcuts crop, save, open and export without intercepting text or 
   assert.equal(save, 1);
 });
 
+test('immersive mode requests fullscreen, restores the view on browser exit and leaves external fullscreen alone', async () => {
+  const { app, element, document } = createApp();
+  const changes = [];
+  app.currentView = 'editor';
+  app.collage = {
+    viewport: { setImmersive(value) { changes.push(value); } },
+    hideFloatingMenu() {},
+  };
+  app.commitActiveEdit = () => true;
+  app.closeMenu = app.closeSidePanes = () => {};
+  app.showToast = () => {};
+  let exits = 0;
+  document.documentElement = {
+    requestFullscreen() {
+      document.fullscreenElement = this;
+      document.listeners.fullscreenchange[0].callback();
+      return Promise.resolve();
+    },
+  };
+  document.exitFullscreen = () => {
+    exits++;
+    document.fullscreenElement = null;
+    document.listeners.fullscreenchange[0].callback();
+    return Promise.resolve();
+  };
+  element('immersive-toggle').click();
+  await Promise.resolve();
+  assert.equal(app.immersive, true);
+  assert.equal(element('editor').classList.contains('immersive'), true);
+  assert.equal(element('immersive-toggle').getAttribute('aria-label'), 'Exit immersive mode');
+  document.fullscreenElement = null;
+  document.listeners.fullscreenchange[0].callback();
+  assert.equal(app.immersive, false);
+  assert.equal(exits, 0);
+  assert.deepEqual(changes, [true, false]);
+  document.fullscreenElement = { external: true };
+  element('immersive-toggle').click();
+  element('immersive-toggle').click();
+  assert.equal(exits, 0);
+  assert.equal(element('immersive-toggle').getAttribute('aria-pressed'), 'false');
+});
+
+test('the canvas mode switch works outside immersive mode without finishing an active crop', () => {
+  const { app, element } = createApp();
+  let hidden = 0, cancelled = 0;
+  const viewport = {
+    panMode: false, geometryBusy: () => false,
+    setPanMode(value) { this.panMode = value; },
+  };
+  app.currentView = 'editor';
+  app.collage = {
+    viewport, hideFloatingMenu() { hidden++; },
+    separatorEditor: { hide() { hidden++; } },
+  };
+  app.imageSwap = { cancelDrag() { cancelled++; } };
+  app.transform = { active: true };
+  app.commitActiveEdit = () => { throw new Error('Crop must remain active'); };
+  element('canvas-mode-toggle').click();
+  assert.equal(viewport.panMode, true);
+  assert.equal(element('canvas-mode-toggle').getAttribute('aria-checked'), 'true');
+  assert.equal(element('editor').classList.contains('canvas-view-mode'), true);
+  assert.equal(hidden, 2);
+  assert.equal(cancelled, 1);
+  assert.equal(app.transform.active, true);
+  element('canvas-mode-toggle').click();
+  assert.equal(viewport.panMode, false);
+  assert.equal(element('canvas-mode-toggle').getAttribute('aria-checked'), 'false');
+  assert.equal(element('editor').classList.contains('canvas-view-mode'), false);
+});
+
+test('Kaleidoscope framing hint waits until View mode ends', () => {
+  const { app, element, context } = createApp();
+  const viewport = { panMode: true, geometryBusy: () => false, setPanMode(value) { this.panMode = value; } };
+  app.currentView = 'editor';
+  app.collage = { mode: 'kaleidoscope', images: [{}], viewport };
+  const hint = element('source-framing-hint');
+  hint.hidden = true;
+  app.showSourceFramingHint();
+  assert.equal(hint.hidden, true);
+  assert.equal(context.localStorage.getItem('kaleidoscope-framing-hint'), null);
+  element('canvas-mode-toggle').click();
+  assert.equal(hint.hidden, false);
+  assert.equal(context.localStorage.getItem('kaleidoscope-framing-hint'), 'seen');
+});
+
+test('three-finger canvas adjustment respects limits, linking and one-step history', () => {
+  const { app, element } = createApp();
+  app.currentView = 'editor';
+  app.collage = {
+    mode: 'collage', images: [], settings: { borderWidth: 10, imageGap: 20, linkSpacing: false },
+    getCollageData() { return { mode: this.mode, settings: { ...this.settings }, images: [] }; },
+    updateSettings(key, value) {
+      this.settings[key] = value;
+      if (this.settings.linkSpacing) this.settings[key === 'borderWidth' ? 'imageGap' : 'borderWidth'] = value;
+      app.recordHistoryChange();
+    },
+    hideFloatingMenu() {}, render() {},
+  };
+  app.syncSpacingControls = app.syncSettingsControls = app.syncColorScopeControls = () => {};
+  app.updateHistoryButtons = app.queueRecovery = app.showToast = () => {};
+  app.historyBaseline = app.getHistorySnapshot();
+  assert.equal(app.beginCanvasAdjustment(), true);
+  app.updateCanvasAdjustment(-40);
+  app.updateCanvasAdjustment(-80);
+  assert.equal(app.collage.settings.borderWidth, 30);
+  assert.equal(app.collage.settings.imageGap, 40);
+  assert.equal(element('canvas-adjustment-feedback').hidden, false);
+  app.finishCanvasAdjustment(true);
+  assert.equal(app.historyUndo.length, 1);
+  assert.equal(element('canvas-adjustment-feedback').hidden, true);
+
+  app.collage.settings.linkSpacing = true;
+  assert.equal(app.beginCanvasAdjustment(), true);
+  app.updateCanvasAdjustment(-400);
+  assert.equal(app.collage.settings.borderWidth, 100);
+  assert.equal(app.collage.settings.imageGap, 100);
+  app.updateCanvasAdjustment(400);
+  assert.equal(app.collage.settings.borderWidth, 0);
+  assert.equal(app.collage.settings.imageGap, 0);
+  app.finishCanvasAdjustment(false);
+  assert.equal(app.collage.settings.borderWidth, 30);
+  assert.equal(app.collage.settings.imageGap, 40);
+  assert.equal(app.historyUndo.length, 1);
+  app.transform = { active: true, direct: false };
+  assert.equal(app.beginCanvasAdjustment(), false);
+});
+
+test('three-finger Kaleidoscope adjustment changes segments within their limits', () => {
+  const { app } = createApp();
+  app.currentView = 'editor';
+  app.collage = {
+    mode: 'kaleidoscope', images: [{}], settings: { borderWidth: 0, imageGap: 0 },
+    kaleidoscope: { segments: 8 },
+    getCollageData() { return { mode: this.mode, settings: { ...this.settings }, images: [], kaleidoscope: { ...this.kaleidoscope } }; },
+    hideFloatingMenu() {},
+  };
+  app.patternControls = { finish() {}, edit(value) { Object.assign(app.collage.kaleidoscope, value); } };
+  let sourceCommitted;
+  app.transform = { active: true, direct: true, finishDirect(commit) { sourceCommitted = commit; this.active = false; } };
+  app.updateHistoryButtons = app.queueRecovery = app.showToast = () => {};
+  app.historyBaseline = app.getHistorySnapshot();
+  assert.equal(app.beginCanvasAdjustment(), true);
+  assert.equal(sourceCommitted, false);
+  app.updateCanvasAdjustment(-2400);
+  assert.equal(app.collage.kaleidoscope.segments, 32);
+  app.updateCanvasAdjustment(2400);
+  assert.equal(app.collage.kaleidoscope.segments, 2);
+  app.finishCanvasAdjustment(true);
+  assert.equal(app.historyUndo.length, 1);
+});
+
+test('immersive mode remains usable when fullscreen is denied', async () => {
+  const { app, element, document } = createApp();
+  const notices = [];
+  app.currentView = 'editor';
+  app.collage = { viewport: { setImmersive() {} }, hideFloatingMenu() {} };
+  app.commitActiveEdit = () => true;
+  app.closeMenu = app.closeSidePanes = () => {};
+  app.showToast = text => notices.push(text);
+  document.documentElement = { requestFullscreen: () => Promise.reject(new Error('denied')) };
+  element('immersive-toggle').click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(app.immersive, true);
+  assert.ok(notices.some(text => text.includes('fullscreen is unavailable')));
+  element('immersive-toggle').click();
+  assert.equal(app.immersive, false);
+});
+
+test('a late fullscreen grant is undone after immersive mode was closed', async () => {
+  const { app, element, document } = createApp();
+  app.currentView = 'editor';
+  app.collage = { viewport: { setImmersive() {} }, hideFloatingMenu() {} };
+  app.commitActiveEdit = () => true;
+  app.closeMenu = app.closeSidePanes = app.showToast = () => {};
+  let grant;
+  document.documentElement = { requestFullscreen: () => new Promise(resolve => { grant = resolve; }) };
+  let exits = 0;
+  document.exitFullscreen = () => {
+    exits++;
+    document.fullscreenElement = null;
+    return Promise.resolve();
+  };
+  element('immersive-toggle').click();
+  element('immersive-toggle').click();
+  document.fullscreenElement = document.documentElement;
+  grant();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(app.immersive, false);
+  assert.equal(exits, 1);
+});
+
 test('G toggles the grid without intercepting typing or modified shortcuts', () => {
   const { app, element } = createApp();
   app.currentView = 'editor';
@@ -664,6 +855,15 @@ test('two-finger canvas taps undo without treating movement or active edits as t
   fire('touchstart', [a, outside], [outside], 1320, outside.target);
   fire('touchend', [], [a, outside], 1350);
   assert.equal(undos, 2);
+
+  app.collage.viewport = { panMode: true };
+  fire('touchstart', [a, b], [a, b], 1400);
+  assert.equal(fire('touchend', [], [a, b], 1450).prevented, undefined);
+  assert.equal(undos, 2);
+  app.collage.viewport.panMode = false;
+  fire('touchstart', [a, b], [a, b], 1500);
+  fire('touchend', [], [a, b], 1550);
+  assert.equal(undos, 3);
 });
 
 test('reset to grid asks for confirmation and supports cancel from either navigation', () => {
@@ -1165,6 +1365,33 @@ test('Save defaults to JPG and format buttons preview the border background with
   element('save-format-jpeg').click();
   await app.downloadSave();
   assert.equal(exports, 1);
+});
+
+test('image resolution changes output dimensions without changing the editable canvas', async () => {
+  const { app, element } = createApp();
+  let exported;
+  app.collage = {
+    canvasElement: { width: 1200, height: 800, focus() {} },
+    settings: { borderColor: '#ffffff' },
+    renderExportPreview() {},
+    async exportAsImage(...args) { exported = args; },
+  };
+  app.updateSavePreview();
+  assert.equal(element('save-dimensions').textContent, '1920 × 1280 px');
+  element('save-resolution').listeners.change({ target: { value: 'print' } });
+  assert.equal(element('save-dimensions').textContent, '4960 × 3307 px');
+  app.updateSaveFilename('jpeg');
+  await app.downloadSave();
+  assert.equal(exported[4].width, 4960);
+  assert.equal(exported[4].height, 3307);
+  assert.equal(app.collage.canvasElement.width, 1200);
+  app.saveFormat = 'project';
+  app.updateSavePreview();
+  assert.equal(element('save-resolution-row').hidden, true);
+  app.saveFormat = 'png';
+  element('save-resolution').listeners.change({ target: { value: 'canvas' } });
+  assert.equal(element('save-resolution-row').hidden, false);
+  assert.equal(element('save-dimensions').textContent, '1200 × 800 px');
 });
 
 test('shaped version 2 projects round-trip and reject unsupported or malformed features', async () => {

@@ -45,14 +45,11 @@ updated during the relevant implementation phase.
   after saving and reopening the arrangement.
   Nearby junction dots overlap at their actual junction positions rather than
   pushing each other apart or displacing boundary dots outside the canvas.
-- New Collage and Kaleidoscope canvases default to 2000 x 2000. Presets start
-  with squares at 2000 x 2000 and 4000 x 4000; mobile portrait and landscape
-  at 1206 x 2622 and 2622 x 1206, matching the iPhone 18 Pro display; and A4
-  landscape and portrait at 3508 x 2480 and 2480 x 3508, sized for 300 ppi.
-  Older projects using 1920 x 1080, 1280 x 720, A3 (3508 x 4961), 1080 x 1080,
-  or 1080 x 1920 retain their dimensions without exposing those as selectable
-  presets. Swapping dimensions updates the displayed orientation for paired
-  presets; saved preset IDs remain compatible.
+- New Collage and Kaleidoscope canvases default to 1200 x 1200. Square, Mobile,
+  and A4 presets use modest editing dimensions; Mobile and A4 offer both orientations.
+  Older preset IDs and dimensions remain compatible without being selectable.
+  Swapping dimensions updates the displayed orientation for paired presets.
+  Larger canvases use a reduced-resolution interactive rendering.
 - Custom dimensions are whole numbers, 1-8192 px per side, at most 16,777,216 pixels
   total, subject to potentially lower browser/device limits. Existing preset
   dimensions are retained; the custom-size area cap is not a new cap on presets.
@@ -62,7 +59,7 @@ updated during the relevant implementation phase.
 - Version 2 `.kollageen` JSON files embed source images, layouts, settings, and edits,
   with explicit Collage mode and outer shape. Version 1 imports remain supported
   and default to rectangular artwork.
-  PNG/JPEG export uses document dimensions; JPEG quality is fixed at 100%.
+  PNG/JPEG export uses the selected output resolution; JPEG quality is fixed at 100%.
   The crossed Transparent border/gap option preserves alpha in PNG and uses
   white behind transparency in JPEG.
   Editor guides are excluded. History retains up to 50 previous states.
@@ -366,10 +363,28 @@ data or layout coordinates. The mobile collage remains visible during the sweep.
 - Provide visible zoom level, Zoom in/out, and **Fit** controls; no essential view
   navigation may require a gesture. Fit considers open panes and available space.
   View movement does not dirty the document, create undo entries, or affect export.
-- Present workspace zoom as a vertical rail in a reserved preview gutter, above
-  editing outlines in stacking order. The percentage is a keyboard-accessible
+- Present workspace zoom as a vertical rail in a reserved preview gutter, or a
+  horizontal bottom-right rail on portrait phones and short landscape screens, above editing outlines. The percentage is a keyboard-accessible
   Fit button, not a read-only indicator beside a second Fit button. Use the same
   percentage/Fit action in View; announce both zoom level and action.
+- The rail toggles immersive mode, hiding persistent header and status controls and
+  filling the available workspace without distortion. Allow contextual editing and
+  view navigation; retain the previous view and restore it on exit. Request browser
+  fullscreen when possible, but keep the mode usable if unavailable or denied.
+  Exiting owned browser fullscreen exits immersive mode; do not exit fullscreen
+  initiated elsewhere. Cover may exceed the normal zoom limit for extreme ratios.
+- An always-available Edit/View switch on the rail defaults to Edit. In View mode,
+  canvas dragging, pinch, wheel, and arrow keys navigate the workspace instead of
+  editing images or separators, including during Crop and Kaleidoscope framing.
+  Suppress touch-hold swap and two-finger Undo in View mode. Switching back resumes
+  existing editing; an active Crop is not committed or discarded. The selected
+  mode survives immersive transitions and does not enter project data or history.
+- Keyboard shortcuts `I` and `V` toggle immersive mode and Edit/View mode,
+  respectively, using the same actions as the rail controls.
+- In Edit mode, a vertical three-finger artwork drag adjusts Collage border and
+  gap together or Kaleidoscope segments within their control limits. Give live
+  feedback and group each gesture into one undo step; cancel restores its values.
+  Do not start it during Crop or View mode, and do not interfere with two-finger Undo.
 - In Collage, with no Crop active, pinch/wheel in the workspace changes only the canvas view.
   With Crop active, gesture ownership follows decision 8, including touches inside
   the collage but outside the selected section: those still target the active
@@ -513,6 +528,10 @@ delivered, validate and open it exactly as a dropped project.
   Direct project-save shortcuts generate/update that same field before downloading.
   Report invalid filenames rather than silently sanitizing them. Selecting a format
   updates the preview and one explicit Download button; it never starts a download.
+- For image downloads offer Screen (1920 px), Large screen (3840 px), Print
+  (4960 px), and Editing size. The pixel values specify the longest edge;
+  show the resulting dimensions and explain that source quality limits detail.
+  Resolution selection does not modify the project or its history.
 - Encode JPEG at fixed 100% quality. Do not display a quality slider, percentage,
   or separate JPEG background picker.
 - PNG preserves transparency outside the shaped silhouette. JPEG composites onto
@@ -523,7 +542,7 @@ delivered, validate and open it exactly as a dropped project.
   corners transparent, without painting an opaque backing or retaining old frames.
   Show an
   accurate result preview; warn that JPEG cannot retain transparency.
-- Render at document resolution with matching masks/borders and no editor chrome,
+- Render at the selected resolution from original sources with matching masks/borders and no editor chrome,
   regardless of view zoom, pan, open pane, selection, or preview resolution.
 - Preserve shortcut utility: Ctrl/Cmd+S downloads an editable project directly;
   Ctrl/Cmd+E opens JPG in the same Save pane; Ctrl/Cmd+O uses unified
@@ -704,7 +723,7 @@ regeneration, bounded failure, serialization, and edit preservation.
   slogans, and landing Paste button; native paste continues to work.
 - Kaleidoscope starts from exactly one source image. Show a clear mode title and
   meaningful first result immediately. Reopening its project returns to that mode.
-  New creations start at 2000 × 2000; reopening retains the document's saved size.
+  New creations start at 1200 × 1200; reopening retains the document's saved size.
 - Provide source replacement and a deliberate return/new-creation action with
   existing unsaved-work safeguards. Do not silently flatten/convert a multi-image
   collage or introduce implicit mode switching during editing.
@@ -850,7 +869,7 @@ pattern-design suite are not part of this release.
 **Acceptance:** Legacy/new project fixtures, unsupported/corrupt files, failed
 allocations/decodes, repeated Undo/Redo, and local-file/HTTP smoke tests pass. Measure
 preview latency/frame rate for 20-image collages and representative Kaleidoscope
-patterns. Export remains exact at requested document resolution. With the network
+patterns. Export remains exact at the requested output resolution. With the network
 disabled and any development server stopped, open the local HTML and complete
 image/project import, editing, Random arrangement, Kaleidoscope, preferences, and
 both project/image downloads. No external resource requests or new third-party

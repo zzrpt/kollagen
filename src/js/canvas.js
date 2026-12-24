@@ -1,12 +1,17 @@
 const CANVAS_SIZE_PRESETS = {
-  'square-hd': { width: 2000, height: 2000 },
-  'square-print': { width: 4000, height: 4000 },
-  'mobile-portrait': { width: 1206, height: 2622, opposite: 'mobile-landscape' },
-  'mobile-landscape': { width: 2622, height: 1206, opposite: 'mobile-portrait' },
-  'print-a4-landscape-300': { width: 3508, height: 2480, opposite: 'print-a4-300' },
+  'square-edit': { width: 1200, height: 1200 },
+  'mobile-edit-portrait': { width: 736, height: 1600, opposite: 'mobile-edit-landscape' },
+  'mobile-edit-landscape': { width: 1600, height: 736, opposite: 'mobile-edit-portrait' },
+  'a4-edit-portrait': { width: 1131, height: 1600, opposite: 'a4-edit-landscape' },
+  'a4-edit-landscape': { width: 1600, height: 1131, opposite: 'a4-edit-portrait' },
+  'square-hd': { width: 2000, height: 2000, legacy: true },
+  'square-print': { width: 4000, height: 4000, legacy: true },
+  'mobile-portrait': { width: 1206, height: 2622, opposite: 'mobile-landscape', legacy: true },
+  'mobile-landscape': { width: 2622, height: 1206, opposite: 'mobile-portrait', legacy: true },
+  'print-a4-landscape-300': { width: 3508, height: 2480, opposite: 'print-a4-300', legacy: true },
   'web-1920x1080': { width: 1920, height: 1080, legacy: true },
   'web-1280x720': { width: 1280, height: 720, legacy: true },
-  'print-a4-300': { width: 2480, height: 3508, opposite: 'print-a4-landscape-300' },
+  'print-a4-300': { width: 2480, height: 3508, opposite: 'print-a4-landscape-300', legacy: true },
   'print-a3-300': { width: 3508, height: 4961, legacy: true },
   'insta-square': { width: 1080, height: 1080, legacy: true },
   'insta-story': { width: 1080, height: 1920, legacy: true },
@@ -354,10 +359,10 @@ function defaultCollageSettings() {
     cornerRadius: 0,
     outerRoundness: 0,
     backgroundColor: '#000000',
-    canvasSize: 'square-hd',
+    canvasSize: 'square-edit',
     canvasOrientation: null,
-    customWidth: 2000,
-    customHeight: 2000,
+    customWidth: 1200,
+    customHeight: 1200,
   };
 }
 
@@ -430,6 +435,7 @@ class CollageCanvas {
       this.imageClickPointer = { id: e.pointerId, type: e.pointerType, x: e.clientX, y: e.clientY };
     });
     this.canvasElement.addEventListener('pointermove', (e) => {
+      if (this.viewport?.panMode) return;
       if (this.imageClickPointer && this.imageClickPointer.id === e.pointerId &&
           Math.hypot(e.clientX - this.imageClickPointer.x, e.clientY - this.imageClickPointer.y) > 10) {
         this.lastImageClick = null;
@@ -1120,8 +1126,22 @@ class CollageCanvas {
   render(showSelection = true) {
     if (!this.layout) return;
 
-    const ctx = this.ctx;
     const { width, height } = this.canvasElement;
+    if (!this.renderingTarget && Math.max(width, height) > 1600) {
+      const scale = 1600 / Math.max(width, height);
+      this.liveCanvas ||= document.createElement('canvas');
+      const target = this.liveCanvas;
+      const targetWidth = Math.max(1, Math.round(width * scale));
+      const targetHeight = Math.max(1, Math.round(height * scale));
+      if (target.width !== targetWidth) target.width = targetWidth;
+      if (target.height !== targetHeight) target.height = targetHeight;
+      this.renderToCanvas(target, showSelection);
+      this.ctx.clearRect(0, 0, width, height);
+      this.ctx.drawImage(target, 0, 0, width, height);
+      return;
+    }
+
+    const ctx = this.ctx;
     const shaped = this.settings.outerRoundness > 0;
     const transparent = this.settings.borderColor === 'transparent';
     ctx.clearRect(0, 0, width, height);
@@ -1401,8 +1421,8 @@ class CollageCanvas {
     let fallbackCanvas;
     if (needsFallback) {
       fallbackCanvas = document.createElement('canvas');
-      fallbackCanvas.width = Math.ceil(width);
-      fallbackCanvas.height = Math.ceil(height);
+      fallbackCanvas.width = Math.max(1, Math.ceil(width * (this.renderScale || 1)));
+      fallbackCanvas.height = Math.max(1, Math.ceil(height * (this.renderScale || 1)));
       target = fallbackCanvas.getContext('2d');
       target.scale(fallbackCanvas.width / width, fallbackCanvas.height / height);
     }
@@ -1535,6 +1555,32 @@ class CollageCanvas {
   /**
    * Export collage as image
    */
+  renderToCanvas(target, showSelection = false, matte = null) {
+    const ctx = target.getContext('2d');
+    if (!ctx) throw new Error('Could not allocate the output canvas.');
+    const previousContext = this.ctx;
+    const previousScale = this.renderScale;
+    const previousTarget = this.renderingTarget;
+    this.ctx = ctx;
+    this.renderScale = Math.max(target.width / this.canvasElement.width, target.height / this.canvasElement.height);
+    this.renderingTarget = true;
+    ctx.save();
+    try {
+      ctx.scale(target.width / this.canvasElement.width, target.height / this.canvasElement.height);
+      this.render(showSelection);
+      if (matte) {
+        ctx.globalCompositeOperation = 'destination-over';
+        ctx.fillStyle = matte === 'transparent' ? '#ffffff' : matte;
+        ctx.fillRect(0, 0, this.canvasElement.width, this.canvasElement.height);
+      }
+    } finally {
+      ctx.restore();
+      this.ctx = previousContext;
+      this.renderScale = previousScale;
+      this.renderingTarget = previousTarget;
+    }
+  }
+
   renderExportPreview(target, matte = null) {
     this.render(false);
     try {
@@ -1544,39 +1590,31 @@ class CollageCanvas {
     }
   }
 
-  exportAsImage(filename = 'collage.png', mimeType = 'image/png', quality = 1, matte = null) {
+  exportAsImage(filename = 'collage.png', mimeType = 'image/png', quality = 1, matte = null, dimensions = null) {
     return new Promise((resolve, reject) => {
-      this.render(false);
-      try {
-        let output = this.canvasElement;
-        if (mimeType === 'image/jpeg') {
-          output = document.createElement('canvas');
-          output.width = this.canvasElement.width;
-          output.height = this.canvasElement.height;
-          drawArtworkOutput(output, this.canvasElement, matte ?? this.settings.borderColor);
+      const output = document.createElement('canvas');
+      output.width = (dimensions || this.canvasElement).width;
+      output.height = (dimensions || this.canvasElement).height;
+      this.renderToCanvas(output, false, mimeType === 'image/jpeg' ? (matte ?? this.settings.borderColor) : null);
+      output.toBlob((blob) => {
+        if (!blob) {
+          reject(new Error('Could not encode the collage.'));
+          return;
         }
-        output.toBlob((blob) => {
-          if (!blob) {
-            reject(new Error('Could not encode the collage.'));
-            return;
-          }
-          let url;
-          try {
-            url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = filename;
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-            resolve();
-          } catch (error) {
-            if (url) URL.revokeObjectURL(url);
-            reject(error);
-          }
-        }, mimeType, quality);
-      } finally {
-        this.render();
-      }
+        let url;
+        try {
+          url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          resolve();
+        } catch (error) {
+          if (url) URL.revokeObjectURL(url);
+          reject(error);
+        }
+      }, mimeType, quality);
     });
   }
 
