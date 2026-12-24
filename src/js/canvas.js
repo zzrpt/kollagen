@@ -423,8 +423,6 @@ class CollageCanvas {
    * Setup canvas event listeners for interactivity
    */
   setupEventListeners() {
-    const trigger = document.getElementById('image-edit-trigger');
-    const menu = document.getElementById('floating-menu');
     this.canvasElement.addEventListener('click', (e) => this.handleCanvasClick(e));
     this.canvasElement.addEventListener('pointerdown', e => {
       if (e.isPrimary === false) {
@@ -440,49 +438,13 @@ class CollageCanvas {
           Math.hypot(e.clientX - this.imageClickPointer.x, e.clientY - this.imageClickPointer.y) > 10) {
         this.lastImageClick = null;
       }
-      if (this.transformActive || this.resizeActive || e.pointerType === 'touch' || e.buttons ||
-          menu?.getAttribute('aria-hidden') === 'false') return;
+      if (this.transformActive || this.resizeActive || e.pointerType === 'touch' || e.buttons) return;
       if (this.lastImageClick && e.timeStamp - this.lastImageClick.time < IMAGE_DOUBLE_CLICK_DELAY) return;
-      if (this.separatorEditor?.hover(e)) {
-        this.scheduleHideImageEditTrigger();
-        return;
-      }
-      const { x, y } = this.getCanvasPoint(e);
-      const index = this.getImageAtPoint(x, y);
-      if (index !== null && index < this.images.length) {
-        this.showImageEditTrigger(index);
-      } else {
-        this.scheduleHideImageEditTrigger();
-      }
-    });
-    this.canvasElement.addEventListener('pointerleave', (e) => {
-      if (e.relatedTarget !== trigger && !trigger?.contains(e.relatedTarget)) this.scheduleHideImageEditTrigger();
+      this.separatorEditor?.hover(e);
     });
     this.canvasElement.addEventListener('pointercancel', () => {
       this.lastImageClick = null;
       this.imageClickPointer = null;
-    });
-    trigger?.addEventListener('pointerenter', () => clearTimeout(this.menuHideTimer));
-    trigger?.addEventListener('pointerleave', (e) => {
-      if (e.relatedTarget !== this.canvasElement) this.scheduleHideImageEditTrigger();
-    });
-    trigger?.addEventListener('click', () => {
-      this.lastImageClick = null;
-      const index = Number(trigger.dataset.imageIndex);
-      if (index >= 0 && index < this.images.length) {
-        this.selectImage(index);
-        this.updateFloatingMenu(index);
-      }
-    });
-    menu?.addEventListener('click', (e) => {
-      if (e.target === menu) {
-        this.hideFloatingMenu();
-        this.canvasElement.focus();
-      }
-    });
-    document.getElementById('image-controls-close')?.addEventListener('click', () => {
-      this.hideFloatingMenu();
-      this.canvasElement.focus();
     });
     this.canvasElement.addEventListener('keydown', (e) => this.handleCanvasKeydown(e));
     const updateControlsPosition = () => {
@@ -507,8 +469,6 @@ class CollageCanvas {
   }
 
   updateControlsPosition() {
-    const trigger = document.getElementById('image-edit-trigger');
-    if (trigger && !trigger.hidden) this.showImageEditTrigger(Number(trigger.dataset.imageIndex));
     if (document.getElementById('floating-menu')?.getAttribute('aria-hidden') === 'false') {
       this.positionImageControls();
     }
@@ -542,12 +502,7 @@ class CollageCanvas {
       }
       this.lastImageClick = { index: imageIndex, type: pointerType, time: e.timeStamp, x: e.clientX, y: e.clientY };
       this.selectImage(imageIndex);
-      this.hideFloatingMenu();
-      this.editTriggerTimer = setTimeout(() => {
-        if (this.selectedImageIndex === imageIndex && !this.transformActive && !this.resizeActive) {
-          this.showImageEditTrigger(imageIndex);
-        }
-      }, IMAGE_DOUBLE_CLICK_DELAY);
+      this.updateFloatingMenu(imageIndex);
     } else if (imageIndex !== null) {
       this.lastImageClick = null;
       this.hideFloatingMenu();
@@ -568,11 +523,11 @@ class CollageCanvas {
         ? 0
         : Math.max(0, Math.min(this.images.length - 1, this.selectedImageIndex + direction));
       this.selectImage(index);
-      this.showImageEditTrigger(index);
+      this.updateFloatingMenu(index);
     } else if ((e.key === 'Enter' || e.key === ' ') && this.selectedImageIndex !== null) {
       e.preventDefault();
-      this.showImageEditTrigger(this.selectedImageIndex);
-      document.getElementById('image-edit-trigger')?.focus();
+      this.updateFloatingMenu(this.selectedImageIndex);
+      document.querySelector('#floating-menu [data-action="crop"]')?.focus();
     }
   }
 
@@ -599,49 +554,6 @@ class CollageCanvas {
     return null;
   }
 
-  showImageEditTrigger(imageIndex) {
-    if (this.mode === 'kaleidoscope') return;
-    const trigger = document.getElementById('image-edit-trigger');
-    const cell = this.layout?.cells[imageIndex];
-    if (!trigger || !cell || imageIndex < 0 || imageIndex >= this.images.length) return;
-    clearTimeout(this.menuHideTimer);
-    const { rect, scaleX, scaleY } = canvasScreenMapping(this.canvasElement);
-    const parentRect = trigger.parentElement.getBoundingClientRect();
-    const inner = this.getInnerCell(cell);
-    const size = Math.min(40, inner.width * scaleX, inner.height * scaleY);
-    const center = this.getImageControlsCenter(imageIndex);
-    trigger.style.left = `${rect.left - parentRect.left + center.x * scaleX}px`;
-    trigger.style.top = `${rect.top - parentRect.top + center.y * scaleY}px`;
-    trigger.style.width = `${size}px`;
-    trigger.style.height = `${size}px`;
-    trigger.dataset.imageIndex = imageIndex;
-    trigger.hidden = false;
-  }
-
-  getImageControlsCenter(imageIndex) {
-    const inner = this.getInnerCell(this.layout.cells[imageIndex]);
-    let center = { x: inner.x + inner.width / 2, y: inner.y + inner.height / 2 };
-    if (this.layout.id === 'mesh') {
-      const triangles = this.layout.faces.filter(face => face.owner === imageIndex)
-        .flatMap(face => separatorTriangulate(face.points));
-      const largest = triangles.reduce((best, triangle) =>
-        !best || separatorArea(triangle) > separatorArea(best) ? triangle : best, null);
-      if (largest) center = {
-        x: largest.reduce((sum, point) => sum + point.x, 0) * this.canvasElement.width / 3,
-        y: largest.reduce((sum, point) => sum + point.y, 0) * this.canvasElement.height / 3,
-      };
-    }
-    return center;
-  }
-
-  scheduleHideImageEditTrigger() {
-    clearTimeout(this.menuHideTimer);
-    this.menuHideTimer = setTimeout(() => {
-      const trigger = document.getElementById('image-edit-trigger');
-      if (trigger && document.activeElement !== trigger) trigger.hidden = true;
-    }, 180);
-  }
-
   positionImageControls() {
     const menu = document.getElementById('floating-menu');
     const panel = menu?.querySelector('.image-control-panel');
@@ -659,11 +571,26 @@ class CollageCanvas {
     panel.style.maxWidth = `${Math.max(1, width - 24)}px`;
     panel.style.maxHeight = `${Math.max(1, height - 24)}px`;
     const panelRect = panel.getBoundingClientRect();
-    const center = this.getImageControlsCenter(index);
-    const { x, y } = canvasScreenMapping(this.canvasElement).toClient(center);
+    const cell = canvasScreenMapping(this.canvasElement).bounds(this.getInnerCell(this.layout.cells[index]));
     const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-    panel.style.left = `${clamp(x, left + panelRect.width / 2 + 12, left + width - panelRect.width / 2 - 12)}px`;
-    panel.style.top = `${clamp(y, top + panelRect.height / 2 + 12, top + height - panelRect.height / 2 - 12)}px`;
+    const gap = 12;
+    // Prefer the space outside the photo so the toolbar never hides what is being edited.
+    const above = cell.top - gap - panelRect.height;
+    const below = cell.top + cell.height + gap;
+    const dock = document.getElementById('dock')?.getBoundingClientRect();
+    const floor = Math.min(top + height, dock?.height ? dock.top : Infinity) - gap - panelRect.height;
+    const y = above >= top + gap ? above : below <= floor ? below : cell.top + gap;
+    panel.style.left = `${clamp(cell.left + cell.width / 2, left + panelRect.width / 2 + gap, left + width - panelRect.width / 2 - gap)}px`;
+    panel.style.top = `${clamp(y, top + gap, Math.max(top + gap, floor))}px`;
+  }
+
+  toggleImageMore(open) {
+    const button = document.getElementById('image-more-btn');
+    const list = document.getElementById('image-more');
+    if (!button || !list) return;
+    button.setAttribute('aria-expanded', String(open));
+    list.hidden = !open;
+    if (open) list.querySelector('button:not([hidden])')?.focus();
   }
 
   updateFloatingMenu(imageIndex) {
@@ -672,20 +599,17 @@ class CollageCanvas {
 
     if (imageIndex !== null && imageIndex >= 0 && imageIndex < this.images.length && this.layout?.cells[imageIndex]) {
       this.separatorEditor?.hide();
-      clearTimeout(this.menuHideTimer);
-      clearTimeout(this.editTriggerTimer);
-      const wasHidden = menu.getAttribute('aria-hidden') !== 'false';
       menu.setAttribute('aria-hidden', 'false');
-      const trigger = document.getElementById('image-edit-trigger');
-      if (trigger) trigger.hidden = true;
       menu.dataset.selectedImage = imageIndex;
       menu.querySelectorAll('[data-merge-direction]').forEach(button => {
         button.hidden = !this.getMergePlan(imageIndex, button.dataset.mergeDirection);
       });
       const split = menu.querySelector('[data-action="split"]');
       if (split) split.hidden = !this.canSplitImage(imageIndex);
+      this.toggleImageMore(false);
+      const more = document.getElementById('image-more-btn');
+      if (more) more.hidden = !menu.querySelector('#image-more button:not([hidden])');
       this.positionImageControls();
-      if (wasHidden || document.activeElement?.hidden) menu.querySelector('[data-action="crop"]')?.focus();
     } else {
       this.hideFloatingMenu();
     }
@@ -695,12 +619,8 @@ class CollageCanvas {
    * Hide floating menu
    */
   hideFloatingMenu() {
-    clearTimeout(this.menuHideTimer);
-    clearTimeout(this.editTriggerTimer);
     const menu = document.getElementById('floating-menu');
     if (menu) menu.setAttribute('aria-hidden', 'true');
-    const trigger = document.getElementById('image-edit-trigger');
-    if (trigger) trigger.hidden = true;
   }
 
   /**
@@ -1209,7 +1129,7 @@ class CollageCanvas {
       const unit = Math.max(width, height) / 600;
       ctx.lineWidth = unit;
       ctx.setLineDash([unit * 4, unit * 4]);
-      ctx.strokeStyle = '#4169ff';
+      ctx.strokeStyle = '#3355d1';
       ctx.stroke();
     } finally {
       ctx.restore();
@@ -1287,7 +1207,7 @@ class CollageCanvas {
 
     // Highlight selected image
     if (showSelection && this.selectedImageIndex === index) {
-      ctx.strokeStyle = '#4169ff';
+      ctx.strokeStyle = '#3355d1';
       ctx.lineWidth = 3;
       ctx.strokeRect(cell.x, cell.y, cell.width, cell.height);
     }
@@ -1353,7 +1273,7 @@ class CollageCanvas {
     ctx.restore();
     if (showSelection && this.selectedImageIndex === index) {
       ctx.save();
-      ctx.strokeStyle = '#4169ff';
+      ctx.strokeStyle = '#3355d1';
       ctx.lineWidth = 3;
       for (const edge of graph.edges) {
         const owners = edge.adjacent.map(face => this.layout.faces[face].owner);

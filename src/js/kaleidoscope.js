@@ -1,20 +1,37 @@
 function defaultKaleidoscope() {
-  return { segments: 8, mirror: true, flipX: false, flipY: false, rotation: 0, sourceRotation: 0, sourceZoom: 100, panX: 0, panY: 0 };
+  return {
+    segments: 8, mirror: true, flipX: false, flipY: false, rotation: 0, sourceRotation: 0, sourceZoom: 100, panX: 0, panY: 0,
+    ...defaultKaleidoscopeWarp(),
+  };
 }
+
+function defaultKaleidoscopeWarp() {
+  return { twirl: 0, ringShift: 0, ringShrink: 0, rings: 4 };
+}
+
+const PATTERN_SLIDERS = Object.freeze([
+  ['pattern-segments', 'segments'], ['pattern-rotation', 'rotation'],
+  ['twirl-amount', 'twirl'], ['twirl-shift', 'ringShift'], ['twirl-shrink', 'ringShrink'], ['twirl-rings', 'rings'],
+  ['source-rotation', 'sourceRotation'], ['source-zoom', 'sourceZoom'],
+]);
 
 function validateKaleidoscope(value) {
   const defaults = defaultKaleidoscope();
-  if (value && Object.keys(value).length === 7 && !('flipX' in value) && !('flipY' in value)) {
-    value = { ...value, flipX: false, flipY: false };
+  // Patterns saved before flips or twirling existed lack that whole group of fields.
+  for (const added of [{ flipX: false, flipY: false }, defaultKaleidoscopeWarp()]) {
+    if (value && !Object.keys(added).some(key => key in value)) value = { ...value, ...added };
   }
+  const within = (number, slider) => Number.isFinite(number) &&
+    number >= SLIDER_DEFINITIONS[slider].min && number <= SLIDER_DEFINITIONS[slider].max;
   if (!value || Object.keys(value).length !== Object.keys(defaults).length ||
       Object.keys(value).some(key => !(key in defaults)) ||
       !Number.isInteger(value.segments) || value.segments < 2 || value.segments > 32 ||
       typeof value.mirror !== 'boolean' ||
       typeof value.flipX !== 'boolean' || typeof value.flipY !== 'boolean' ||
       ![value.rotation, value.sourceRotation].every(v => Number.isFinite(v) && v >= -180 && v <= 180) ||
-      !Number.isFinite(value.sourceZoom) || value.sourceZoom < SLIDER_DEFINITIONS['source-zoom'].min ||
-      value.sourceZoom > SLIDER_DEFINITIONS['source-zoom'].max ||
+      !within(value.sourceZoom, 'source-zoom') || !within(value.twirl, 'twirl-amount') ||
+      !within(value.ringShift, 'twirl-shift') || !within(value.ringShrink, 'twirl-shrink') ||
+      !Number.isInteger(value.rings) || !within(value.rings, 'twirl-rings') ||
       ![value.panX, value.panY].every(v => Number.isFinite(v) && v >= -1 && v <= 1)) {
     throw new Error('Invalid Kaleidoscope pattern. Use 2-32 whole segments and valid source framing.');
   }
@@ -128,9 +145,14 @@ class KaleidoscopeControls {
     for (const [id, key] of [['pattern-flip-x', 'flipX'], ['pattern-flip-y', 'flipY']]) {
       document.getElementById(id).addEventListener('click', () => this.edit({ [key]: !app.collage.kaleidoscope[key] }, true));
     }
-    for (const [id, key] of [['pattern-segments', 'segments'], ['pattern-rotation', 'rotation'], ['source-rotation', 'sourceRotation'], ['source-zoom', 'sourceZoom']]) {
+    for (const [id, key] of PATTERN_SLIDERS) {
       document.getElementById(id).addEventListener('input', event => this.edit({ [key]: Number(event.target.value) }));
     }
+    document.getElementById('symmetry-reset').addEventListener('click', () => {
+      const { segments, rotation, mirror } = defaultKaleidoscope();
+      this.edit({ segments, rotation, mirror }, true);
+    });
+    document.getElementById('twirl-reset').addEventListener('click', () => this.edit(defaultKaleidoscopeWarp(), true));
     document.getElementById('source-reset').addEventListener('click', () => this.edit({ sourceRotation: 0, sourceZoom: 100, panX: 0, panY: 0 }, true));
     document.getElementById('source-replace').addEventListener('click', () => app.openFiles());
     document.querySelectorAll('[data-pattern-tab]').forEach(button => {
@@ -138,7 +160,7 @@ class KaleidoscopeControls {
       button.addEventListener('keydown', event => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
-        const views = ['symmetry', 'source', 'color'];
+        const views = ['symmetry', 'twirl', 'source', 'color'];
         const current = Math.max(0, views.indexOf(this.view));
         const view = event.key === 'Home' ? views[0] : event.key === 'End' ? views[views.length - 1]
           : views[(current + (event.key === 'ArrowRight' ? 1 : views.length - 1)) % views.length];
@@ -207,9 +229,11 @@ class KaleidoscopeControls {
     document.getElementById('landing-title').innerHTML = mode === 'kaleidoscope'
       ? 'One image.<br><span>Infinite symmetry.</span>' : 'Your images.<br><span>One beautiful story.</span>';
     document.getElementById('dropzone-title').textContent = mode === 'kaleidoscope'
-      ? 'Drop an image or a collage' : 'Drop images or a collage';
+      ? 'or drop it anywhere' : 'or drop them anywhere';
+    document.getElementById('landing-open-label').textContent = mode === 'kaleidoscope' ? 'Open image' : 'Open images';
     document.querySelector('.drop-copy p').textContent = mode === 'kaleidoscope'
       ? 'One image or one .kollageen file.' : 'Up to 20 images or one .kollageen file.';
+    this.app.landing.setMode(mode);
   }
 
   selectTab(view, focus = false) {
@@ -277,13 +301,18 @@ class KaleidoscopeControls {
     const collage = this.app.collage;
     if (collage?.mode !== 'kaleidoscope') return;
     const pattern = collage.kaleidoscope;
-    document.getElementById('pattern-mirror-hint').hidden = !pattern.mirror || pattern.segments % 2 === 0;
+    // Shown as a tooltip: text in the tray would resize it on every other step of the segment slider.
+    document.getElementById('pattern-mirror-field').title = pattern.mirror && pattern.segments % 2
+      ? 'Mirror every other segment. With an odd number of segments, one join cannot be mirrored.' : 'Mirror every other segment';
     document.getElementById('pattern-mirror').checked = pattern.mirror;
     document.getElementById('pattern-flip-x').setAttribute('aria-pressed', String(pattern.flipX));
     document.getElementById('pattern-flip-y').setAttribute('aria-pressed', String(pattern.flipY));
-    for (const [id, key] of [['pattern-segments', 'segments'], ['pattern-rotation', 'rotation'], ['source-rotation', 'sourceRotation'], ['source-zoom', 'sourceZoom']]) {
+    for (const [id, key] of PATTERN_SLIDERS) {
       SliderControls.setValue(id, pattern[key]);
     }
+    const ringed = kaleidoscopeRinged(pattern);
+    document.getElementById('twirl-rings').disabled = !ringed;
+    document.getElementById('twirl-rings-field').title = ringed ? '' : 'Use Shift or Shrink first; both work ring by ring';
     if (!collage.images.length) return;
     for (const property of IMAGE_COLOR_PROPERTIES) {
       SliderControls.setValue(`adj-${property}`, collage.images[0][property]);
@@ -344,7 +373,9 @@ function renderKaleidoscope(collage) {
   const corners = collage.settings.outerRoundness > 0 ? collage.settings.cornerRadius
     : Math.min(collage.settings.cornerRadius, radius * Math.sin(step / 2) / 2);
   const base = pattern.rotation * Math.PI / 180 - Math.PI / 2;
-  for (let segment = 0; segment < pattern.segments; segment++) {
+  const warped = kaleidoscopeWarped(pattern);
+  if (warped) drawWarpedKaleidoscope(ctx, texture, pattern, { width, height, radius, step, base, gap, corners });
+  for (let segment = 0; !warped && segment < pattern.segments; segment++) {
     const angle = base + segment * step;
     // Opaque source tiles and a subpixel overlap avoid hairline seams; opacity is applied once below.
     const overlap = !gap && !corners ? 0.75 : 0;

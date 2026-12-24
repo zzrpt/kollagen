@@ -1,30 +1,24 @@
 # Design tokens
 
-The source of truth for design tokens is [`src/css/variables.css`](../src/css/variables.css). Theme-specific overrides are in [`src/css/dark-mode.css`](../src/css/dark-mode.css); component and layout styles live in the other files under `src/css/`.
+The current look is defined in [`src/css/theme.css`](../src/css/theme.css). Use these tokens in new styles instead of copying values.
 
-The token sheet defines:
+| Token | Use |
+| --- | --- |
+| `--paper` | Page and workspace background |
+| `--panel`, `--panel-shadow` | Dock, trays, cards and dialogs |
+| `--surface` | Raised part of a segmented control |
+| `--ink`, `--ink-soft` | Primary and secondary text; `--ink` also fills primary and selected controls |
+| `--ink-wash`, `--ink-line` | Quiet control fill; hairlines, tracks and hover fill |
+| `--print`, `--print-shadow` | The artwork's paper edge and depth |
+| `--focus` | Keyboard focus outline |
+| `--scrim` | Backdrop behind dialogs |
+| `--font-display` | Jost, for headings, labels and buttons. Small supporting text uses `--font-sans` |
+| `--settle`, `--glide` | Easing for controls that respond; easing for photos that travel |
 
-- Color palettes and semantic colors, with shared UI variables such as `--bg-primary`, `--text-primary`, and `--border-color`.
-- Spacing, typography, shadows, radii, transition durations/easing, z-index layers, breakpoints, and component sizes.
-- Dark and light theme values consumed through CSS custom properties.
+Light values are set on `body[data-theme]` and dark values on `body[data-theme="dark"]`. Text on an `--ink` fill uses `--paper`, so it stays readable in both themes.
 
-Use the existing custom properties in styles rather than copying values into new rules. The token file is authoritative; older standalone color tables and proposed values in historical design drafts are not.
+## Older tokens
 
-Useful current token groups include:
+[`variables.css`](../src/css/variables.css) and [`dark-mode.css`](../src/css/dark-mode.css) still supply spacing, type sizes, radii, durations and z-index values to the older component styles. `theme.css` maps their color names (`--bg-*`, `--text-*`, `--border-color`, `--color-primary-500` and similar) to the current palette. Prefer the names in the table above for new work.
 
-```css
---color-primary-*
---color-neutral-*
---bg-*
---text-*
---border-color*
---spacing-*
---text-*
---duration-*
---ease-*
---radius-*
---shadow-*
---z-*
-```
-
-This reference intentionally avoids duplicating every value so it cannot silently drift from the CSS source.
+The CSS files are authoritative if a value and this page disagree.

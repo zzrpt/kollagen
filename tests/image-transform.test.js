@@ -23,6 +23,7 @@ const context = {
 };
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/sliders.js'), 'utf8'), context);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/kaleidoscope-warp.js'), 'utf8'), context);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/kaleidoscope.js'), 'utf8'), context);
 for (const name of ['canvas', 'transform']) {
   const source = fs.readFileSync(path.join(__dirname, `../src/js/${name}.js`), 'utf8');
@@ -244,6 +245,42 @@ test('kaleidoscope crop keeps the touched source point across wedges, flips, zoo
       }
     }
   }
+});
+
+test('twirled and ringed kaleidoscopes keep the touched source point under the pointer', () => {
+  for (const changes of [
+    { twirl: 200 }, { ringShift: 50 }, { ringShrink: 100, rings: 7 },
+    { twirl: -140, ringShift: -35, ringShrink: 60, mirror: false, flipX: true, rotation: 23 },
+  ]) {
+    const { editor, collage } = createKaleidoscopeEditor(changes);
+    const start = editor.gestureState({ x: 118, y: 52 });
+    const destination = { x: 121, y: 50 };
+    editor.applyGesture(start, destination, 1.1, 12);
+    const touched = editor.gestureState(destination);
+    assert.equal(touched.wedge.index, start.wedge.index);
+    assert.equal(touched.wedge.ring, start.wedge.ring);
+    assert.ok(Math.hypot(touched.source.x - start.source.x, touched.source.y - start.source.y) < 1e-10);
+    assert.notEqual(collage.kaleidoscope.panX, 0);
+  }
+});
+
+test('kaleidoscope rings turn by a share of a wedge and shrink to whole copies of the pattern', () => {
+  const pattern = { ...context.defaultKaleidoscope(), rings: 4 };
+  const unwarp = (x, y, changes) => context.kaleidoscopeUnwarp(x, y, 100, { ...pattern, ...changes });
+  const near = (point, x, y) => assert.ok(Math.hypot(point.x - x, point.y - y) < 1e-9, JSON.stringify(point));
+
+  near(unwarp(30, 40, {}), 30, 40);
+  near(unwarp(100, 0, { twirl: 300 }), 100, 0);
+  near(unwarp(50, 0, { twirl: 180 }), 0, -50);
+
+  // Wedges span 45 degrees; the second ring turns once and the third twice as far.
+  assert.deepEqual([90, 60, 40, 10].map(x => unwarp(x, 0, { ringShift: 100 }).ring), [0, 1, 2, 3]);
+  near(unwarp(90, 0, { ringShift: 100 }), 90, 0);
+  near(unwarp(40, 0, { ringShift: 100 }), 0, -40);
+
+  near(unwarp(75, 0, { ringShrink: 100 }), 100, 0);
+  near(unwarp(25, 0, { ringShrink: 100 }), 100, 0);
+  near(unwarp(25, 0, { ringShrink: 50 }), 50, 0);
 });
 
 test('kaleidoscope crop wheel anchors zoom and Done or Cancel owns one transaction', () => {
@@ -1310,10 +1347,9 @@ test('splitting can exceed the import limit and remains resizable and editable',
 
 function createImageControlsFixture() {
   const context = createLayoutContext();
-  const handlers = { canvas: {}, trigger: {}, menu: {}, close: {}, viewport: {} };
+  const handlers = { canvas: {}, menu: {}, viewport: {} };
   const attributes = { 'aria-hidden': 'true' };
   const canvasRect = { left: 100, top: 50, width: 600, height: 400 };
-  const parentRect = { left: 50, top: 20 };
   const panel = {
     style: {},
     getBoundingClientRect() {
@@ -1322,13 +1358,6 @@ function createImageControlsFixture() {
         height: Math.min(120, parseFloat(this.style.maxHeight) || 120),
       };
     },
-  };
-  const trigger = {
-    hidden: true, dataset: {}, style: {},
-    parentElement: { getBoundingClientRect: () => parentRect },
-    addEventListener(name, handler) { handlers.trigger[name] = handler; },
-    contains: () => false,
-    focus() { context.document.activeElement = trigger; },
   };
   const arrows = ['up', 'left', 'right', 'down'].map(direction => ({ dataset: { mergeDirection: direction } }));
   const split = {};
@@ -1346,15 +1375,14 @@ function createImageControlsFixture() {
       return null;
     },
   };
-  const close = { addEventListener(name, handler) { handlers.close[name] = handler; } };
   const timers = new Map();
   let nextTimer = 0;
   context.setTimeout = callback => { const id = ++nextTimer; timers.set(id, callback); return id; };
   context.clearTimeout = id => timers.delete(id);
   context.document = {
     activeElement: null,
-    getElementById: id => ({ 'floating-menu': menu, 'image-edit-trigger': trigger, 'image-controls-close': close })[id],
-    querySelector: () => panel,
+    getElementById: id => ({ 'floating-menu': menu })[id],
+    querySelector: selector => selector.includes('crop') ? crop : panel,
   };
   context.window = {
     addEventListener() {},
@@ -1373,79 +1401,47 @@ function createImageControlsFixture() {
     focus() { context.document.activeElement = this; },
   };
   collage.setupEventListeners();
-  return { context, collage, handlers, trigger, menu, panel, arrows, split, crop, canvasRect, parentRect,
+  return { context, collage, handlers, menu, panel, arrows, split, crop, canvasRect,
     runTimers() { for (const [id, callback] of timers) { timers.delete(id); callback(); } } };
 }
 
-test('clicking selects an image and only its edit button opens the controls', () => {
-  const { context, collage, handlers, trigger, menu, arrows, split, crop, runTimers } = createImageControlsFixture();
+test('one click selects a photo and shows its tools without taking focus', () => {
+  const { context, collage, handlers, menu, arrows, split, crop } = createImageControlsFixture();
   const point = { pointerType: 'mouse', buttons: 0, clientX: 550, clientY: 150, timeStamp: 10 };
   handlers.canvas.pointermove(point);
-  assert.equal(trigger.hidden, false);
-  assert.equal(trigger.dataset.imageIndex, 1);
   assert.equal(menu.getAttribute('aria-hidden'), 'true');
   handlers.canvas.click(point);
   assert.equal(collage.selectedImageIndex, 1);
-  assert.equal(menu.getAttribute('aria-hidden'), 'true');
-  runTimers();
-  assert.equal(trigger.hidden, false);
-  handlers.trigger.click();
   assert.equal(menu.dataset.selectedImage, 1);
   assert.equal(menu.getAttribute('aria-hidden'), 'false');
-  assert.equal(trigger.hidden, true);
-  assert.equal(context.document.activeElement, crop);
+  assert.notEqual(context.document.activeElement, crop);
   assert.deepEqual(arrows.map(arrow => [arrow.dataset.mergeDirection, arrow.hidden]), [
     ['up', true], ['left', false], ['right', true], ['down', false],
   ]);
   assert.equal(split.hidden, true);
-  handlers.canvas.pointermove({ ...point, clientX: 200 });
-  assert.equal(menu.dataset.selectedImage, 1);
 });
 
-test('edit button opens controls and keyboard focuses the button', () => {
-  const { context, collage, handlers, trigger, menu } = createImageControlsFixture();
-  handlers.canvas.pointermove({ pointerType: 'mouse', buttons: 0, clientX: 550, clientY: 150 });
-  handlers.trigger.click();
-  assert.equal(collage.selectedImageIndex, 1);
-  assert.equal(menu.getAttribute('aria-hidden'), 'false');
-  handlers.menu.click({ target: menu });
-  assert.equal(menu.getAttribute('aria-hidden'), 'true');
-  assert.equal(context.document.activeElement, collage.canvasElement);
+test('arrow keys move the photo tools and Enter focuses them', () => {
+  const { context, collage, menu, crop } = createImageControlsFixture();
+  collage.selectImage(1);
   collage.handleCanvasKeydown({ key: 'ArrowDown', preventDefault() {} });
-  assert.equal(trigger.hidden, false);
-  assert.equal(menu.getAttribute('aria-hidden'), 'true');
-  collage.handleCanvasKeydown({ key: 'Enter', preventDefault() {} });
-  assert.equal(menu.getAttribute('aria-hidden'), 'true');
-  assert.equal(context.document.activeElement, trigger);
-  handlers.trigger.click();
   assert.equal(menu.dataset.selectedImage, 2);
-});
-
-test('opening image controls cancels a pending edit-button reveal', () => {
-  const { collage, handlers, trigger, menu, runTimers } = createImageControlsFixture();
-  handlers.canvas.click({ pointerType: 'mouse', timeStamp: 10, clientX: 550, clientY: 150 });
+  assert.notEqual(context.document.activeElement, crop);
   collage.handleCanvasKeydown({ key: 'Enter', preventDefault() {} });
-  handlers.trigger.click();
-  runTimers();
-  assert.equal(menu.getAttribute('aria-hidden'), 'false');
-  assert.equal(trigger.hidden, true);
+  assert.equal(context.document.activeElement, crop);
 });
 
-test('double-click and double-tap crop only the same nearby image without opening controls', () => {
+test('double-click and double-tap crop only the same nearby image and hide its tools', () => {
   for (const pointerType of ['mouse', 'touch']) {
-    const { collage, handlers, menu, trigger, runTimers } = createImageControlsFixture();
+    const { collage, handlers, menu } = createImageControlsFixture();
     const cropped = [];
     collage.onCropRequest = index => { cropped.push(index); collage.hideFloatingMenu(); };
     const click = (timeStamp, clientX = 550, clientY = 150) => ({
       pointerType, timeStamp, clientX, clientY, preventDefault() {}, stopImmediatePropagation() {},
     });
     handlers.canvas.click(click(100));
-    assert.equal(menu.getAttribute('aria-hidden'), 'true');
-    assert.equal(trigger.hidden, true);
     handlers.canvas.click(click(300, 555, 152));
-    runTimers();
     assert.deepEqual(cropped, [1]);
-    assert.equal(trigger.hidden, true);
     assert.equal(menu.getAttribute('aria-hidden'), 'true');
   }
 });
@@ -1464,52 +1460,23 @@ test('separate taps and a drag do not start cropping', () => {
   assert.equal(crops, 0);
 });
 
-test('image controls follow the image center and stay within the visual viewport', () => {
-  const { context, collage, handlers, trigger, menu, panel, canvasRect, parentRect } = createImageControlsFixture();
+test('photo tools sit beside the photo and stay within the visual viewport', () => {
+  const { context, collage, handlers, panel, canvasRect } = createImageControlsFixture();
   Object.assign(context.window.visualViewport, { offsetLeft: 0, offsetTop: 0, width: 1200, height: 800 });
-  collage.showImageEditTrigger(1);
-  const originalLeft = trigger.style.left;
-  const originalTop = trigger.style.top;
+  const photo = index => context.canvasScreenMapping(collage.canvasElement).bounds(collage.getInnerCell(collage.layout.cells[index]));
   collage.updateFloatingMenu(1);
-  assert.equal(panel.style.left, '548.125px');
-  assert.equal(panel.style.top, '151.875px');
-  canvasRect.left -= 200;
-  canvasRect.top -= 120;
-  parentRect.left -= 200;
-  parentRect.top -= 120;
+  assert.equal(parseFloat(panel.style.top), photo(1).top + photo(1).height + 12);
+  collage.updateFloatingMenu(3);
+  assert.equal(parseFloat(panel.style.top) + 120 + 12, photo(3).top);
+  canvasRect.left -= 80;
   handlers.viewport.scroll();
-  assert.equal(panel.style.left, '348.125px');
-  assert.equal(panel.style.top, '72px');
-  collage.hideFloatingMenu();
-  collage.showImageEditTrigger(1);
-  assert.equal(trigger.style.left, originalLeft);
-  assert.equal(trigger.style.top, originalTop);
-  collage.updateFloatingMenu(1);
-  context.window.visualViewport.offsetTop = 100;
-  context.window.visualViewport.height = 300;
-  context.window.visualViewport.offsetLeft = 700;
-  context.window.visualViewport.width = 200;
+  assert.equal(parseFloat(panel.style.left), photo(3).left + photo(3).width / 2);
+  Object.assign(context.window.visualViewport, { offsetLeft: 700, offsetTop: 100, width: 200, height: 300 });
   handlers.viewport.scroll();
   assert.equal(panel.style.left, '800px');
-  assert.equal(panel.style.top, '172px');
   assert.equal(panel.style.maxWidth, '176px');
-  assert.equal(menu.getAttribute('aria-hidden'), 'false');
-});
-
-test('image controls use the edit button position for irregular sections', () => {
-  const { context, collage, trigger, panel, canvasRect } = createImageControlsFixture();
-  Object.assign(context.window.visualViewport, { offsetLeft: 0, offsetTop: 0, width: 1200, height: 800 });
-  collage.layout = context.separatorMeshLayout([
-    { owner: 0, points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 }] },
-    { owner: 1, points: [{ x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }] },
-  ], 1200, 800);
-  collage.showImageEditTrigger(0);
-  const expectedX = parseFloat(trigger.style.left) + trigger.parentElement.getBoundingClientRect().left;
-  const expectedY = parseFloat(trigger.style.top) + trigger.parentElement.getBoundingClientRect().top;
-  collage.updateFloatingMenu(0);
-  assert.ok(Math.abs(parseFloat(panel.style.left) - expectedX) < 1e-8);
-  assert.ok(Math.abs(parseFloat(panel.style.top) - expectedY) < 1e-8);
-  assert.ok(expectedX >= canvasRect.left);
+  const top = parseFloat(panel.style.top);
+  assert.ok(top >= 112 && top + 120 <= 388);
 });
 
 test('active crop frames follow scroll and visual viewport changes', () => {

@@ -186,16 +186,6 @@ test('a touch hold enables dragging while taps, early movement and pinch remain 
   assert.equal(collage.images[1], first);
 });
 
-test('dragging from the edit button works and a changed layout cancels the drop', () => {
-  const { controller, collage, handlers } = createFixture();
-  const [first, second] = collage.images;
-  handlers.trigger.pointerdown(pointer(25, 50));
-  controller.pointerMove(pointer(160, 50));
-  collage.layout = { ...collage.layout };
-  controller.pointerUp(pointer(160, 50));
-  assert.deepEqual(collage.images, [first, second]);
-});
-
 test('changing modes or the layout during a drag cancels it without opening controls', () => {
   const { controller, collage, handlers } = createFixture();
   const [first, second] = collage.images;

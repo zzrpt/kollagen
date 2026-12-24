@@ -367,18 +367,32 @@ class ImageTransformEditor {
     return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   }
 
-  wedgeAt(point) {
+  /** Finds the touched wedge. Unwarped points are already in the plain pattern, before any twirl. */
+  wedgeAt(point, warped = true) {
     const pattern = this.collage.kaleidoscope;
+    let ring = null;
+    if (warped && kaleidoscopeWarped(pattern)) {
+      point = this.unwarp(point, pattern);
+      ring = point.ring;
+    }
     const step = 2 * Math.PI / pattern.segments;
     const base = pattern.rotation * Math.PI / 180 - Math.PI / 2;
     const angle = Math.atan2(point.y - this.canvas.height / 2, point.x - this.canvas.width / 2);
     const index = Math.min(pattern.segments - 1,
       Math.floor((((angle - base) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) / step));
     const reflected = pattern.mirror && index % 2 === 1;
-    return { index, reflected, angle: base + (reflected ? index + 1 : index) * step };
+    return { index, reflected, ring, angle: base + (reflected ? index + 1 : index) * step };
+  }
+
+  unwarp(point, pattern, ring = null) {
+    const centerX = this.canvas.width / 2;
+    const centerY = this.canvas.height / 2;
+    const plain = kaleidoscopeUnwarp(point.x - centerX, point.y - centerY, Math.hypot(centerX, centerY), pattern, ring);
+    return { x: plain.x + centerX, y: plain.y + centerY, ring: plain.ring };
   }
 
   wedgePoint(point, wedge) {
+    if (wedge.ring !== null) point = this.unwarp(point, this.collage.kaleidoscope, wedge.ring);
     const x = point.x - this.canvas.width / 2;
     const y = point.y - this.canvas.height / 2;
     const cos = Math.cos(wedge.angle);
@@ -400,10 +414,10 @@ class ImageTransformEditor {
     };
   }
 
-  gestureState(point, anchorPoint = point) {
+  gestureState(point, anchorPoint = point, warped = true) {
     if (this.kaleidoscope) {
       const pattern = { ...this.collage.kaleidoscope };
-      const wedge = this.wedgeAt(anchorPoint);
+      const wedge = this.wedgeAt(anchorPoint, warped);
       this.lastWedge = wedge;
       const source = this.sourcePoint(point, wedge, pattern);
       return { pattern, wedge, source: {
@@ -471,7 +485,7 @@ class ImageTransformEditor {
       const index = this.lastWedge?.index ?? 0;
       const angle = pattern.rotation * Math.PI / 180 - Math.PI / 2 + (index + 0.5) * 2 * Math.PI / pattern.segments;
       const point = { x: this.canvas.width / 2 + Math.cos(angle), y: this.canvas.height / 2 + Math.sin(angle) };
-      const start = this.gestureState(point);
+      const start = this.gestureState(point, point, false);
       this.applyGesture(start, {
         x: point.x + (event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0) * this.canvas.width,
         y: point.y + (event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0) * this.canvas.height,

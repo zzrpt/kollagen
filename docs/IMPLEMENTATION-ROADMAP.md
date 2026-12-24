@@ -18,6 +18,7 @@ Important constraints: 20-image imports (break apart may create more instances),
 custom dimensions up to 8192 px per side and 16,777,216 pixels total, potentially
 lower browser limits, currently no automatic save, and no package manifest/build pipeline.
 P5a adds device-local preservation/resume, not automatic downloads or file write-back.
+The interface was redesigned in P10; see that section for its current state.
 Do not apply the custom-size cap retroactively to existing larger print presets.
 Delivery remains standalone and dependency-free: direct-file use must work offline,
 with no backend, required local server, external packages/CDNs/fonts, telemetry,
@@ -42,7 +43,8 @@ later. Each phase includes its own tests and affected documentation updates.
 | P6 | Persistent all-images color scope | P5a | R-08, R-11, R-12 | Implemented/testable; native-device qualification remains open |
 | P7 | Random arrangement geometry and recovery integration | P5a | R-09, R-11, R-12 | Implemented/testable; native-device qualification remains open |
 | P8 | Dedicated single-source Kaleidoscope path and renderer | P6 | R-10, R-11, R-12 | Implemented/testable; physical-device and Safari qualification remain open |
-| P9 | Cross-device regression, accessibility, performance, documentation | P7, P8 | R-01 through R-12 | Pending |
+| P10 | UI redesign: start page, dock and trays, photo tools, dialogs, motion | P8 | R-01 through R-10 (presentation) | Implemented/testable; editor checks in Safari and Firefox, physical devices and assistive technology remain open |
+| P9 | Cross-device regression, accessibility, performance, documentation | P7, P8, P10 | R-01 through R-12 | Pending |
 
 ### P0. Establish the baseline and interaction specification
 
@@ -241,7 +243,7 @@ Extended fields (under the envelope's `collage`; introduced in their owning phas
 | `settings.outerRoundness` | Implemented in P4: finite 0-100 percentage required in v2; v1 becomes 0. Dimensions remain independent. |
 | `colorScope` | `allImages` boolean plus `values` brightness/contrast/saturation (-100 to 100) and opacity (0 to 100). Version 1 defaults to off/neutral without overwriting per-image edits. |
 | `layout` | Existing validated normalized custom/mesh geometry in Collage; generated arrangements store actual geometry. Kaleidoscope derives wedges and does not reuse legacy layout IDs as mode switches. |
-| `kaleidoscope` | Nine mode-only fields: integer `segments` 2-32; booleans `mirror`, `flipX`, `flipY`; `rotation` and `sourceRotation` in [-180,180] degrees; `sourceZoom` in [25,400] percent; `panX`/`panY` in [-1,1]. Previously saved 5%-under-25% zooms load at 25% with a notification. Legacy seven-field patterns lacking both flip flags migrate to false/false; partial, unknown or invalid fields are rejected. Exactly one source in `images`, neutral legacy image transforms, `grid_1x1` backing layout, global color scope off. Per-source colors remain editable. |
+| `kaleidoscope` | Thirteen mode-only fields: integer `segments` 2-32; booleans `mirror`, `flipX`, `flipY`; `rotation` and `sourceRotation` in [-180,180] degrees; `sourceZoom` in [25,400] percent; `panX`/`panY` in [-1,1]; `twirl` in [-360,360] degrees; `ringShift` in [-100,100] and `ringShrink` in [0,100] percent; integer `rings` 2-12. Previously saved 5%-under-25% zooms load at 25% with a notification. Patterns lacking both flip flags load with both off, and patterns lacking all four twirl fields load untwirled; partial groups, unknown or invalid fields are rejected. Exactly one source in `images`, neutral legacy image transforms, `grid_1x1` backing layout, global color scope off. Per-source colors remain editable. |
 
 P2 removes Grid from document/history and ignores legacy `showGrid`; P4 adds
 shape; P6 adds color scope; P7 adds generated geometry; P8 adds the single-source
@@ -998,6 +1000,52 @@ targets without silently reducing document/export resolution.
    physical-device/browser matrix. Include storage denial/quota, private mode,
    page refresh during pending saves/Crop, later return, and multiple tabs.
    Clearly separate acknowledged browser limits from application data-loss bugs.
+
+### P10. Redesign the interface
+
+Delivered 2026-12-24, before P9. The decisions and what they replace are listed in
+[requirements](./REQUIREMENTS.md#ui-redesign-decisions-2026-12-24); the resulting
+system is described in the [design system reference](./DESIGN-SYSTEM-REFERENCE.md).
+Earlier phase notes describe the interface as it was at that time.
+
+#### Delivered
+
+- New start page with bundled typeface and artwork, in `landing.css` and `landing.js`.
+- Shared palette, typography and easing in `theme.css`; editor design in
+  `studio.css`; older styles moved into a cascade layer by `foundation.css`.
+- Dock and trays replacing the side panes, drawer and status bar, with the phone
+  presentation where the open tool replaces the dock.
+- One-click photo tools, photo thumbnails for layouts, colors picked from photos,
+  shape buttons for Size, and animated layout changes in `studio.js`.
+- Rebuilt Save, View and Shortcuts dialogs.
+- Fixed: the Kaleidoscope source preview was blank until a control was moved.
+- Fixed during the work: dragging Segments resized the tray on every odd value;
+  the View mode and Immersive icons were missing in their active state.
+
+#### Verification recorded
+
+- Automated tests: 232 pass and 9 fail. The same 9 failed before the redesign.
+  Tests for the removed drawer and edit button were replaced by tests for the
+  dock, photo tools and start page layouts.
+- Start page: Chrome, WebKit and Firefox engines on desktop; phone, tablet and
+  desktop sizes in Chrome.
+- Editor: Chrome only, at desktop, tablet, phone and short landscape sizes, using
+  emulation for touch. Swap, undo and crop were exercised.
+- Segments slider: steady 60 fps with a 24-megapixel source and no layout change
+  while dragging, in headless Chrome.
+
+#### Still open
+
+- Editor checks in Safari and Firefox, on physical phones, and with a screen reader.
+- A visual check of each confirmation dialog in its new style, and of the final
+  header after its shortcuts button was removed.
+- The 9 failing tests: three in `image-transform.test.js` (grid rendering, preset
+  geometry in an empty section, arrangement reset) and six in
+  `local-entry.test.js` (storage restrictions, bulk file picker, history controls
+  during restore, two for arrangement reset, and layout choice keeping images).
+- Unused rules in the older stylesheets can be removed.
+- Considered but not built: previewing a layout on the canvas while hovering, and
+  typed values for every slider.
 
 ## Validation strategy
 

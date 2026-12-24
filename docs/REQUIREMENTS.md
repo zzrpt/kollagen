@@ -12,6 +12,10 @@ The source is authoritative for what runs today; this document is authoritative 
 the agreed changes. Other interaction/design references describe the current app until
 updated during the relevant implementation phase.
 
+**Presentation update, 2026-12-24:** the [UI redesign decisions](#ui-redesign-decisions-2026-12-24)
+replace the navigation, pane and dialog presentation described elsewhere in this
+document. Data, export, history, recovery and gesture requirements are unchanged.
+
 ## 1. Current implementation and constraints
 
 ### Verified baseline
@@ -182,7 +186,10 @@ completed physical-device usability audit.
 
 ### Navigation and settings ownership
 
-This is the canonical target arrangement, replacing earlier plans that retained
+The [UI redesign decisions](#ui-redesign-decisions-2026-12-24) supersede the
+presentation described here; scope and persistence still apply.
+
+This was the canonical target arrangement, replacing earlier plans that retained
 Add navigation or placed Guides in Canvas. Desktop and mobile use the same labels,
 group order, underlying actions, and state; only presentation changes.
 
@@ -227,6 +234,29 @@ group order, underlying actions, and state; only presentation changes.
   **Forget local copy** in View > Automatic recovery, not Save or another
   top-level Recovery/Restore menu.
   Keep one current local document, not recent-file tracking or a project library.
+
+### UI redesign decisions (2026-12-24)
+
+Where an older statement in this document conflicts with this table, the table applies.
+
+| Area | Earlier presentation | Current decision | Affects |
+| --- | --- | --- | --- |
+| Tools | Desktop side inspector, portrait bottom sheets, landscape side pane | One bottom dock opening one tray at a time on every device | R-01, R-02, R-07 |
+| Phones | Header, drawer, dock and status bar together | No drawer or status bar. The open tool replaces the dock, led by its icon | R-01, R-07 |
+| Canvas | Size, Border, Gap and Shape groups | Size, Spacing, Color and Shape tools. Dimensions and image count are shown in Size on wide windows | R-02 |
+| Size presets | Select menu | Equal-width shape buttons; exact fields and handles remain | R-02 |
+| Selected photo | Hover pencil or edit button, then a menu | One click or tap shows the tools beside the photo; merge and break apart are under More | R-01, R-07 |
+| Slider reset | Visible Reset button on every slider | Icon shown only when changed; omitted from canvas trays below 380 px, where double-tap remains | R-04 |
+| Layout | Random, Generate again, Reset to grid; flat color cards | Shuffle, Shuffle again, Reset; thumbnails use the current photos; opens after a multi-image import | R-09 |
+| Pattern | Flips beside mirroring; odd-segment note in the pane | Flips under Source; the note is a tooltip, because changing text resized the tray while dragging; one reset position for all tabs | R-10 |
+| Save | Side pane with a small preview | Dialog with a large preview; resolution and filename under Options | R-06 |
+| View | Zoom, Guides, Appearance | Light/Dark, Show grid, Shortcuts and gestures, Automatic recovery. Zoom stays beside the canvas only | R-03, R-07 |
+| Shortcuts | Desktop-only header button | Opened from View on all devices, or with `?`; includes touch gestures | R-01, R-07 |
+| Motion | None on the canvas | Photos move on layout changes, swaps, undo and redo; respects reduced motion | R-01, R-11 |
+| Start page | Eight layout groups, separate drop area | One Open action, page-wide drop, animated sample artwork, one image count at a time | R-05, R-10 |
+
+Light remains the default theme. The app stays dependency-free and offline: the
+typeface and sample images are bundled, with no build step or external requests.
 
 ## 3. Target requirements and acceptance criteria
 
@@ -751,11 +781,18 @@ regeneration, bounded failure, serialization, and edit preservation.
 - Distinguish **Source rotation** from **Pattern rotation**; provide source pan/zoom,
   mirror on/off, and a source framing control/thumbnail with on-canvas feedback.
   Mirroring off produces rotational repetition without alternating reflections.
+- **Twirl** bends and splits the finished pattern: Twirl (-360 to 360 degrees) winds
+  the wedges into a spiral that is fixed at the canvas corners; Shift (-100 to 100%
+  of a segment) turns each concentric ring relative to the one outside it; Shrink
+  (0-100%) turns each ring into a smaller copy of the pattern; Rings (2-12, default 4)
+  applies while Shift or Shrink is in use. Defaults leave the artwork unchanged, and
+  older documents load with them. Gaps and corners follow the bent wedges and rings.
+  Direct source framing stays anchored to the touched wedge and ring.
 - Direct source framing is the default artwork interaction. Use a dismissible
   first-use hint and accessible canvas instructions to distinguish it from view
   navigation; use the shared gesture owner and slider definitions.
-  Compact Pattern uses equally styled Symmetry/Source/Color tabs, with the artwork
-  still visible; desktop shows the three groups together. Color reuses the shared
+  Pattern uses equally styled Symmetry/Twirl/Source/Color tabs, with the artwork
+  still visible. Color reuses the shared
   adjustment controls rather than opening a separate pane. Source has an undistorted framing preview,
   pointer drag, arrow-key precision, Reset framing and Replace source. Its zoom
   range is 25-400%; source and pattern rotations are independently -180 to 180

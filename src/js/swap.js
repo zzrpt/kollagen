@@ -6,7 +6,6 @@ class ImageSwapController {
   constructor(collage) {
     this.collage = collage;
     this.canvas = collage.canvasElement;
-    this.trigger = document.getElementById('image-edit-trigger');
     this.sourceOutline = document.getElementById('image-swap-source');
     this.targetOutline = document.getElementById('image-swap-target');
     this.preview = document.getElementById('image-swap-preview');
@@ -18,13 +17,11 @@ class ImageSwapController {
     observeViewportChanges(() => {
       if (this.drag) this.cancelDrag();
     });
-    for (const element of [this.canvas, this.trigger]) {
-      element.addEventListener('pointerdown', event => this.pointerDown(event));
-      element.addEventListener('touchstart', event => this.touchStart(event), { passive: true });
-      element.addEventListener('contextmenu', event => {
-        if (this.drag?.kind === 'touch') event.preventDefault();
-      });
-    }
+    this.canvas.addEventListener('pointerdown', event => this.pointerDown(event));
+    this.canvas.addEventListener('touchstart', event => this.touchStart(event), { passive: true });
+    this.canvas.addEventListener('contextmenu', event => {
+      if (this.drag?.kind === 'touch') event.preventDefault();
+    });
     window.addEventListener('pointermove', event => this.pointerMove(event));
     window.addEventListener('pointerup', event => this.pointerUp(event));
     window.addEventListener('pointercancel', event => this.pointerCancel(event));
@@ -63,9 +60,7 @@ class ImageSwapController {
 
   beginDrag(kind, id, point) {
     if (this.collage.mode === 'kaleidoscope' || this.collage.viewport?.panMode) return false;
-    const menu = document.getElementById('floating-menu');
-    if (this.drag || this.collage.transformActive || this.collage.resizeActive ||
-        menu?.getAttribute('aria-hidden') === 'false') return false;
+    if (this.drag || this.collage.transformActive || this.collage.resizeActive) return false;
     const canvasPoint = this.collage.getCanvasPoint(point);
     if (this.collage.separatorEditor?.isNearSeparator(point)) return false;
     const source = this.collage.getImageAtPoint(canvasPoint.x, canvasPoint.y);
@@ -252,8 +247,12 @@ class ImageSwapController {
       target !== null && target !== drag.source && target < this.collage.images.length;
     this.cancelDrag();
     if (!canSwap) return;
-    [this.collage.images[drag.source], this.collage.images[target]] =
-      [this.collage.images[target], this.collage.images[drag.source]];
+    const swap = () => {
+      [this.collage.images[drag.source], this.collage.images[target]] =
+        [this.collage.images[target], this.collage.images[drag.source]];
+    };
+    if (this.collage.animate) this.collage.animate(swap);
+    else swap();
     if (this.collage.selectedImageIndex === drag.source) this.collage.selectedImageIndex = target;
     else if (this.collage.selectedImageIndex === target) this.collage.selectedImageIndex = drag.source;
     this.collage.render();

@@ -1996,7 +1996,6 @@ body[data-mode="kaleidoscope"] .collage-canvas:active {
 #pattern-color .adjustment-section-heading { margin: 0; }
 #pattern-color .crop-reset { min-width: 44px; min-height: 44px; padding: 8px; border-radius: 8px; }
 #pattern-color .crop-reset:hover { background: var(--bg-hover); }
-#pattern-mirror-hint[hidden] { display: none; }
 #source-pad { display: block; width: 100%; height: 104px; margin: 4px 0 12px; border-radius: 8px; touch-action: none; cursor: grab; }
 #source-pad:active { cursor: grabbing; }
 #source-pad:focus-visible { outline: 2px solid #4169ff; outline-offset: 3px; }
@@ -2793,13 +2792,6 @@ body[data-mode="kaleidoscope"] #floating-menu {
   font-variant-numeric: tabular-nums;
 }
 
-.view-navigation-hint {
-  margin-bottom: 8px;
-  color: var(--text-secondary);
-  font-size: 0.75rem;
-  line-height: 1.4;
-}
-
 .view-panel .btn-icon,
 .recovery-notice .btn-icon {
   min-width: 44px;
@@ -2873,9 +2865,6 @@ body[data-mode="kaleidoscope"] #floating-menu {
     display: none;
   }
 
-  #shortcuts-btn {
-    display: none;
-  }
 }
 
 @media (orientation: landscape) and (max-width: 768px),

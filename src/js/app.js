@@ -155,7 +155,6 @@ class KollageeApp {
       this.closeView();
       return;
     }
-    this.closeMenu('menu-drawer');
     document.getElementById('view-panel').hidden = false;
     document.getElementById('view-btn').setAttribute('aria-expanded', 'true');
     document.getElementById('view-close').focus();
@@ -253,31 +252,7 @@ class KollageeApp {
     document.getElementById('landing-open')?.addEventListener('click', () => this.openFiles());
     document.addEventListener('paste', event => this.handlePaste(event));
 
-    const gallery = document.getElementById('layouts-gallery');
-    const jumpLinks = document.getElementById('layout-jump-links');
-    if (gallery && jumpLinks) {
-      jumpLinks.innerHTML = Array.from({ length: 8 }, (_, index) =>
-        `<a href="#layouts-${index + 2}" aria-label="${index + 2} images">${String(index + 2).padStart(2, '0')}</a>`
-      ).join('');
-      gallery.innerHTML = Array.from({ length: 8 }, (_, index) => {
-        const count = index + 2;
-        const presets = Object.values(LAYOUTS).filter(layout => layout.count === count);
-        const cards = presets.map(layout => this.layoutCardMarkup(layout)).join('');
-        return `<section class="layout-group" id="layouts-${count}" aria-labelledby="layouts-heading-${count}">
-          <div class="layout-group-heading">
-            <span class="layout-group-number">${String(count).padStart(2, '0')}</span>
-            <h3 id="layouts-heading-${count}">${count} image${count === 1 ? '' : 's'}</h3>
-            <span class="layout-group-line"></span>
-            <span class="layout-group-meta">${presets.length} ${presets.length === 1 ? 'LAYOUT' : 'LAYOUTS'}</span>
-          </div>
-          <div class="layouts-grid">${cards}</div>
-        </section>`;
-      }).join('');
-      gallery.addEventListener('click', event => {
-        const card = event.target.closest('.layout-item');
-        if (card && gallery.contains(card)) this.goToEditor('layout-selected', card.dataset.layout);
-      });
-    }
+    this.landing = new LandingShowcase({ onLayout: id => this.goToEditor('layout-selected', id) });
 
     // Accept dropped files anywhere on the landing page
     const landing = document.getElementById('landing');
@@ -310,8 +285,14 @@ class KollageeApp {
       event.preventDefault();
       this.requestHome();
     });
-    document.getElementById('shortcuts-btn')?.addEventListener('click', () => this.showShortcutsModal());
+    document.getElementById('view-shortcuts')?.addEventListener('click', () => this.showShortcutsModal());
     document.getElementById('shortcuts-close')?.addEventListener('click', () => this.closeShortcutsModal());
+    document.getElementById('shortcuts-modal')?.addEventListener('click', event => {
+      if (event.target.id === 'shortcuts-modal') this.closeShortcutsModal();
+    });
+    if (navigator.platform.toUpperCase().includes('MAC')) {
+      document.querySelectorAll('[data-mod-key]').forEach(key => { key.textContent = '⌘'; });
+    }
     document.getElementById('home-cancel')?.addEventListener('click', () => this.closeHomeConfirmation());
     document.getElementById('home-confirm')?.addEventListener('click', () => {
       this.closeHomeConfirmation(false);
@@ -319,7 +300,6 @@ class KollageeApp {
     });
 
     // Editor - Settings button
-    document.getElementById('settings-btn')?.addEventListener('click', () => this.toggleSettings());
     document.getElementById('settings-dismiss')?.addEventListener('click', () => this.toggleSettings());
 
     window.addEventListener?.('dragover', (e) => this.handleEditorDragOver(e));
@@ -400,25 +380,11 @@ class KollageeApp {
         if (this.immersive) this.exitImmersive();
       }
     });
-    // Editor - Menu button
-    document.getElementById('menu-btn')?.addEventListener('click', () => this.toggleMenu());
-    document.addEventListener('pointerdown', event => {
-      const drawer = document.getElementById('menu-drawer');
-      const button = document.getElementById('menu-btn');
-      if (drawer?.getAttribute('aria-hidden') === 'false' &&
-          !drawer.contains(event.target) && !button.contains(event.target)) {
-        this.closeMenu('menu-drawer');
-      }
-    });
     const updateViewport = () => {
       if (window.visualViewport) {
         document.documentElement.style.setProperty('--workspace-height', `${window.visualViewport.height}px`);
       }
       this.updateMobileDialogSemantics();
-      if (!this.isCompactViewport() && document.getElementById('menu-drawer')?.getAttribute('aria-hidden') === 'false') {
-        this.closeMenu('menu-drawer');
-        this.collage?.canvasElement.focus();
-      }
     };
     window.addEventListener?.('resize', updateViewport);
     window.visualViewport?.addEventListener('resize', updateViewport);
@@ -470,9 +436,6 @@ class KollageeApp {
         this.trapDialogFocus(e, '#remove-confirm-modal .modal-content');
       } else if (e.key === 'Tab' && this.pendingDroppedFiles) {
         this.trapDialogFocus(e, '#drop-confirm-modal .modal-content');
-      } else if (e.key === 'Tab' && !this.isCompactViewport() &&
-                 document.getElementById('floating-menu')?.getAttribute('aria-hidden') === 'false') {
-        this.trapDialogFocus(e, '#floating-menu .image-control-panel');
       }
     });
 
@@ -492,7 +455,7 @@ class KollageeApp {
     document.addEventListener('click', event => {
       if (this.collage && event.target !== this.collage.canvasElement) this.collage.lastImageClick = null;
       if (this.currentView !== 'editor' || !this.collage ||
-          event.target.closest('button, input, select, textarea, a, [role="dialog"], #collage-canvas, #resize-frame, #crop-frame, #crop-panel, #menu-drawer, .separator-controls') ||
+          event.target.closest('button, input, select, textarea, a, [role="dialog"], #collage-canvas, #resize-frame, #crop-frame, #crop-panel, .separator-controls') ||
           this.homeConfirmationOpen || this.projectDialogOpen || this.resetGridOpen ||
           this.pendingRemovalIndex !== null || this.pendingDroppedFiles) return;
       if (!this.commitActiveEdit()) return;
@@ -602,7 +565,6 @@ class KollageeApp {
       this.showToast('Clipboard access is unavailable here. Use native Paste, Open, or drop files.', 'warning', 6000);
       return;
     }
-    this.closeMenu('menu-drawer');
     this.closeSidePanes();
     const documentAtStart = this.collage;
     const version = documentAtStart?.projectVersion;
@@ -741,7 +703,7 @@ class KollageeApp {
       if (this.currentView === 'landing') this.goToEditor('images-open');
       if (kaleidoscope) this.showToast(view === 'editor' ? 'Source replaced' : 'Kaleidoscope created', 'success');
       else this.showToast(`${createNew ? 'Created a new collage with' : 'Added'} ${images.length} image${images.length === 1 ? '' : 's'}`, 'success');
-      if (kaleidoscope && view === 'landing') this.showArrangementPane();
+      if (view === 'landing' && (kaleidoscope || images.length > 1)) this.showArrangementPane();
     } catch (error) {
       console.error('Could not import images:', error);
       this.showToast('Could not open all selected images. No images were added; your current collage was kept.', 'error', 6000);
@@ -962,8 +924,7 @@ class KollageeApp {
       this.goToLanding();
       return;
     }
-    this.homeFocus = document.activeElement?.closest('#menu-drawer')
-      ? document.getElementById('menu-btn') : document.activeElement;
+    this.homeFocus = document.activeElement;
     this.homeConfirmationOpen = true;
     document.getElementById('home-confirm-modal').setAttribute('aria-hidden', 'false');
     document.getElementById('home-cancel').focus();
@@ -1002,7 +963,6 @@ class KollageeApp {
         document.getElementById('shortcuts-modal')?.getAttribute('aria-hidden') === 'false' ||
         this.isProcessingImages || this.isOpeningProject || this.isAddingDroppedFiles) return;
     if (!this.commitActiveEdit()) return;
-    this.closeMenu('menu-drawer');
     this.closeSidePanes();
     this.dismissSourceFramingHint();
     this.collage.hideFloatingMenu();
@@ -1082,76 +1042,64 @@ class KollageeApp {
   /**
    * Toggle settings pane
    */
-  toggleSettings() {
+  /** Open a canvas tool from the dock, switch to it, or close it when it is already open. */
+  toggleSettings(name = this.canvasTab || 'size') {
     this.transform?.finish(true, false);
-    const dropdown = document.getElementById('settings-dropdown');
-    const isHidden = dropdown.getAttribute('aria-hidden') === 'true';
-
-    this.closeMenu('menu-drawer');
-    if (isHidden) {
+    const tray = document.getElementById('settings-dropdown');
+    const open = tray.getAttribute('aria-hidden') === 'false';
+    if (open && name === (this.canvasTab || 'size')) {
+      this.closeSettingsPane();
+      this.collage?.canvasElement.focus();
+      return;
+    }
+    if (!open) {
       this.collage?.hideFloatingMenu();
       this.closeSidePanes();
       this.syncSettingsControls();
-      dropdown.setAttribute('aria-hidden', 'false');
+      tray.setAttribute('aria-hidden', 'false');
       this.resize?.start();
-      this.selectCanvasTab(this.canvasTab || 'size');
-      document.getElementById('settings-btn').setAttribute('aria-expanded', 'true');
-      this.syncSidePaneLayout();
-      document.getElementById(this.isCompactViewport() ? `canvas-tab-${this.canvasTab}` : 'settings-dismiss').focus();
-    } else {
-      this.closeSettingsPane();
-      this.collage?.canvasElement.focus();
     }
+    this.selectCanvasTab(name);
+    if (!open && this.isCompactViewport()) document.getElementById('settings-dismiss').focus({ preventScroll: true });
   }
 
-  selectCanvasTab(name, focus = false) {
+  selectCanvasTab(name) {
     this.sliders?.finish();
     this.resize?.onEditFinish?.();
     this.canvasTab = name;
+    if (name === 'color') this.updateColorSwatches();
     this.syncCanvasPresentation();
-    if (focus && this.isCompactViewport()) document.getElementById(`canvas-tab-${name}`).focus();
-    document.querySelector('#settings-dropdown .settings-content').scrollTop = 0;
     this.syncSidePaneLayout();
   }
 
   syncCanvasPresentation() {
-    const compact = this.isCompactViewport();
-    const focusedPane = document.activeElement?.closest('[data-canvas-pane]');
-    if (compact && this.canvasCompact === false && focusedPane) this.canvasTab = focusedPane.dataset.canvasPane;
-    this.canvasCompact = compact;
     const name = this.canvasTab || 'size';
-    document.querySelectorAll('[data-canvas-tab]').forEach(tab => {
-      const selected = tab.dataset.canvasTab === name;
-      tab.setAttribute('aria-selected', String(selected));
-      tab.tabIndex = selected ? 0 : -1;
-    });
     document.querySelectorAll('[data-canvas-pane]').forEach(pane => {
-      pane.hidden = compact && pane.dataset.canvasPane !== name;
-      pane.setAttribute('role', compact ? 'tabpanel' : 'group');
+      pane.hidden = pane.dataset.canvasPane !== name;
     });
-    if (this.resize?.active) this.resize.frame.setAttribute('aria-hidden', String(compact && name !== 'size'));
-    if (!compact && document.activeElement?.closest('[data-canvas-tab]')) {
-      document.getElementById('settings-dismiss').focus();
-    }
+    if (this.resize?.active) this.resize.frame.setAttribute('aria-hidden', String(name !== 'size'));
   }
 
   syncSidePaneLayout() {
-    const open = this.resize?.active || ['settings-dropdown', 'adjustment-panel', 'export-modal', 'arrangement-panel']
-      .some(id => document.getElementById(id)?.getAttribute('aria-hidden') === 'false');
     const editor = document.getElementById('editor');
-    const canvasPane = document.getElementById('settings-dropdown');
-    const savePane = document.getElementById('export-modal');
-    const patternPane = document.getElementById('arrangement-panel');
-    const dock = canvasPane.getAttribute('aria-hidden') === 'false' ? canvasPane
-      : savePane.getAttribute('aria-hidden') === 'false' ? savePane
-        : this.collage?.mode === 'kaleidoscope' && patternPane.getAttribute('aria-hidden') === 'false' ? patternPane : null;
-    if (dock) {
-      editor.style.setProperty('--canvas-pane-height', `${dock.getBoundingClientRect().height}px`);
+    const tray = ['settings-dropdown', 'adjustment-panel', 'arrangement-panel']
+      .map(id => document.getElementById(id)).find(element => element?.getAttribute('aria-hidden') === 'false');
+    if (tray) {
+      editor.style.setProperty('--tray-height', `${tray.getBoundingClientRect().height}px`);
+      editor.classList.add('editor-pane-active');
     } else {
-      editor.style.removeProperty('--canvas-pane-height');
+      editor.style.removeProperty('--tray-height');
+      editor.classList.remove('editor-pane-active');
     }
-    if (open) editor.classList.add('editor-pane-active');
-    else editor.classList.remove('editor-pane-active');
+    // On phones the dock collapses into the open tool's icon, which leads back to the full dock.
+    const tool = tray?.id === 'arrangement-panel' ? '#dock-layout'
+      : tray?.id === 'settings-dropdown' ? `[data-canvas-tab="${this.canvasTab || 'size'}"]` : null;
+    const icon = tool && document.querySelector(`${tool} svg`);
+    const trayIcon = tool && document.querySelector(`#${tray.id} .tray-tool-icon`);
+    if (icon && trayIcon) trayIcon.innerHTML = icon.innerHTML;
+    document.querySelectorAll('[data-canvas-tab]').forEach(button => button.setAttribute('aria-expanded',
+      String(tray?.id === 'settings-dropdown' && button.dataset.canvasTab === (this.canvasTab || 'size'))));
+    document.getElementById('dock-layout')?.setAttribute('aria-expanded', String(tray?.id === 'arrangement-panel'));
     this.collage?.viewport?.refresh();
     this.resize?.active && this.resize.positionFrame();
     this.transform?.active && this.transform.positionFrame();
@@ -1162,8 +1110,6 @@ class KollageeApp {
       const dialog = document.querySelector(selector);
       dialog?.removeAttribute('aria-modal');
     }
-    document.querySelector('#floating-menu .image-control-panel')
-      ?.setAttribute('aria-modal', String(!this.isCompactViewport()));
     this.syncCanvasPresentation();
     this.syncSidePaneLayout();
   }
@@ -1171,7 +1117,6 @@ class KollageeApp {
   closeSettingsPane() {
     this.resize?.finish(true, false);
     document.getElementById('settings-dropdown')?.setAttribute('aria-hidden', 'true');
-    document.getElementById('settings-btn')?.setAttribute('aria-expanded', 'false');
     this.syncSidePaneLayout();
   }
 
@@ -1206,55 +1151,12 @@ class KollageeApp {
   }
 
   /**
-   * Toggle menu drawer
-   */
-  toggleMenu() {
-    this.transform?.finish(true, false);
-    if (this.resize?.finish(true, false) === false) return;
-    const drawer = document.getElementById('menu-drawer');
-    const btn = document.getElementById('menu-btn');
-    const isHidden = drawer.getAttribute('aria-hidden') === 'true';
-    
-    this.closeSidePanes();
-    this.collage?.hideFloatingMenu();
-    
-    if (isHidden) {
-      drawer.setAttribute('aria-hidden', 'false');
-      btn.setAttribute('aria-expanded', 'true');
-      setTimeout(() => {
-        if (drawer.getAttribute('aria-hidden') === 'false' && document.activeElement === btn) {
-          drawer.querySelector('.btn-close')?.focus();
-        }
-      }, 250);
-    } else {
-      drawer.setAttribute('aria-hidden', 'true');
-      btn.setAttribute('aria-expanded', 'false');
-    }
-  }
-
-  /**
-   * Close specific menu
-   */
-  closeMenu(menuId) {
-    const menu = document.getElementById(menuId);
-    if (menu) {
-      menu.setAttribute('aria-hidden', 'true');
-      
-      const btn = document.querySelector(`[aria-controls="${menuId}"]`);
-      if (btn) {
-        btn.setAttribute('aria-expanded', 'false');
-      }
-    }
-  }
-
-  /**
    * Close all menus and panels
    */
   closeAllMenus({ focusCanvas = true } = {}) {
     this.sliders?.finish();
     this.closeView(false);
     const settingsOpen = document.getElementById('settings-dropdown')?.getAttribute('aria-hidden') === 'false';
-    const menuOpen = document.getElementById('menu-drawer')?.getAttribute('aria-hidden') === 'false';
     const imageControlsOpen = document.getElementById('floating-menu')?.getAttribute('aria-hidden') === 'false';
     const adjustmentOpen = document.getElementById('adjustment-panel')?.getAttribute('aria-hidden') === 'false';
     const exportOpen = document.getElementById('export-modal')?.getAttribute('aria-hidden') === 'false';
@@ -1265,18 +1167,13 @@ class KollageeApp {
     this.transform?.finish(false, focusCanvas);
     this.resize?.finish(false, focusCanvas);
     this.closeSettingsPane(false);
-    document.getElementById('menu-drawer')?.setAttribute('aria-hidden', 'true');
     this.hideAdjustmentPanel();
     this.collage?.hideFloatingMenu();
     document.getElementById('floating-menu')?.setAttribute('aria-hidden', 'true');
     document.getElementById('shortcuts-modal')?.setAttribute('aria-hidden', 'true');
     this.closeSavePane(false);
     this.closeArrangementPane(false);
-    
-    document.getElementById('settings-btn')?.setAttribute('aria-expanded', 'false');
-    document.getElementById('menu-btn')?.setAttribute('aria-expanded', 'false');
     if (settingsOpen && focusCanvas) this.collage?.canvasElement.focus();
-    else if (menuOpen && focusCanvas) document.getElementById('menu-btn')?.focus();
     else if ((imageControlsOpen || adjustmentOpen || exportOpen || arrangementOpen) && focusCanvas) this.collage?.canvasElement.focus();
   }
 
@@ -1349,14 +1246,12 @@ class KollageeApp {
   showSavePane(format = 'jpeg') {
     this.transform?.finish(true, false);
     if (this.resize?.finish(true, false) === false) return;
-    this.closeMenu('menu-drawer');
     this.closeSidePanes();
     this.collage?.hideFloatingMenu();
     this.saveFormat = format;
     this.updateSaveFilename(format, true);
     const modal = document.getElementById('export-modal');
     modal?.setAttribute('aria-hidden', 'false');
-    if (this.isCompactViewport()) modal.querySelector('.panel-content').scrollTop = 0;
     this.syncSidePaneLayout();
     this.updateSavePreview();
     document.getElementById('export-close')?.focus();
@@ -1381,9 +1276,7 @@ class KollageeApp {
     document.getElementById('save-resolution-row').hidden = !image;
     document.getElementById('save-dimensions').textContent = `${dimensions.width} × ${dimensions.height} px`;
     const preview = document.getElementById('save-preview');
-    preview.hidden = !image;
-    if (!image) return;
-    const scale = Math.min(1, 480 / width, 240 / height);
+    const scale = Math.min(1, 1200 / width, 1200 / height);
     preview.width = Math.max(1, Math.round(width * scale));
     preview.height = Math.max(1, Math.round(height * scale));
     try {
@@ -1412,8 +1305,7 @@ class KollageeApp {
       return;
     }
     if (this.transform?.active || this.imageSwap?.drag || this.collage.separatorEditor?.drag ||
-        document.getElementById('adjustment-panel')?.getAttribute('aria-hidden') === 'false' ||
-        document.getElementById('floating-menu')?.getAttribute('aria-hidden') === 'false') return;
+        document.getElementById('adjustment-panel')?.getAttribute('aria-hidden') === 'false') return;
     if (this.collage.viewport?.panMode && !e.ctrlKey && !e.metaKey && ['c', 'delete'].includes(e.key.toLowerCase())) return;
     const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
     const modKey = isMac ? e.metaKey : e.ctrlKey;
@@ -1510,8 +1402,7 @@ class KollageeApp {
     const modal = document.getElementById('shortcuts-modal');
     if (!modal || modal.getAttribute('aria-hidden') === 'false') return;
     this.closeView();
-    this.shortcutsFocus = document.activeElement?.closest('#menu-drawer')
-      ? document.getElementById('menu-btn') : document.activeElement;
+    this.shortcutsFocus = document.activeElement;
     modal.setAttribute('aria-hidden', 'false');
     document.getElementById('shortcuts-close')?.focus();
   }
@@ -1738,7 +1629,7 @@ class KollageeApp {
       const prepared = await this.prepareProject(snapshot);
       if (historyVersion !== this.historyVersion) return;
       if (!prepared) throw new Error('Could not restore collage history.');
-      this.applyPreparedProject(prepared);
+      this.animateCollage(() => this.applyPreparedProject(prepared));
       this.historyBaseline = this.getHistorySnapshot();
       this.updateCollageStatus();
       this.syncSettingsControls();
@@ -1930,6 +1821,8 @@ class KollageeApp {
     this.initializingEditor = true;
     this.collage = new CollageCanvas(canvasElement);
     this.collage.showGrid = this.showGrid;
+    const glide = new LayoutGlide(this.collage);
+    this.collage.animate = change => glide.run(change);
     this.collage.onCropRequest = index => this.startCrop(index);
     this.collage.onChange = () => {
       this.updateCollageStatus();
@@ -1960,7 +1853,6 @@ class KollageeApp {
       }
     };
     this.resize = new CanvasResizeEditor(this.collage, () => {
-      document.getElementById('settings-btn').setAttribute('aria-expanded', 'false');
       this.syncSettingsControls();
       this.syncSidePaneLayout();
       this.recordHistoryChange();
@@ -2007,7 +1899,6 @@ class KollageeApp {
         this.closeSidePanes();
       }
     });
-    document.getElementById('image-edit-trigger').addEventListener('click', () => this.closeSidePanes());
     const addImageInput = document.getElementById('add-image-input');
     canvasElement.addEventListener('emptycellclick', event => {
       this.pendingEmptyCell = event.detail.index;
@@ -2051,7 +1942,6 @@ class KollageeApp {
    */
   setupEditorListeners() {
     for (const [selector, select] of [
-      ['[data-canvas-tab]', (tab, focus) => this.selectCanvasTab(tab.dataset.canvasTab, focus)],
       ['[data-adjustment-tab]', (tab, focus) => this.selectAdjustmentTab(tab.dataset.adjustmentTab, focus)],
     ]) {
       const tabs = [...document.querySelectorAll(selector)];
@@ -2073,7 +1963,7 @@ class KollageeApp {
     if (typeof ResizeObserver !== 'undefined') {
       this.canvasPaneObserver = new ResizeObserver(() => this.syncSidePaneLayout());
       this.canvasPaneObserver.observe(document.getElementById('settings-dropdown'));
-      this.canvasPaneObserver.observe(document.getElementById('export-modal'));
+      this.canvasPaneObserver.observe(document.getElementById('adjustment-panel'));
       this.canvasPaneObserver.observe(document.getElementById('arrangement-panel'));
     }
     // Settings sliders
@@ -2121,6 +2011,26 @@ class KollageeApp {
       }
       this.applyCanvasSettings(settings);
     });
+
+    document.querySelectorAll('[data-canvas-preset]').forEach(button => button.addEventListener('click', () => {
+      const select = document.getElementById('canvas-preset');
+      select.value = button.dataset.canvasPreset;
+      select.dispatchEvent(new Event('change'));
+    }));
+    document.querySelectorAll('[data-canvas-tab]').forEach(button =>
+      button.addEventListener('click', () => this.toggleSettings(button.dataset.canvasTab)));
+    document.getElementById('color-swatches').addEventListener('click', event => {
+      const button = event.target.closest('[data-swatch]');
+      if (!button) return;
+      const input = document.getElementById('border-color');
+      input.value = button.dataset.swatch;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    document.getElementById('export-modal').addEventListener('click', event => {
+      if (event.target.id === 'export-modal') this.closeSavePane();
+    });
+    const more = document.getElementById('image-more-btn');
+    more.addEventListener('click', () => this.collage.toggleImageMore(more.getAttribute('aria-expanded') !== 'true'));
 
     document.getElementById('canvas-swap').addEventListener('click', () => {
       const { width, height } = this.collage.canvasElement;
@@ -2196,6 +2106,10 @@ class KollageeApp {
     document.getElementById('panel-close')?.addEventListener('click', () => {
       this.hideAdjustmentPanel();
       this.collage.canvasElement.focus();
+      // On phones this button steps back to the tools of the same photo.
+      if (this.isCompactViewport() && this.collage.selectedImageIndex !== null) {
+        this.collage.updateFloatingMenu(this.collage.selectedImageIndex);
+      }
     });
 
     document.getElementById('reset-adjustments')?.addEventListener('click', () => {
@@ -2213,19 +2127,12 @@ class KollageeApp {
       });
     });
 
-    document.querySelectorAll('.menu-item[data-action], .header-action[data-action]').forEach((item) => {
+    document.querySelectorAll('.header-action[data-action]').forEach((item) => {
       item.addEventListener('click', () => {
-        this.closeMenu('menu-drawer');
         this.handleMenuAction(item.dataset.action);
       });
     });
 
-    document.querySelectorAll('#menu-drawer .btn-close').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.closeMenu('menu-drawer');
-        document.getElementById('menu-btn').focus();
-      });
-    });
   }
 
   applyCanvasSettings(settings) {
@@ -2251,6 +2158,8 @@ class KollageeApp {
     legacy.value = legacy.hidden ? '' : preset;
     legacy.textContent = `Current size (${width} × ${height})`;
     document.getElementById('canvas-preset').value = preset;
+    document.querySelectorAll('[data-canvas-preset]').forEach(button =>
+      button.setAttribute('aria-pressed', String(button.dataset.canvasPreset === preset)));
     document.getElementById('canvas-swap').disabled = width === height;
     document.getElementById('resize-width').value = width;
     document.getElementById('resize-height').value = height;
@@ -2266,8 +2175,18 @@ class KollageeApp {
     const transparent = color === 'transparent';
     if (!transparent) document.getElementById('border-color').value = color;
     document.getElementById('border-transparent').setAttribute('aria-pressed', String(transparent));
+    document.querySelectorAll('[data-swatch]').forEach(button =>
+      button.setAttribute('aria-pressed', String(button.dataset.swatch === color.toLowerCase())));
     document.getElementById('canvas-color-value').textContent = transparent ? 'Transparent' : color.toUpperCase();
     document.getElementById('canvas-color-field').style.setProperty('--canvas-color', color);
+  }
+
+  /** Offer neutral colors plus colors found in the current photos. */
+  updateColorSwatches() {
+    const colors = [...new Set(['#ffffff', '#f1ece2', '#17181b', ...collagePalette(this.collage.images)])];
+    document.getElementById('color-swatches').innerHTML = colors.map(color =>
+      `<button type="button" data-swatch="${color}" style="--swatch:${color}" title="Use ${color}" aria-label="Use color ${color}"></button>`).join('');
+    this.syncCanvasColor();
   }
 
   syncSpacingControls() {
@@ -2288,7 +2207,6 @@ class KollageeApp {
   showAdjustmentPanel(imageIndex) {
     this.collage.separatorEditor?.hide();
     this.transform.finish(true, false);
-    this.closeMenu('menu-drawer');
     this.closeSidePanes();
     this.collage.selectImage(imageIndex);
     this.collage.hideFloatingMenu();
@@ -2411,16 +2329,14 @@ class KollageeApp {
         this.redo();
         break;
       case 'apply-arrangement':
-        this.showArrangementPane();
+        if (document.getElementById('arrangement-panel').getAttribute('aria-hidden') === 'false') this.closeArrangementPane();
+        else this.showArrangementPane();
         break;
       case 'open':
         this.openFiles();
         break;
       case 'save':
         this.showSavePane();
-        break;
-      case 'settings':
-        this.toggleSettings();
         break;
       case 'shortcuts':
         this.showShortcutsModal();
@@ -2431,22 +2347,17 @@ class KollageeApp {
     }
   }
 
-  layoutCardMarkup(layout, pressed = null) {
-    const polygons = layout.faces().map((face, index) =>
-      `<polygon class="layout-art-color-${index % 4}" points="${face.points.map(point => `${point.x * 100},${point.y * 100}`).join(' ')}"></polygon>`
+  layoutCardMarkup(layout, pressed) {
+    const tiles = landingTiles(layout.id, 0.05).map((tile, index) =>
+      `<span class="photo-tile" style="left:${tile.left};top:${tile.top};width:${tile.width};height:${tile.height};clip-path:${tile.clipPath}"><img src="${photoThumbnail(this.collage.images[index])}" alt=""></span>`
     ).join('');
-    const pressedAttribute = pressed === null ? '' : ` aria-pressed="${pressed}"`;
-    const detail = pressed === null ? `<small>${layout.count} images</small>`
-      : '<svg class="layout-selected" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
-    return `<button class="layout-item" type="button" data-layout="${layout.id}" title="${pressed === null ? layout.description : layout.name}"${pressedAttribute}>
-      <svg class="layout-art" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${polygons}</svg>
-      <span class="layout-caption"><strong>${layout.name}</strong>${detail}</span>
+    return `<button class="layout-item" type="button" data-layout="${layout.id}" title="${layout.name}" aria-label="${layout.name} layout" aria-pressed="${pressed}">
+      <span class="layout-print" aria-hidden="true">${tiles}</span>
     </button>`;
   }
 
   showArrangementPane() {
     if (!this.collage || !this.commitActiveEdit()) return;
-    this.closeMenu('menu-drawer');
     this.closeSidePanes();
     this.collage.separatorEditor?.hide();
     this.collage.hideFloatingMenu();
@@ -2462,7 +2373,9 @@ class KollageeApp {
       }
     }
     this.syncSidePaneLayout();
-    document.getElementById('arrangement-close').focus();
+    // The framing preview can only be measured once its tray is visible.
+    if (this.collage.mode === 'kaleidoscope') this.patternControls?.sync();
+    document.getElementById('arrangement-close').focus({ preventScroll: true });
   }
 
   syncModeControls() {
@@ -2472,33 +2385,28 @@ class KollageeApp {
     document.getElementById('collage-arrangements').hidden = kaleidoscope;
     const colorControls = document.getElementById('adjustment-color');
     (kaleidoscope ? document.getElementById('pattern-color') : document.getElementById('adjustment-color-home')).appendChild(colorControls);
-    (kaleidoscope ? document.getElementById('color-reset-home') : document.getElementById('adjustment-reset-actions'))
+    (kaleidoscope ? document.getElementById('pattern-reset-actions') : document.getElementById('adjustment-reset-actions'))
       .appendChild(document.getElementById('reset-adjustments'));
     this.syncAdjustmentReset();
-    document.getElementById('arrangement-title').textContent = kaleidoscope ? 'Pattern' : 'Apply arrangement';
+    document.getElementById('arrangement-title').textContent = kaleidoscope ? 'Pattern' : 'Layout';
     document.getElementById('arrangement-close').setAttribute('aria-label', kaleidoscope ? 'Close pattern' : 'Close arrangements');
     document.getElementById('adjustment-title').textContent = kaleidoscope ? 'Source color' : 'Adjust & transform';
     const arrangementPanel = document.getElementById('arrangement-panel');
     if (kaleidoscope) arrangementPanel.removeAttribute('aria-describedby');
     else arrangementPanel.setAttribute('aria-describedby', 'arrangement-description');
     document.getElementById('shortcuts-arrows').textContent = kaleidoscope
-      ? 'Move the source on the focused artwork or Source framing preview'
-      : 'Select images or adjust crop and separator handles';
+      ? 'Move the source'
+      : 'Select or nudge';
     document.getElementById('panel-close').setAttribute('aria-label', kaleidoscope ? 'Close source color' : 'Close adjust and transform');
-    document.getElementById('menu-btn').setAttribute('aria-label', kaleidoscope ? 'Kaleidoscope menu' : 'Collage menu');
-    document.querySelector('label[for="image-gap"]').textContent = kaleidoscope ? 'Wedge gap' : 'Image gap';
-    document.querySelector('label[for="corner-radius"]').textContent = kaleidoscope ? 'Wedge corners' : 'Image corners';
     document.querySelectorAll('[data-action="apply-arrangement"]').forEach(button => {
-      button.setAttribute('aria-label', kaleidoscope ? 'Pattern' : 'Apply arrangement');
-      button.setAttribute('title', kaleidoscope ? 'Symmetry and source framing' : 'Choose an image arrangement');
+      button.setAttribute('aria-label', kaleidoscope ? 'Pattern' : 'Layout');
+      button.setAttribute('title', kaleidoscope ? 'Symmetry, twirl and source framing' : 'Choose an image arrangement');
       const label = button.querySelector('.header-action-label') || button.querySelector('strong');
-      if (label) label.textContent = kaleidoscope ? 'Pattern' : button.classList.contains('menu-item') ? 'Apply arrangement' : 'Arrangement';
-      const description = button.querySelector('small');
-      if (description) description.textContent = kaleidoscope ? 'Symmetry, mirroring and source framing' : 'Choose a layout or reset to grid';
+      if (label) label.textContent = kaleidoscope ? 'Pattern' : 'Layout';
       const svg = button.querySelector('svg');
       if (svg) svg.innerHTML = kaleidoscope
         ? '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M5.6 18.4 18.4 5.6"/>'
-        : '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18M3 12h18"/>';
+        : '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M11 3.5v17M11 12h9.5"/>';
     });
     const canvas = this.collage?.canvasElement;
     if (canvas?.setAttribute) {
@@ -2528,7 +2436,7 @@ class KollageeApp {
     random.disabled = count < 2 || count > SEPARATOR_MAX_FACES;
     const generated = this.lastRandomArrangement &&
       this.lastRandomArrangement === JSON.stringify(this.collage.layout?.faces || this.collage.layout?.regions);
-    document.getElementById('arrangement-random-label').textContent = generated ? 'Generate again' : 'Random';
+    document.getElementById('arrangement-random-label').textContent = generated ? 'Shuffle again' : 'Shuffle';
     random.setAttribute('aria-label', generated ? 'Generate another random arrangement' : 'Random arrangement');
     const hint = document.getElementById('arrangement-random-hint');
     hint.hidden = count >= 2 && count <= SEPARATOR_MAX_FACES;
@@ -2561,14 +2469,18 @@ class KollageeApp {
     if (focusCanvas) this.collage?.canvasElement.focus();
   }
 
+  /** Play a layout change as movement when the collage supports it. */
+  animateCollage(change) {
+    return this.collage.animate ? this.collage.animate(change) : change();
+  }
+
   applyArrangement(layoutId) {
     const preset = LAYOUTS[layoutId];
     if (!preset?.faces || preset.count !== this.collage?.images.length) return;
     const { width, height } = this.collage.canvasElement;
     this.collage.separatorEditor?.hide();
     this.collage.hideFloatingMenu();
-    this.collage.setLayout(getLayout(layoutId, width, height));
-    if (this.isCompactViewport()) this.closeArrangementPane();
+    this.animateCollage(() => this.collage.setLayout(getLayout(layoutId, width, height)));
   }
 
   applyRandomArrangement() {
@@ -2576,10 +2488,9 @@ class KollageeApp {
       if (!this.commitActiveEdit()) return;
       this.collage.separatorEditor?.hide();
       this.collage.hideFloatingMenu();
-      this.withHistoryTransaction('random-arrangement', () => this.collage.randomizeArrangement());
+      this.animateCollage(() => this.withHistoryTransaction('random-arrangement', () => this.collage.randomizeArrangement()));
       this.lastRandomArrangement = JSON.stringify(this.collage.layout.faces);
       this.updateArrangementPane();
-      if (this.isCompactViewport()) this.closeArrangementPane();
     } catch (error) {
       console.warn('Could not generate an arrangement:', error);
       this.showToast(error.message, 'warning', 6000);
@@ -2609,7 +2520,7 @@ class KollageeApp {
 
   confirmResetGrid() {
     if (!this.resetGridOpen) return;
-    this.collage.resetArrangement();
+    this.animateCollage(() => this.collage.resetArrangement());
     this.closeResetGrid();
     this.showToast('Arrangement reset to grid', 'success');
   }

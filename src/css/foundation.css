@@ -1,0 +1,9 @@
+/* Base component styles. Unlayered files (theme, landing, studio) always take precedence. */
+@import url('variables.css') layer(foundation);
+@import url('base.css') layer(foundation);
+@import url('layout.css') layer(foundation);
+@import url('components.css') layer(foundation);
+@import url('animations.css') layer(foundation);
+@import url('dark-mode.css') layer(foundation);
+@import url('editor.css') layer(foundation);
+@import url('sliders.css') layer(foundation);

@@ -63,7 +63,7 @@ function createApp({ blockStorage = false, systemDark = false, actionButtons = [
           return button;
         });
       }
-      return selector === '.menu-item[data-action], .header-action[data-action]' ? actionButtons.map(element) : [];
+      return selector === '.header-action[data-action]' ? actionButtons.map(element) : [];
     },
     createElement() { return element(`created-${elements.size}`); },
     addEventListener(name, callback, options) {
@@ -136,6 +136,10 @@ function createApp({ blockStorage = false, systemDark = false, actionButtons = [
       setLayout(layout) { this.layout = layout; }
     },
     ImageSwapController: class {},
+    LandingShowcase: class { setMode(mode) { this.mode = mode; } },
+    LayoutGlide: class { run(change) { return change(); } },
+    landingTiles: () => [],
+    collagePalette: () => [],
     ImageTransformEditor: class {},
     CanvasResizeEditor: class {},
     CanvasViewport: class {},
@@ -153,6 +157,7 @@ function createApp({ blockStorage = false, systemDark = false, actionButtons = [
   };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/sliders.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/kaleidoscope-warp.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/kaleidoscope.js'), 'utf8'), context);
   const source = fs.readFileSync(path.join(__dirname, '../src/js/app.js'), 'utf8');
   vm.runInContext(`${source}\nglobalThis.KollageeApp = KollageeApp;`, context);
@@ -669,25 +674,28 @@ test('opening Adjust synchronizes the selected image and retains its Transform o
   assert.equal(document.activeElement, element('adjustment-tab-color'));
 });
 
-test('settings and Save replace each other as editor side panes', () => {
+test('dock tools switch in place, close when repeated, and give way to Save', () => {
   const { app, element } = createApp();
-  for (const id of ['settings-dropdown', 'adjustment-panel', 'export-modal', 'menu-drawer']) {
+  for (const id of ['settings-dropdown', 'adjustment-panel', 'arrangement-panel', 'export-modal']) {
     element(id).setAttribute('aria-hidden', 'true');
   }
   app.collage = { canvasElement: element('collage-canvas'), hideFloatingMenu() {} };
   app.transform = { finish() {} };
   app.resize = { start() {}, finish() {} };
   app.syncSettingsControls = () => {};
-  app.handleMenuAction('settings');
+  app.toggleSettings('spacing');
   assert.equal(element('settings-dropdown').getAttribute('aria-hidden'), 'false');
-  assert.equal(element('settings-btn').getAttribute('aria-expanded'), 'true');
+  app.toggleSettings('shape');
+  assert.equal(element('settings-dropdown').getAttribute('aria-hidden'), 'false');
+  app.toggleSettings('shape');
+  assert.equal(element('settings-dropdown').getAttribute('aria-hidden'), 'true');
+  app.toggleSettings('size');
   assert.equal(element('editor').classList.contains('editor-pane-active'), true);
 
   app.handleMenuAction('save');
   assert.equal(element('settings-dropdown').getAttribute('aria-hidden'), 'true');
-  assert.equal(element('settings-btn').getAttribute('aria-expanded'), 'false');
   assert.equal(element('export-modal').getAttribute('aria-hidden'), 'false');
-  assert.equal(element('editor').classList.contains('editor-pane-active'), true);
+  assert.equal(element('editor').classList.contains('editor-pane-active'), false);
 
   app.closeSavePane();
   assert.equal(element('export-modal').getAttribute('aria-hidden'), 'true');
@@ -814,21 +822,15 @@ test('unreadable local recovery is explicit and dismissible without falling back
   assert.equal(element('recovery-notice').hidden, true);
 });
 
-test('desktop and mobile navigation dispatch the same collage actions', () => {
-  const { app, element } = createApp({ actionButtons: ['header-add', 'mobile-add', 'mobile-view'] });
-  element('header-add').dataset = { action: 'open' };
-  element('mobile-add').dataset = { action: 'open' };
-  element('mobile-view').dataset = { action: 'view' };
+test('header and dock buttons dispatch collage actions', () => {
+  const { app, element } = createApp({ actionButtons: ['dock-open', 'header-view'] });
+  element('dock-open').dataset = { action: 'open' };
+  element('header-view').dataset = { action: 'view' };
   app.setupEditorListeners();
-  element('header-add').click();
-  element('menu-drawer').setAttribute('aria-hidden', 'false');
-  element('mobile-add').click();
-  assert.equal(element('open-file-input').clicks, 2);
-  assert.equal(element('menu-drawer').getAttribute('aria-hidden'), 'true');
-  element('menu-drawer').setAttribute('aria-hidden', 'false');
-  element('mobile-view').click();
+  element('dock-open').click();
+  assert.equal(element('open-file-input').clicks, 1);
+  element('header-view').click();
   assert.equal(element('view-panel').hidden, false);
-  assert.equal(element('menu-drawer').getAttribute('aria-hidden'), 'true');
 });
 
 test('history controls remain disabled during an asynchronous restore', async () => {
@@ -1429,7 +1431,7 @@ test('Save defaults to JPG and format buttons preview the border background with
   assert.equal(mattes.at(-1), null);
   assert.equal(element('export-download').textContent, 'Download PNG');
   element('save-format-project').click();
-  assert.equal(element('save-preview').hidden, true);
+  assert.equal(element('save-preview').hidden, false);
   assert.equal(element('export-download').textContent, 'Download project');
   assert.equal(exports, 0);
   element('save-format-jpeg').click();
@@ -1844,6 +1846,10 @@ test('Kaleidoscope projects validate a single source and complete bounded patter
   assert.equal(legacy.kaleidoscope.flipX, false);
   assert.equal(legacy.kaleidoscope.flipY, false);
   await assert.rejects(app.prepareProject({ ...snapshot, kaleidoscope: { ...legacyPattern, flipX: true } }), /Invalid Kaleidoscope/);
+  const { twirl, ringShift, ringShrink, rings, ...untwirled } = snapshot.kaleidoscope;
+  const beforeTwirl = await app.prepareProject({ ...snapshot, kaleidoscope: { ...untwirled, flipX: true } });
+  assert.equal(JSON.stringify(beforeTwirl.kaleidoscope), JSON.stringify({ ...snapshot.kaleidoscope, flipX: true }));
+  await assert.rejects(app.prepareProject({ ...snapshot, kaleidoscope: { ...untwirled, twirl: 90 } }), /Invalid Kaleidoscope/);
   for (const segments of [3, 7, 17, 31, 32]) {
     const roundTrip = await app.prepareProject(app.projectDocument(app.projectEnvelope({
       ...snapshot, kaleidoscope: { ...snapshot.kaleidoscope, segments },
@@ -1866,6 +1872,7 @@ test('Kaleidoscope projects validate a single source and complete bounded patter
   for (const change of [
     { segments: 1 }, { segments: 33 }, { segments: 3.5 }, { mirror: 'true' }, { flipX: 1 }, { flipY: null },
     { rotation: 181 }, { sourceRotation: NaN }, { sourceZoom: 4 }, { panX: 1.1 }, { extra: 1 },
+    { twirl: 361 }, { ringShift: -101 }, { ringShrink: -1 }, { ringShrink: 101 }, { rings: 1 }, { rings: 4.5 },
   ]) {
     await assert.rejects(app.prepareProject({ ...snapshot, kaleidoscope: { ...snapshot.kaleidoscope, ...change } }), /Invalid Kaleidoscope/);
   }
@@ -2104,7 +2111,7 @@ test('random arrangement is one undo step and persists concrete geometry in proj
   app.startRecoveryDocument();
   app.applyRandomArrangement();
   assert.equal(app.historyUndo.length, 1);
-  assert.equal(element('arrangement-random-label').textContent, 'Generate again');
+  assert.equal(element('arrangement-random-label').textContent, 'Shuffle again');
   assert.equal(app.collage.layout.id, 'mesh');
   assert.ok(app.collage.layout.faces.some(face => face.points.some((point, index) => {
     const next = face.points[(index + 1) % face.points.length];
@@ -2117,7 +2124,7 @@ test('random arrangement is one undo step and persists concrete geometry in proj
   await app.redo();
   assert.equal(JSON.stringify(app.collage.layout), generated);
   app.updateArrangementPane();
-  assert.equal(element('arrangement-random-label').textContent, 'Generate again');
+  assert.equal(element('arrangement-random-label').textContent, 'Shuffle again');
   app.saveProject();
   assert.equal(JSON.stringify(JSON.parse(await context.downloadedBlob.text()).collage.layout), generated);
   await app.flushRecovery();

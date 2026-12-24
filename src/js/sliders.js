@@ -11,6 +11,10 @@ const SLIDER_DEFINITIONS = Object.freeze({
   'adj-opacity': { label: 'Opacity', min: 0, max: 100, defaultValue: 100, unit: '%' },
   'pattern-segments': { label: 'Segments', min: 2, max: 32, defaultValue: 8, unit: '' },
   'pattern-rotation': { label: 'Pattern rotation', min: -180, max: 180, defaultValue: 0, unit: '\u00b0', snap: 15, precision: 'pattern-rotation-value' },
+  'twirl-amount': { label: 'Twirl', min: -360, max: 360, defaultValue: 0, unit: '\u00b0' },
+  'twirl-shift': { label: 'Ring shift', min: -100, max: 100, defaultValue: 0, unit: '%' },
+  'twirl-shrink': { label: 'Ring shrink', min: 0, max: 100, defaultValue: 0, unit: '%' },
+  'twirl-rings': { label: 'Rings', min: 2, max: 12, defaultValue: 4, unit: '' },
   'source-rotation': { label: 'Source rotation', min: -180, max: 180, defaultValue: 0, unit: '\u00b0', snap: 15, precision: 'source-rotation-value' },
   'source-zoom': { label: 'Source zoom', min: 25, max: 400, defaultValue: 100, unit: '%' },
 });
@@ -54,6 +58,12 @@ class SliderControls {
     input.value = value;
     const text = `${Math.round(Number(value))}${definition.unit}`;
     input.setAttribute('aria-valuetext', text);
+    input.dataset.default = String(Number(value) === definition.defaultValue);
+    const position = number => (number - definition.min) / (definition.max - definition.min) * 100;
+    const origin = position(definition.min < 0 ? 0 : definition.min);
+    const current = position(Number(value));
+    input.style?.setProperty('--fill-start', `${Math.min(origin, current)}%`);
+    input.style?.setProperty('--fill-end', `${Math.max(origin, current)}%`);
     const output = definition.output ? document.getElementById(definition.output) : input.nextElementSibling;
     if (definition.precision) {
       const precision = document.getElementById(definition.precision);
@@ -77,7 +87,7 @@ class SliderControls {
     const reset = document.createElement('button');
     reset.type = 'button';
     reset.className = 'slider-reset';
-    reset.textContent = 'Reset';
+    reset.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8.5 8.5 0 1 1 1.5 7M4 4.5V10h5.5"/></svg>';
     reset.title = `Reset ${definition.label.toLowerCase()} to ${definition.defaultValue}${definition.unit}`;
     reset.setAttribute('aria-label', reset.title);
     output.insertAdjacentElement('afterend', reset);
