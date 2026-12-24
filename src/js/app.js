@@ -41,6 +41,7 @@ class KollageeApp {
     this.creationMode = 'collage';
     this.saveFormat = 'jpeg';
     this.saveResolution = 'screen';
+    this.toasts = [];
     this.init();
   }
 
@@ -746,7 +747,7 @@ class KollageeApp {
       this.showToast('Could not open all selected images. No images were added; your current collage was kept.', 'error', 6000);
     } finally {
       this.isProcessingImages = false;
-      progress?.remove();
+      this.dismissToast(progress);
     }
   }
 
@@ -1524,15 +1525,12 @@ class KollageeApp {
   /**
    * Show toast notification
    */
-  showToast(message, type = 'info', duration = 3000) {
+  showToast(message, type = 'info', duration = type === 'warning' || type === 'error' ? 6000 : 3000) {
     const container = document.getElementById('toast-container');
     if (!container) return;
 
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
-    toast.setAttribute('role', 'status');
-    
-    // Map type to emoji
     const icons = {
       success: '✓',
       warning: '⚠',
@@ -1544,13 +1542,59 @@ class KollageeApp {
       <span>${icons[type] || '•'}</span>
       <span>${message}</span>
     `;
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'toast-close';
+    close.setAttribute('aria-label', 'Dismiss notification');
+    close.title = 'Dismiss notification';
+    close.textContent = '×';
+    toast.appendChild(close);
 
-    container.appendChild(toast);
-
-    setTimeout(() => {
-      toast.remove();
-    }, duration);
+    const entry = { toast, remaining: duration, timer: null, hovered: false, focused: false, visible: false };
+    const pause = () => {
+      if (entry.timer === null) return;
+      clearTimeout(entry.timer);
+      entry.timer = null;
+      entry.remaining = Math.max(0, entry.remaining - (Date.now() - entry.started));
+    };
+    const resume = () => {
+      if (!entry.visible || entry.timer !== null || entry.hovered || entry.focused) return;
+      entry.started = Date.now();
+      entry.timer = setTimeout(() => this.dismissToast(toast), entry.remaining);
+    };
+    entry.resume = resume;
+    entry.pause = pause;
+    close.addEventListener('click', () => this.dismissToast(toast));
+    toast.addEventListener('mouseenter', () => { entry.hovered = true; pause(); });
+    toast.addEventListener('mouseleave', () => { entry.hovered = false; resume(); });
+    toast.addEventListener('focusin', () => { entry.focused = true; pause(); });
+    toast.addEventListener('focusout', event => {
+      if (toast.contains(event.relatedTarget)) return;
+      entry.focused = false;
+      resume();
+    });
+    this.toasts.push(entry);
+    this.showQueuedToasts(container);
     return toast;
+  }
+
+  showQueuedToasts(container) {
+    if (!container) return;
+    if (this.toasts.some(entry => entry.visible)) return;
+    const entry = this.toasts[0];
+    if (!entry) return;
+    entry.visible = true;
+    container.appendChild(entry.toast);
+    entry.resume();
+  }
+
+  dismissToast(toast) {
+    const index = this.toasts.findIndex(entry => entry.toast === toast);
+    if (index < 0) return;
+    const [entry] = this.toasts.splice(index, 1);
+    entry.pause();
+    entry.toast.remove();
+    this.showQueuedToasts(document.getElementById('toast-container'));
   }
 
   showSourceFramingHint() {
@@ -2650,7 +2694,7 @@ class KollageeApp {
       this.closeProjectConfirmation();
       this.showToast('Could not open the collage file. It may be invalid or contain an unreadable image.', 'error', 6000);
     } finally {
-      progress?.remove();
+      this.dismissToast(progress);
     }
   }
 

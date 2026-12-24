@@ -36,7 +36,7 @@ function createApp({ blockStorage = false, systemDark = false, actionButtons = [
         closest(selector) { return selector === `#${this.id}` ? this : null; },
         querySelector(selector) { return element(`${id} ${selector}`); },
         appendChild(child) { this.lastChild = child; },
-        remove() {},
+        remove() { this.removed = true; },
       });
     }
     return elements.get(id);
@@ -158,6 +158,75 @@ function createApp({ blockStorage = false, systemDark = false, actionButtons = [
   vm.runInContext(`${source}\nglobalThis.KollageeApp = KollageeApp;`, context);
   return { app: new context.KollageeApp(), element, systemTheme, context, document };
 }
+
+function toastClock(context) {
+  let now = 0;
+  let nextId = 0;
+  const timers = new Map();
+  context.Date = class extends Date { static now() { return now; } };
+  context.setTimeout = (callback, delay) => {
+    const id = ++nextId;
+    timers.set(id, { callback, at: now + delay });
+    return id;
+  };
+  context.clearTimeout = id => timers.delete(id);
+  return ms => {
+    const end = now + ms;
+    while (true) {
+      const next = [...timers.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+      if (!next || next[1].at > end) break;
+      now = next[1].at;
+      timers.delete(next[0]);
+      next[1].callback();
+    }
+    now = end;
+  };
+}
+
+test('notifications pause while hovered or focused and preserve their remaining time', () => {
+  const { app, context } = createApp();
+  const tick = toastClock(context);
+  const toast = app.showToast('Warning', 'warning');
+  tick(2000);
+  toast.listeners.mouseenter();
+  toast.listeners.focusin();
+  tick(10000);
+  toast.listeners.mouseleave();
+  tick(10000);
+  assert.equal(toast.removed, undefined);
+  toast.listeners.focusout({ relatedTarget: null });
+  tick(3999);
+  assert.equal(toast.removed, undefined);
+  tick(1);
+  assert.equal(toast.removed, true);
+});
+
+test('notifications can be dismissed and queued notifications start their timer when shown', () => {
+  const { app, context, element } = createApp();
+  const tick = toastClock(context);
+  const first = app.showToast('First', 'info', 2000);
+  const second = app.showToast('Second', 'info', 10000);
+  assert.equal(element('toast-container').lastChild, first);
+  tick(1000);
+  first.lastChild.click();
+  assert.equal(first.removed, true);
+  assert.equal(element('toast-container').lastChild, second);
+  tick(9000);
+  assert.equal(second.removed, undefined);
+  tick(1000);
+  assert.equal(second.removed, true);
+});
+
+test('a queued progress notification can be removed before it is shown', () => {
+  const { app, context, element } = createApp();
+  const tick = toastClock(context);
+  const first = app.showToast('One');
+  const progress = app.showToast('Opening', 'info', 60000);
+  app.dismissToast(progress);
+  tick(3000);
+  assert.equal(progress.removed, true);
+  assert.equal(element('toast-container').lastChild, first);
+});
 
 test('editor shortcuts crop, save, open and export without intercepting text or active edits', () => {
   const { app, element } = createApp();
@@ -1267,6 +1336,7 @@ test('image batches decode before mutation and discard stale asynchronous result
   assert.equal(additions, 0);
   assert.equal(app.collage.images, images);
   assert.match(element('toast-container').lastChild.innerHTML, /No images were added/);
+  element('toast-container').lastChild.lastChild.click();
   let release;
   let entered;
   const ready = new Promise(resolve => { entered = resolve; });
@@ -1405,6 +1475,7 @@ test('shaped version 2 projects round-trip and reject unsupported or malformed f
   };
   app.collage = { images: snapshot.images, getCollageData: () => snapshot };
   app.saveProject();
+  element('toast-container').lastChild.lastChild.click();
   const saved = JSON.parse(await context.downloadedBlob.text());
   assert.equal(saved.version, 2);
   assert.equal(saved.collage.mode, 'collage');

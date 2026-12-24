@@ -472,10 +472,13 @@
 
 .toast-container {
   position: fixed;
-  bottom: var(--spacing-20);
-  right: var(--spacing-20);
+  top: max(68px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100% - 32px));
+  max-height: max(0px, calc(100dvh - 180px - env(safe-area-inset-bottom)));
+  overflow-y: auto;
   z-index: var(--z-tooltip);
-  pointer-events: none;
 }
 
 .toast {
@@ -489,10 +492,30 @@
   border-radius: var(--toast-radius);
   box-shadow: var(--toast-shadow);
   margin-bottom: var(--spacing-12);
-  pointer-events: auto;
-  animation: slideInRight var(--duration-normal) var(--ease-out),
-             slideOutRight var(--duration-normal) var(--ease-in) forwards;
-  animation-delay: 0s, var(--toast-duration-normal);
+  animation: slideInRight var(--duration-normal) var(--ease-out);
+}
+
+.toast > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.toast-close {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 1.25rem;
+}
+
+.toast-close:hover,
+.toast-close:focus-visible {
+  background: var(--bg-tertiary);
 }
 
 .toast.success {

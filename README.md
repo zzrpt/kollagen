@@ -102,6 +102,8 @@ The editor logo returns to the main page, asking for confirmation when images ar
 
 The workspace has a zoom rail beside the preview; on portrait phones and short landscape screens it sits horizontally at the bottom right. Tap or click its percentage to **Fit**; there is no separate Fit button. View uses the same percentage action. Zoom the canvas from 25%-800% relative to Fit, without scaling the controls or changing exported dimensions. In the default **Edit mode** (pencil), drag the background, Space-drag, or middle-button drag to pan. In Collage, scroll or pinch changes the view unless Crop is active and starts inside the collage. In Kaleidoscope, scroll or pinch starting on the artwork frames the source.
 
+Notifications appear below the toolbar, away from the zoom rail. Dismiss them with their close button; they also disappear automatically, with the timer paused while hovered or focused. Additional notifications wait until space is available.
+
 Switch the rail to **View mode** (magnifier) to drag, pinch, or scroll anywhere on the artwork to navigate the canvas without changing images, crop, or separators. Use arrow keys on the focused canvas or switch to pan, and plus/minus on the canvas to zoom. Switch back to Edit to resume editing; an open Crop remains intact. The mode works in either workspace and does not change the project or history.
 
 In Edit mode, drag three fingers up or down on the artwork to increase or decrease border and gap together, or the segment count in Kaleidoscope. The gesture is one undo step and is unavailable during Crop. Some devices reserve three-finger gestures for the operating system.
