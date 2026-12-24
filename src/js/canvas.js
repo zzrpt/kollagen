@@ -1000,7 +1000,6 @@ class CollageCanvas {
     this.separatorEditor?.hide();
     this.hideFloatingMenu();
     this.setLayout(layout);
-    this.onChange?.();
   }
 
   randomizeArrangement(random = Math.random) {

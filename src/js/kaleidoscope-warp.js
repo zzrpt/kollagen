@@ -45,6 +45,7 @@ uniform float radius;
 uniform vec4 wedge;     // count, angle, start, mirrored
 uniform vec4 warp;      // twirl, turn per ring, shrink exponent, ring count (1 when unused)
 uniform vec2 cell;      // gap, corner radius
+uniform vec3 outline;   // corner radii of a shaped canvas, border
 uniform mat2 frame;     // wedge units to source texels
 uniform vec2 pan;
 uniform vec2 size;
@@ -54,8 +55,30 @@ out vec4 color;
 const int GRID = 3;
 const float TAU = 6.283185307179586;
 
-float corner(float a, float b, float r) {
-  return max(a, b) < r ? r - length(vec2(r - a, r - b)) : min(a, b);
+// An edge is its distance from the point, then its inward normal along and around the radius.
+vec3 rounded(vec3 a, vec3 b, float r) {
+  float facing = dot(a.yz, b.yz);
+  float spread = 1.0 - facing * facing;
+  vec3 nearest = a.x < b.x ? a : b;
+  if (r <= 0.0 || spread < 1e-4) return nearest;
+  vec2 inside = r - vec2(a.x, b.x);
+  vec2 toward = (inside - inside.yx * facing) / spread;
+  if (min(toward.x, toward.y) <= 0.0) return nearest;
+  float reach = sqrt(max(1e-12, dot(inside, toward)));
+  return vec3(r - reach, (toward.x * a.yz + toward.y * b.yz) / reach);
+}
+
+vec3 outlineEdge(vec2 point) {
+  vec2 from = abs(point) - center + outline.xy;
+  vec2 facing = point.x < 0.0 ? vec2(-1.0, 1.0) : vec2(1.0);
+  if (point.y < 0.0) facing.y = -1.0;
+  if (min(from.x, from.y) > 0.0) {
+    vec2 slope = from / (outline.xy * outline.xy);
+    float level = length(from / outline.xy);
+    return vec3((1.0 - level) * level / length(slope), -facing * normalize(slope));
+  }
+  vec2 side = outline.xy - from;
+  return side.x < side.y ? vec3(side.x, -facing.x, 0.0) : vec3(side.y, 0.0, -facing.y);
 }
 
 vec4 artwork(vec2 point) {
@@ -68,27 +91,47 @@ vec4 artwork(vec2 point) {
   angle = mod(angle, TAU);
   float index = min(wedge.x - 1.0, floor(angle / wedge.y));
   float turn = angle - index * wedge.y;
-  if (wedge.w > 0.5 && mod(index, 2.0) > 0.5) turn = wedge.y - turn;
+  bool flipped = wedge.w > 0.5 && mod(index, 2.0) > 0.5;
+  if (flipped) turn = wedge.y - turn;
 
   // Twirling shears the pattern: edges get closer together and the source is minified.
   float shear = warp.x * local / radius;
   float footprint = unit.x / scale;
   float coverage = 1.0;
   if (cell.x + cell.y > 0.0) {
-    float slant = sqrt(1.0 + shear * shear);
+    // Corners are rounded before twirling, so they bend with the pattern. Widening the gap there keeps it even here.
     float inset = cell.x / 2.0;
-    float near = local * sin(min(turn, TAU / 4.0)) / slant - inset;
-    float far = local * sin(min(wedge.y - turn, TAU / 4.0)) / slant - inset;
-    float depth = corner(near, far, cell.y);
-    if (ring > 0.0) {
-      float outer = (radius * (1.0 - ring / warp.w) - reach) / scale - inset;
-      depth = min(depth, min(corner(near, outer, cell.y), corner(far, outer, cell.y)));
+    float bent = inset * sqrt(1.0 + shear * shear);
+    float rest = wedge.y - turn;
+    float side = flipped ? -1.0 : 1.0;
+    float rim = radius * (1.0 - ring / warp.w);
+    vec3 edges[5];
+    int count = 2;
+    edges[0] = vec3(local * sin(turn) - bent, sin(turn), side * cos(turn));
+    edges[1] = vec3(local * sin(rest) - bent, sin(rest), -side * cos(rest));
+    if (ring > 0.0) edges[count++] = vec3((rim - reach) / scale - inset, -1.0, 0.0);
+    if (ring < warp.w - 1.0) edges[count++] = vec3((reach - rim + radius / warp.w) / scale - inset, 1.0, 0.0);
+    if (outline.x > 0.0 && cell.y > 0.0) {
+      vec3 edge = outlineEdge(point);
+      vec2 along = reach > 0.0 ? point / reach : vec2(1.0, 0.0);
+      vec2 facing = vec2(dot(edge.yz, along), dot(edge.yz, vec2(-along.y, along.x)));
+      facing.x -= shear * facing.y;
+      edges[count++] = vec3((edge.x - outline.z) / scale, facing) / length(facing);
     }
-    if (ring < warp.w - 1.0) {
-      float inner = (reach - radius * (1.0 - (ring + 1.0) / warp.w)) / scale - inset;
-      depth = min(depth, min(corner(near, inner, cell.y), corner(far, inner, cell.y)));
+    float r = cell.y;
+    if (warp.w > 1.0) {
+      float span = sin(wedge.y / 2.0);
+      r = min(r, max(0.0, min(radius / warp.w / scale / 2.0 - inset, (rim / scale * span - inset) / (1.0 + span))));
     }
-    coverage = clamp(depth * float(GRID) / footprint + (cell.x > 0.0 ? 0.5 : 1.0), 0.0, 1.0);
+    vec3 depth = edges[0];
+    for (int i = 0; i < count; i++) {
+      for (int j = i + 1; j < count; j++) {
+        vec3 edge = rounded(edges[i], edges[j], r);
+        if (edge.x < depth.x) depth = edge;
+      }
+    }
+    float slope = length(vec2(depth.y + shear * depth.z, depth.z));
+    coverage = clamp(depth.x / slope * float(GRID) / footprint + (cell.x > 0.0 ? 0.5 : 1.0), 0.0, 1.0);
   }
 
   vec2 texel = frame * (local * vec2(cos(turn), sin(turn))) - pan;
@@ -137,7 +180,7 @@ function createKaleidoscopeGpu() {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   const uniforms = {};
-  for (const name of ['tile', 'unit', 'center', 'radius', 'wedge', 'warp', 'cell', 'frame', 'pan', 'size', 'density']) {
+  for (const name of ['tile', 'unit', 'center', 'radius', 'wedge', 'warp', 'cell', 'outline', 'frame', 'pan', 'size', 'density']) {
     uniforms[name] = gl.getUniformLocation(program, name);
   }
   return { canvas, gl, uniforms, limit: gl.getParameter(gl.MAX_TEXTURE_SIZE), texture: null };
@@ -164,6 +207,7 @@ function prepareKaleidoscopeGpu(texture, view) {
   gl.uniform4f(uniforms.warp, pattern.twirl * Math.PI / 180, pattern.ringShift / 100 * view.step,
     pattern.ringShrink / 100, ringed ? pattern.rings : 1);
   gl.uniform2f(uniforms.cell, view.gap, view.corners);
+  gl.uniform3f(uniforms.outline, view.outline.x, view.outline.y, view.outline.border);
   gl.uniformMatrix2fv(uniforms.frame, false, [frame.xx, frame.yx, frame.xy, frame.yy]);
   gl.uniform2f(uniforms.pan, frame.panX, frame.panY);
   gl.uniform2f(uniforms.size, texture.width, texture.height);
@@ -182,27 +226,66 @@ function drawKaleidoscopeGpuTile(gpu, x, y, width, height) {
   return gl.isContextLost() ? null : canvas;
 }
 
-function kaleidoscopeCorner(a, b, radius) {
-  return Math.max(a, b) < radius ? radius - Math.hypot(radius - a, radius - b) : Math.min(a, b);
+/** Distance into the shape where two edges meet, given as [distance, normal along, normal around the radius]. */
+function kaleidoscopeRounded([a, ar, at], [b, br, bt], radius) {
+  const facing = ar * br + at * bt;
+  const spread = 1 - facing * facing;
+  if (radius <= 0 || spread < 1e-4) return Math.min(a, b);
+  const u = radius - a;
+  const v = radius - b;
+  const s = (u - v * facing) / spread;
+  const t = (v - u * facing) / spread;
+  return s > 0 && t > 0 ? radius - Math.sqrt(Math.max(0, u * s + v * t)) : Math.min(a, b);
+}
+
+function kaleidoscopeOutlineEdge(x, y, { width, height, outline }) {
+  const dx = Math.abs(x) - width / 2 + outline.x;
+  const dy = Math.abs(y) - height / 2 + outline.y;
+  const signX = x < 0 ? -1 : 1;
+  const signY = y < 0 ? -1 : 1;
+  if (dx > 0 && dy > 0) {
+    const slopeX = dx / outline.x ** 2;
+    const slopeY = dy / outline.y ** 2;
+    const slope = Math.hypot(slopeX, slopeY);
+    const level = Math.hypot(dx / outline.x, dy / outline.y);
+    return [(1 - level) * level / slope, -signX * slopeX / slope, -signY * slopeY / slope];
+  }
+  return outline.x - dx < outline.y - dy ? [outline.x - dx, -signX, 0] : [outline.y - dy, 0, -signY];
 }
 
 /** Shows whether a point lies inside its wedge or ring section rather than in the gap around it. */
-function kaleidoscopeInCell(local, turn, reach, ring, scale, view) {
-  const { pattern, radius, step, gap, corners } = view;
+function kaleidoscopeInCell(x, y, local, turn, flipped, ring, scale, view) {
+  const { pattern, radius, step, gap, corners, outline } = view;
   if (!gap && !corners) return true;
-  const slant = Math.hypot(1, pattern.twirl * Math.PI / 180 * local / radius);
-  const near = local * Math.sin(Math.min(turn, Math.PI / 2)) / slant - gap / 2;
-  const far = local * Math.sin(Math.min(step - turn, Math.PI / 2)) / slant - gap / 2;
-  let depth = kaleidoscopeCorner(near, far, corners);
+  const reach = Math.hypot(x, y);
+  const shear = pattern.twirl * Math.PI / 180 * local / radius;
+  const bent = gap / 2 * Math.hypot(1, shear);
+  const side = flipped ? -1 : 1;
+  const rest = step - turn;
+  const edges = [
+    [local * Math.sin(turn) - bent, Math.sin(turn), side * Math.cos(turn)],
+    [local * Math.sin(rest) - bent, Math.sin(rest), -side * Math.cos(rest)],
+  ];
+  let rounding = corners;
   if (kaleidoscopeRinged(pattern)) {
-    const edges = [];
-    if (ring > 0) edges.push((radius * (1 - ring / pattern.rings) - reach) / scale - gap / 2);
-    if (ring < pattern.rings - 1) edges.push((reach - radius * (1 - (ring + 1) / pattern.rings)) / scale - gap / 2);
-    for (const edge of edges) {
-      depth = Math.min(depth, kaleidoscopeCorner(near, edge, corners), kaleidoscopeCorner(far, edge, corners));
-    }
+    const rim = radius * (1 - ring / pattern.rings);
+    const width = radius / pattern.rings;
+    if (ring > 0) edges.push([(rim - reach) / scale - gap / 2, -1, 0]);
+    if (ring < pattern.rings - 1) edges.push([(reach - rim + width) / scale - gap / 2, 1, 0]);
+    const span = Math.sin(step / 2);
+    rounding = Math.min(corners, Math.max(0, Math.min(width / scale / 2 - gap / 2, (rim / scale * span - gap / 2) / (1 + span))));
   }
-  return depth >= 0;
+  if (outline.x && corners) {
+    const [distance, nx, ny] = kaleidoscopeOutlineEdge(x, y, view);
+    const cos = reach ? x / reach : 1;
+    const sin = reach ? y / reach : 0;
+    const around = ny * cos - nx * sin;
+    const along = nx * cos + ny * sin - shear * around;
+    const length = Math.hypot(along, around);
+    edges.push([(distance - outline.border) / scale / length, along / length, around / length]);
+  }
+  return edges.every((edge, index) => edge[0] >= 0 &&
+    edges.slice(index + 1).every(other => kaleidoscopeRounded(edge, other, rounding) >= 0));
 }
 
 function drawKaleidoscopePixelTile(texture, view, left, top, width, height) {
@@ -228,8 +311,9 @@ function drawKaleidoscopePixelTile(texture, view, left, top, width, height) {
         const angle = ((Math.atan2(point.y, point.x) - base) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
         const index = Math.min(pattern.segments - 1, Math.floor(angle / step));
         let turn = angle - index * step;
-        if (pattern.mirror && index % 2) turn = step - turn;
-        if (!kaleidoscopeInCell(local, turn, Math.hypot(x, y), point.ring, point.scale, view)) continue;
+        const flipped = pattern.mirror && index % 2 === 1;
+        if (flipped) turn = step - turn;
+        if (!kaleidoscopeInCell(x, y, local, turn, flipped, point.ring, point.scale, view)) continue;
         const px = local * Math.cos(turn);
         const py = local * Math.sin(turn);
         const u = 1 + Math.min(texture.width - 1, Math.floor(wrap(frame.xx * px + frame.xy * py - frame.panX, texture.width)));
@@ -254,14 +338,20 @@ function drawKaleidoscopePixelTile(texture, view, left, top, width, height) {
 }
 
 /** Draws the warped wedges over the gap color already in the buffer. */
-function drawWarpedKaleidoscope(ctx, texture, pattern, { width, height, radius, step, base, gap, corners }) {
+function drawWarpedKaleidoscope(ctx, texture, pattern, { width, height, radius, step, base, gap, corners, roundness, border }) {
   const output = ctx.canvas;
   const zoom = radius / Math.min(texture.width, texture.height) * pattern.sourceZoom / 100;
   const rotation = pattern.sourceRotation * Math.PI / 180;
   const flipX = pattern.flipX ? -1 : 1;
   const flipY = pattern.flipY ? -1 : 1;
+  if (roundness) {
+    // The largest circle that fits a wedge of the shaped canvas.
+    const half = Math.sin(step / 2);
+    corners = Math.min(corners, Math.max(0, ((Math.min(width, height) / 2 - border) * half - gap / 2) / (1 + half)));
+  }
   const view = {
     pattern, width, height, radius, step, base, gap, corners,
+    outline: { x: width * roundness / 200, y: height * roundness / 200, border },
     unitX: width / output.width,
     unitY: height / output.height,
     frame: {

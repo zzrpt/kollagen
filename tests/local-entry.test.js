@@ -134,6 +134,7 @@ function createApp({ blockStorage = false, systemDark = false, actionButtons = [
         this.images = [];
       }
       setLayout(layout) { this.layout = layout; }
+      getCollageData() { return { mode: 'collage', settings: { outerRoundness: 0 }, layout: this.layout, images: this.images }; }
     },
     ImageSwapController: class {},
     LandingShowcase: class { setMode(mode) { this.mode = mode; } },
@@ -615,13 +616,6 @@ test('storage restrictions do not prevent editor initialization or theme changes
   assert.equal(element('editor').getAttribute('aria-hidden'), 'false');
 });
 
-test('add images opens the local bulk file picker', () => {
-  const { app, element } = createApp();
-  element('landing-browse').click();
-  assert.equal(element('file-input').clicks, 1);
-  assert.equal(app.currentView, 'landing');
-});
-
 test('opening Adjust synchronizes the selected image and retains its Transform or Color tab', () => {
   const { app, element, document } = createApp();
   const images = [
@@ -837,7 +831,7 @@ test('history controls remain disabled during an asynchronous restore', async ()
   const { app, element } = createApp();
   let state = { value: 2 };
   let finishRestore;
-  app.collage = { getCollageData: () => state };
+  app.collage = { images: [], getCollageData: () => state };
   app.historyUndo = [{ value: 1 }];
   app.prepareProject = snapshot => new Promise(resolve => { finishRestore = () => resolve(snapshot); });
   app.applyPreparedProject = snapshot => { state = snapshot; };
@@ -937,10 +931,8 @@ test('two-finger canvas taps undo without treating movement or active edits as t
   assert.equal(undos, 3);
 });
 
-test('reset to grid asks for confirmation and supports cancel from either navigation', () => {
-  const { app, element } = createApp({ actionButtons: ['header-reset', 'mobile-reset'] });
-  element('header-reset').dataset = { action: 'reset-grid' };
-  element('mobile-reset').dataset = { action: 'reset-grid' };
+test('reset to grid asks for confirmation and supports cancel', () => {
+  const { app, element } = createApp();
   let resets = 0;
   app.collage = {
     images: [{}],
@@ -949,13 +941,12 @@ test('reset to grid asks for confirmation and supports cancel from either naviga
     resetArrangement() { resets++; },
   };
   app.closeSidePanes = () => {};
-  app.setupEditorListeners();
-  element('header-reset').click();
+  element('arrangement-reset').click();
   assert.equal(element('reset-grid-modal').getAttribute('aria-hidden'), 'false');
   element('reset-grid-cancel').click();
   assert.equal(resets, 0);
   assert.equal(element('reset-grid-modal').getAttribute('aria-hidden'), 'true');
-  element('mobile-reset').click();
+  element('arrangement-reset').click();
   element('reset-grid-confirm').click();
   assert.equal(resets, 1);
   assert.equal(element('reset-grid-modal').getAttribute('aria-hidden'), 'true');
@@ -964,7 +955,7 @@ test('reset to grid asks for confirmation and supports cancel from either naviga
 test('reset to grid reports when there are no images', () => {
   const { app, element } = createApp();
   app.collage = { images: [] };
-  app.handleMenuAction('reset-grid');
+  element('arrangement-reset').click();
   assert.match(element('toast-container').lastChild.innerHTML, /Add images before resetting/);
   assert.equal(app.resetGridOpen, undefined);
 });

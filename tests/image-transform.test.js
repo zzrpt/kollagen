@@ -283,6 +283,23 @@ test('kaleidoscope rings turn by a share of a wedge and shrink to whole copies o
   near(unwarp(25, 0, { ringShrink: 50 }), 50, 0);
 });
 
+test('twirled kaleidoscopes round wedge corners at the center and along a shaped canvas', () => {
+  const inside = (distance, degrees, changes = {}) => {
+    const view = {
+      pattern: context.defaultKaleidoscope(), width: 200, height: 200, radius: 100 * Math.SQRT2, step: Math.PI / 4,
+      gap: 0, corners: 20, outline: { x: 100, y: 100, border: 0 }, ...changes,
+    };
+    const angle = degrees * Math.PI / 180;
+    return context.kaleidoscopeInCell(distance * Math.cos(angle), distance * Math.sin(angle), distance, angle, false, 0, 1, view);
+  };
+  // A 20 px circle in a 45 degree wedge touches its bisector 20 / sin(22.5) - 20 = 32.3 px from the center.
+  assert.equal(inside(31, 22.5), false);
+  assert.equal(inside(33, 22.5), true);
+  assert.equal(inside(97, 2), false);
+  assert.equal(inside(97, 22.5), true);
+  assert.equal(inside(97, 2, { outline: { x: 0, y: 0, border: 0 } }), true);
+});
+
 test('kaleidoscope crop wheel anchors zoom and Done or Cancel owns one transaction', () => {
   for (const commit of [false, true]) {
     const { editor, collage } = createKaleidoscopeEditor({ flipX: true, sourceRotation: 25 });
@@ -856,7 +873,7 @@ test('grid is rendered only in the editor and omitted from project and image exp
     settings: { backgroundColor: '#000000' },
     showGrid: true,
     canvasElement: { width: 100, height: 100 },
-    ctx: { fillRect() {} },
+    ctx: { clearRect() {}, fillRect() {} },
     drawGrid() { calls.push('grid'); },
   };
   CollageCanvas.prototype.render.call(collage);
@@ -1134,6 +1151,7 @@ test('a chosen preset fills the clicked empty section and keeps its geometry', a
   Object.assign(collage, {
     canvasElement: { width: 1200, height: 800 }, images: [],
     layout: getLayout('preset_3_slanted', 1200, 800),
+    settings: { outerRoundness: 0 },
     render() {},
   });
   const points = collage.layout.faces[2].points;

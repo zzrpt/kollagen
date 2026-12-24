@@ -374,7 +374,10 @@ function renderKaleidoscope(collage) {
     : Math.min(collage.settings.cornerRadius, radius * Math.sin(step / 2) / 2);
   const base = pattern.rotation * Math.PI / 180 - Math.PI / 2;
   const warped = kaleidoscopeWarped(pattern);
-  if (warped) drawWarpedKaleidoscope(ctx, texture, pattern, { width, height, radius, step, base, gap, corners });
+  if (warped) drawWarpedKaleidoscope(ctx, texture, pattern, {
+    width, height, radius, step, base, gap, corners,
+    roundness: collage.settings.outerRoundness, border: collage.getOuterBorderWidth(),
+  });
   for (let segment = 0; !warped && segment < pattern.segments; segment++) {
     const angle = base + segment * step;
     // Opaque source tiles and a subpixel overlap avoid hairline seams; opacity is applied once below.
