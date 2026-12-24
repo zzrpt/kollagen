@@ -29,7 +29,7 @@ The editor keeps the artwork in the middle. The dock at the bottom opens one too
 Click or tap a photo to show its tools beside it:
 
 - **Crop** reframes the image inside its section. Drag to pan, scroll or pinch to zoom, and use a two-finger twist to rotate. **Done** keeps the changes; **Cancel** or **Esc** discards them.
-- **Adjust and transform** has two tabs: **Transform** for zoom, rotation and flips, and **Color** for brightness, contrast, saturation, opacity and Applied to all images. The reset icon at the end of the tab row resets only the active tab; its tooltip identifies the scope, including all images when enabled for Color. Individual slider resets remain available. The last selected tab is retained during the session, including when selecting another image. Changes apply immediately; switching tabs, closing the tray, clicking outside, or pressing **Esc** retains completed edits.
+- **Adjust and transform** has three tabs: **Transform** for zoom, rotation and flips, **Color** for brightness, contrast, saturation, opacity and Applied to all images, and **Filter** for artistic looks. The reset icon at the end of the tab row resets only the active tab; its tooltip identifies the scope, including all images when enabled for Color or Filter. Individual slider resets remain available. The last selected tab is retained during the session, including when selecting another image. Changes apply immediately; switching tabs, closing the tray, clicking outside, or pressing **Esc** retains completed edits.
 - **Replace** changes the selected image; **Remove** deletes it.
 - **More → Merge** combines the selected section with adjoining sections in a chosen direction and removes the neighboring images. **Break apart** divides a multi-part section and duplicates its image into the resulting sections.
 
@@ -45,7 +45,7 @@ linked border/gap changes and the four-color Reset are grouped. Escape cancels a
 in-progress slider edit without closing its panel. Crop still requires Done/Cancel.
 Download options do not enter collage history.
 
-Use **Layout** to choose a preset, shown with your own photos; it opens automatically after you start a collage from several images. An outline marks the current preset. Photos glide to their new places on layout changes, swaps, undo and redo, unless reduced motion is requested. **Shuffle** tries another random layout, occasionally tilting a limited number of internal dividers by 10-15 degrees while keeping the outer boundary fixed. Image order, edits and Canvas settings stay unchanged; each generation is one Undo step, and projects/local recovery retain the exact layout. Random generation also supports more than 20 images after break apart, up to the editor's 400-section geometry limit. It rejects cramped results under the current shape, border, gaps and rounded corners with a clear message; the previous layout remains intact. **Reset** restores the default arrangement after confirmation.
+Use **Layout** to choose a preset, shown with your own photos; it opens automatically after you start a collage from several images. The same templates as on the start page are offered for 2–9 images, and sections still waiting for a photo appear as blank placeholders. An outline marks the current preset. Photos glide to their new places on layout changes, swaps, undo and redo, unless reduced motion is requested. **Shuffle** tries another random layout, occasionally tilting a limited number of internal dividers by 10-15 degrees while keeping the outer boundary fixed. Image order, edits and Canvas settings stay unchanged; each generation is one Undo step, and projects/local recovery retain the exact layout. Random generation also supports more than 20 images after break apart, up to the editor's 400-section geometry limit. It rejects cramped results under the current shape, border, gaps and rounded corners with a clear message; the previous layout remains intact. **Reset** restores the default arrangement after confirmation.
 
 ## Create a Kaleidoscope
 
@@ -56,6 +56,10 @@ zero wedge gap/corners. Existing projects keep their saved dimensions.
 **Pattern** offers a 2–32 segment slider, alternate mirroring and pattern rotation.
 With an odd segment count, one join cannot mirror its neighbor; an even count
 mirrors every join.
+**Shuffle** (or **R**) tries a random combination of symmetry, twirl, rings and source framing.
+It sits at the end of the dock, or beside the artwork on small screens. Results stay within
+legible ranges and favor lively parts of the photo. Colors and Canvas settings stay unchanged,
+and each press is one Undo step.
 **Twirl** bends and splits the pattern. **Twirl** winds the wedges into a spiral, up to
 360° either way. **Shift** and **Shrink** work on concentric rings: Shift turns each ring by a
 share of a segment relative to the one outside it, and Shrink repeats the pattern in
@@ -84,7 +88,7 @@ Pattern and source rotation gently snap near multiples of 15° when dragging.
 Use the adjacent editable angle field or the slider's arrow keys for any whole
 degree from −180° to 180°. Press Enter or leave the field to apply an exact value.
 
-**Symmetry / Twirl / Source / Color** are separate tabs. The live artwork remains visible. **Color** adjusts the single
+**Symmetry / Twirl / Source / Color / Filter** are separate tabs. The live artwork remains visible. **Color** adjusts the single
 source without irrelevant collage transforms or an all-images switch. **Canvas**
 retains size, outer shape, border, shared gap color, wedge gap and wedge corners.
 Large gap/corner requests are visually limited to keep wedges meaningful, without
@@ -126,6 +130,8 @@ Editable files can be large because original image data is included. Use **Open*
 The crossed **Transparent** option next to Canvas's border/gap color leaves those areas transparent in PNG, including mesh arrangements and Kaleidoscopes. JPG replaces transparency with white. This setting is undoable and retained in projects and automatic recovery.
 
 **Adjust → Color** includes **Applied to all images**. Turning it on copies the selected image's brightness, contrast, saturation and opacity to every image; one Undo restores their previous individual values. Subsequent color edits and resets affect all images, and added/replaced images inherit those values. Transforms, crops, layout and image order are unaffected. Turning it off keeps the applied colors and returns to independent editing. The scope and values persist in projects and local recovery.
+
+**Adjust → Filter** (**Pattern → Filter** in Kaleidoscope) gives a photo one artistic look: **Halftone** prints it in colored comic dots, **Riso** in three grainy inks that tie different photos together, **Cartoon** uses flat colors with bold outlines, **Hand-drawn** ink contours and cross-hatching, and **Oil** brush strokes that follow the shapes. **Amount** blends the look with the original photo, and **None** removes it. **Applied to all images** shares one filter across the collage, including images you add. Color adjustments apply on top of the filter. In Kaleidoscope the source is filtered before it is mirrored. Dots and strokes scale with the photo, so downloads match the editor. Each effect is drawn once per photo, at up to 2048 px (1280 px in collages of more than 8 photos), entirely on your device. Filters need WebGL 2; without it photos appear unfiltered and the saved choice is kept.
 
 New projects use version 2 with explicit Collage or Kaleidoscope mode, outer shape and color scope. Kaleidoscope projects require one source and complete valid pattern parameters; older kaleidoscope-named collage layouts remain ordinary Collage layouts. Older version 2 files without scope and version 1 projects default to independent colors without changing per-image edits; version 1 retains rectangular artwork. Unsupported versions/modes, invalid pattern parameters and malformed/inconsistent global colors are rejected before replacing current work.
 

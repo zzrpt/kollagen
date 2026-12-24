@@ -493,7 +493,7 @@ body[data-mode="kaleidoscope"] .collage-canvas:active {
 #editor.resize-active .collage-canvas { max-width: calc(100% - 32px); max-height: calc(100% - 32px); }
 .resize-frame {
   position: fixed;
-  z-index: 80;
+  z-index: 71;
   border: 2px solid var(--color-primary-500);
   pointer-events: none;
 }
@@ -706,6 +706,10 @@ body[data-mode="kaleidoscope"] .collage-canvas:active {
   border-radius: 12px;
   font: inherit;
   cursor: pointer;
+}
+
+.import-choice[hidden] {
+  display: none;
 }
 
 .import-choice:hover:not(:disabled),

@@ -4,7 +4,7 @@
  */
 
 const LANDING_SCENES = ['arch', 'sea', 'dunes', 'coast', 'moon', 'ridges'];
-const LANDING_HERO_LAYOUTS = ['focus', 'slanted', 'stacked', 'centered', 'balanced'].map(style => `preset_5_${style}`);
+const LANDING_HERO_LAYOUTS = ['pinwheel', 'shards', 'big_picture', 'diamond', 'gallery'].map(style => `preset_5_${style}`);
 const LANDING_COUNTS = [2, 3, 4, 5, 6, 7, 8, 9];
 const LANDING_LAYOUT_INTERVAL = 4600;
 // Tiles need the same number of points for clip-path to interpolate between layouts.

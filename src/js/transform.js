@@ -172,10 +172,18 @@ class ImageTransformEditor {
         x: cell.x * scaleX, y: cell.y * scaleY, width: rect.width, height: rect.height,
       });
     if (!this.kaleidoscope && this.collage.layout.id === 'mesh') {
-      const paths = this.collage.layout.faces.filter(face => face.owner === this.index).map(face =>
-        face.points.map((point, index) =>
-          `${index ? 'L' : 'M'} ${(point.x * this.canvas.width - cell.x) * scaleX} ${(point.y * this.canvas.height - cell.y) * scaleY}`).join(' ') + ' Z');
-      this.frame.style.clipPath = `path('${paths.join(' ')}')`;
+      const faces = this.collage.layout.faces.filter(face => face.owner === this.index);
+      if (faces.length === 1) {
+        const points = faces[0].points.map(point =>
+          `${(point.x * this.canvas.width - cell.x) / cell.width * 100}% ` +
+          `${(point.y * this.canvas.height - cell.y) / cell.height * 100}%`);
+        this.frame.style.clipPath = `polygon(${points.join(', ')})`;
+      } else {
+        const paths = faces.map(face =>
+          face.points.map((point, index) =>
+            `${index ? 'L' : 'M'} ${(point.x * this.canvas.width - cell.x) * scaleX} ${(point.y * this.canvas.height - cell.y) * scaleY}`).join(' ') + ' Z');
+        this.frame.style.clipPath = `path('${paths.join(' ')}')`;
+      }
     } else {
       this.frame.style.clipPath = '';
     }

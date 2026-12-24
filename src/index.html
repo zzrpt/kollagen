@@ -31,7 +31,7 @@
 
     <main class="landing-main">
       <section class="hero" aria-labelledby="landing-title">
-        <h1 id="landing-title">Your images.<br><span>One beautiful story.</span></h1>
+        <h1 id="landing-title">A thousand words.<br><span>..in one picture.</span></h1>
 
         <div class="hero-stage" id="hero-stage" data-mode="collage">
           <div class="hero-print" aria-hidden="true">
@@ -100,7 +100,10 @@
       <button class="dock-button" type="button" data-canvas-tab="shape" title="Outer shape and image corners" aria-expanded="false" aria-controls="settings-dropdown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V13A9 9 0 0 1 13 4h7"/><path d="M4 4h.01M8 4h.01M4 8h.01"/></svg><span>Shape</span></button>
       <button class="dock-button" type="button" data-canvas-tab="color" title="Border and gap color" aria-expanded="false" aria-controls="settings-dropdown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500s6.5 6.200 6.5 10.700a6.5 6.5 0 0 1-13 0C5.5 9.700 12 3.5 12 3.500Z"/></svg><span>Color</span></button>
       <button class="dock-button" type="button" data-canvas-tab="size" title="Canvas size and proportions" aria-expanded="false" aria-controls="settings-dropdown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 15v5h-5M4 4l6.5 6.500M20 20l-6.5-6.5"/></svg><span>Size</span></button>
+      <span class="dock-divider pattern-shuffle-divider" aria-hidden="true"></span>
+      <button class="dock-button pattern-shuffle" type="button" aria-label="Shuffle pattern" aria-keyshortcuts="R" title="Try a random pattern: symmetry, twirl and source framing (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3M17 14l4 4-4 4M3 18h3c2 0 4-3 6-6s4-6 6-6h3M17 2l4 4-4 4"/></svg><span>Shuffle</span></button>
     </nav>
+    <button class="pattern-shuffle pattern-shuffle-float" type="button" aria-label="Shuffle pattern" aria-keyshortcuts="R" title="Try a random pattern: symmetry, twirl and source framing (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3M17 14l4 4-4 4M3 18h3c2 0 4-3 6-6s4-6 6-6h3M17 2l4 4-4 4"/></svg><span>Shuffle</span></button>
 
     <!-- Main Canvas Area -->
     <main class="editor-main" id="editor-main" role="main">
@@ -301,6 +304,7 @@
           <button type="button" id="pattern-tab-twirl" role="tab" data-pattern-tab="twirl" aria-controls="pattern-twirl" aria-selected="false" tabindex="-1" title="Twirl, shift and shrink the pattern">Twirl</button>
           <button type="button" id="pattern-tab-source" role="tab" data-pattern-tab="source" aria-controls="source-framing" aria-selected="false" tabindex="-1" title="Source pan, zoom and rotation">Source</button>
           <button type="button" id="pattern-tab-color" role="tab" data-pattern-tab="color" aria-controls="pattern-color" aria-selected="false" tabindex="-1" title="Adjust source color">Color</button>
+          <button type="button" id="pattern-tab-filter" role="tab" data-pattern-tab="filter" aria-controls="pattern-filter" aria-selected="false" tabindex="-1" title="Give the source an artistic look">Filter</button>
         </div>
         <div id="pattern-reset-actions">
           <button type="button" class="btn btn-icon" id="symmetry-reset" aria-label="Reset symmetry" title="Reset segments, rotation and mirroring"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg></button>
@@ -345,6 +349,7 @@
             </div>
           </div>
           <div id="pattern-color" role="tabpanel" aria-labelledby="pattern-tab-color"></div>
+          <div id="pattern-filter" role="tabpanel" aria-labelledby="pattern-tab-filter"></div>
           <span id="rotation-snap-hint" class="visually-hidden">Dragging snaps near 15-degree increments. Use arrow keys or enter an exact angle in the adjacent field.</span>
         </div>
       </div>
@@ -357,10 +362,12 @@
         <div id="adjustment-tabs" class="inspector-tabs" role="tablist" aria-label="Image adjustments">
           <button id="adjustment-tab-transform" type="button" role="tab" data-adjustment-tab="transform" aria-controls="image-transform-controls" aria-selected="true" title="Transform image">Transform</button>
           <button id="adjustment-tab-color" type="button" role="tab" data-adjustment-tab="color" aria-controls="adjustment-color-home" aria-selected="false" tabindex="-1" title="Adjust image colors">Color</button>
+          <button id="adjustment-tab-filter" type="button" role="tab" data-adjustment-tab="filter" aria-controls="adjustment-filter-home" aria-selected="false" tabindex="-1" title="Give the image an artistic look">Filter</button>
         </div>
         <div id="adjustment-reset-actions">
           <button type="button" class="btn btn-icon" id="crop-reset" aria-label="Reset transform" title="Reset transform"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg></button>
           <button type="button" class="btn btn-icon" id="reset-adjustments" aria-label="Reset color adjustments for this image" title="Reset color adjustments for this image" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg></button>
+          <button type="button" class="btn btn-icon" id="reset-filter" aria-label="Reset filter for this image" title="Reset filter for this image" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg></button>
         </div>
         <button class="btn btn-icon btn-close tray-close" id="panel-close" aria-label="Close adjust and transform" title="Close adjust and transform"><svg class="tray-close-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg><svg class="tray-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h8m4 0h4M4 17h3m4 0h9"/><circle cx="14" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><svg class="tray-back-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
       </div>
@@ -420,6 +427,25 @@
             <span class="slider-value"></span>
           </div>
         </div>
+        </div>
+        </div>
+        <div id="adjustment-filter-home" role="tabpanel" aria-labelledby="adjustment-tab-filter" hidden>
+        <div id="adjustment-filter">
+          <div class="filter-tiles" role="group" aria-label="Filter">
+            <button type="button" data-image-filter="" aria-pressed="true" title="Show the photo without a filter"><canvas width="128" height="128" aria-hidden="true"></canvas><span>None</span></button>
+            <button type="button" data-image-filter="halftone" aria-pressed="false" title="Color print dots, like a vintage comic"><canvas width="128" height="128" aria-hidden="true"></canvas><span>Halftone</span></button>
+            <button type="button" data-image-filter="riso" aria-pressed="false" title="Grainy print in three inks that ties different photos together"><canvas width="128" height="128" aria-hidden="true"></canvas><span>Riso</span></button>
+            <button type="button" data-image-filter="cartoon" aria-pressed="false" title="Flat colors with bold outlines"><canvas width="128" height="128" aria-hidden="true"></canvas><span>Cartoon</span></button>
+            <button type="button" data-image-filter="ink" aria-pressed="false" title="Ink contours and cross-hatching on paper"><canvas width="128" height="128" aria-hidden="true"></canvas><span>Hand-drawn</span></button>
+            <button type="button" data-image-filter="oil" aria-pressed="false" title="Brush strokes that follow the shapes in the photo"><canvas width="128" height="128" aria-hidden="true"></canvas><span>Oil</span></button>
+          </div>
+          <p id="filter-unsupported" hidden>Filters need WebGL 2, which this browser or device does not offer.</p>
+          <div class="settings-row"><label for="adj-filter">Amount</label><div class="slider-group"><input type="range" id="adj-filter" class="slider"><span class="slider-value"></span></div></div>
+          <label class="grid-toggle color-scope-control" for="filter-all-images" title="Use this image's filter for every image, including images you add; Undo restores differing filters">
+            <span>Applied to all images</span>
+            <input type="checkbox" id="filter-all-images" role="switch">
+            <span class="switch-track" aria-hidden="true"></span>
+          </label>
         </div>
         </div>
       </div>
@@ -563,11 +589,15 @@
         <div class="import-choices">
           <button class="import-choice" id="drop-confirm" type="button" title="Keep the current collage and add the selected images">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 7v10M7 12h10"/></svg>
-            <span><strong>Add to current collage</strong><small id="drop-add-detail"></small></span>
+            <span><strong>Add to current Collage</strong><small id="drop-add-detail"></small></span>
           </button>
-          <button class="import-choice" id="drop-new" type="button" title="Replace the current collage with a fresh collage using only the selected images">
+          <button class="import-choice" id="drop-new" type="button" title="Replace the current project with a new collage using all selected images">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H5v18h14V8l-5-5Z"/><path d="M14 3v5h5M8 14h8M12 10v8"/></svg>
-            <span><strong>Create new collage</strong><small>Start fresh with only these images and default canvas settings.</small></span>
+            <span><strong>Create new Collage</strong><small>Start fresh with all selected images and default canvas settings.</small></span>
+          </button>
+          <button class="import-choice" id="drop-kaleidoscope" type="button" title="Create a single-image Kaleidoscope from the first selected image">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4M12 12 3 12m9 0 6.4-6.4"/></svg>
+            <span><strong>Create Kaleidoscope</strong><small id="drop-kaleidoscope-detail"></small></span>
           </button>
         </div>
         <p class="drop-confirm-note" id="drop-confirm-note"></p>
@@ -590,6 +620,7 @@
           <li class="collage-shortcut"><span>Crop photo</span><span class="keys"><kbd>C</kbd></span></li>
           <li class="collage-shortcut"><span>Remove photo</span><span class="keys"><kbd>Delete</kbd></span></li>
           <li class="collage-shortcut"><span>Photo tools</span><span class="keys"><kbd>Enter</kbd></span></li>
+          <li class="pattern-shortcut"><span>Shuffle pattern</span><span class="keys"><kbd>R</kbd></span></li>
           <li><span id="shortcuts-arrows">Select or nudge</span><span class="keys"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd></span></li>
           <li><span>Close or cancel</span><span class="keys"><kbd>Esc</kbd></span></li>
         </ul></section>
@@ -628,6 +659,7 @@
   <script src="js/separator-geometry.js" defer></script>
   <script src="js/kaleidoscope-warp.js" defer></script>
   <script src="js/kaleidoscope.js" defer></script>
+  <script src="js/filters.js" defer></script>
   <script src="js/canvas.js" defer></script>
   <script src="js/viewport.js" defer></script>
   <script src="js/swap.js" defer></script>

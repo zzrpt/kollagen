@@ -87,6 +87,33 @@ class LayoutGlide {
     return result;
   }
 
+  /** Fades from the current artwork to the changed one, for changes without parts that can move. */
+  dissolve(change) {
+    this.stop();
+    const { canvas } = this;
+    const rect = canvas.getBoundingClientRect();
+    let overlay = null;
+    if (!this.reducedMotion.matches && rect.width && rect.height) {
+      const parent = canvas.parentElement.getBoundingClientRect();
+      const density = Math.min(2, window.devicePixelRatio || 1);
+      overlay = document.createElement('canvas');
+      overlay.className = 'layout-glide layout-dissolve';
+      overlay.width = Math.max(1, Math.round(Math.min(canvas.width, rect.width * density)));
+      overlay.height = Math.max(1, Math.round(overlay.width * rect.height / rect.width));
+      overlay.getContext('2d').drawImage(canvas, 0, 0, overlay.width, overlay.height);
+      Object.assign(overlay.style, {
+        left: `${rect.left - parent.left}px`, top: `${rect.top - parent.top}px`, width: `${rect.width}px`, height: `${rect.height}px`,
+      });
+    }
+    change();
+    if (!overlay) return;
+    canvas.after(overlay);
+    this.overlay = overlay;
+    overlay.animate({ opacity: [1, 0] }, { duration: 420, easing: 'ease-out', fill: 'forwards' }).onfinish = () => {
+      if (this.overlay === overlay) this.stop();
+    };
+  }
+
   capture() {
     const { collage, canvas } = this;
     if (this.reducedMotion.matches || collage.mode === 'kaleidoscope' || !collage.images.length ||

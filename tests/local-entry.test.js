@@ -160,6 +160,7 @@ function createApp({ blockStorage = false, systemDark = false, actionButtons = [
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/sliders.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/kaleidoscope-warp.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/kaleidoscope.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/filters.js'), 'utf8'), context);
   const source = fs.readFileSync(path.join(__dirname, '../src/js/app.js'), 'utf8');
   vm.runInContext(`${source}\nglobalThis.KollageeApp = KollageeApp;`, context);
   return { app: new context.KollageeApp(), element, systemTheme, context, document };
@@ -523,7 +524,9 @@ test('landing mode cards update selection, import guidance and picker policy wit
     for (const button of document.querySelectorAll('[data-creation-mode]')) {
       assert.equal(button.getAttribute('aria-pressed'), String(button.dataset.creationMode === mode));
     }
-    assert.match(element('landing-title').innerHTML, kaleidoscope ? /Infinite symmetry/ : /One beautiful story/);
+    assert.equal(element('landing-title').innerHTML, kaleidoscope
+      ? 'A dozen perspectives.<br><span>..in one picture.</span>'
+      : 'A thousand words.<br><span>..in one picture.</span>');
     assert.equal(element('.drop-copy p').textContent, kaleidoscope
       ? 'One image or one .kollageen file.' : 'Up to 20 images or one .kollageen file.');
     app.openFiles();
@@ -1202,6 +1205,7 @@ test('unified picker confirms additions just like drop', async () => {
   app.readFileAsDataUrl = async file => file.name;
   app.handleMenuAction('open');
   assert.equal(element('open-file-input').clicks, 1);
+  assert.equal(element('open-file-input').multiple, true);
   app.importFiles([{ name: 'one.png', type: 'image/png' }, { name: 'two.png', type: 'image/png' }]);
   assert.equal(app.collage.images.length, 1);
   await app.confirmDroppedImages();
@@ -1971,32 +1975,39 @@ test('Kaleidoscope edits, resets and cancellation retain one source and exact hi
   assert.equal(saved.collage.kaleidoscope.segments, 12);
 });
 
-test('Kaleidoscope Open rejects batches and confirms undoable source replacement without resetting the pattern', async () => {
+test('Kaleidoscope Open accepts batches and replaces its source from the first selected image', async () => {
   const { app, context, element } = createHistoryApp();
   await app.recoveryReady;
   app.currentView = 'editor';
   app.collage.mode = 'kaleidoscope';
+  app.transform.finish = () => true;
+  app.closeSidePanes = () => {};
+  app.openFiles();
+  assert.equal(element('open-file-input').multiple, true);
   app.collage.kaleidoscope = { ...context.defaultKaleidoscope(), segments: 6, panX: 0.25, flipX: true };
   app.collage.projectVersion = 0;
   app.collage.hideFloatingMenu = () => {};
   app.transform.finish = () => true;
   Object.assign(app.collage.images[0], { src: 'old', rotation: 0, zoom: 100 });
   app.patternControls.sync = () => {};
-  app.readFileAsDataUrl = async () => 'new';
+  app.readFileAsDataUrl = async file => file.name;
   context.CollageCanvas.createImageData = async src => ({ ...app.collage.images[0], src, img: {} });
   app.historyBaseline = app.getHistorySnapshot();
   app.startRecoveryDocument();
   const documentId = app.recoveryDocumentId;
-  const file = { type: 'image/png', name: 'source.png' };
-  app.importFiles([file, file]);
-  assert.equal(app.pendingDroppedFiles, undefined);
-  assert.match(element('toast-container').lastChild.innerHTML, /exactly one/);
-  app.importFiles([file]);
+  const files = [
+    { type: 'image/png', name: 'source.png' },
+    { type: 'image/png', name: 'unused.png' },
+  ];
+  app.importFiles(files);
+  assert.equal(app.pendingDroppedFiles.length, 2);
   assert.equal(element('drop-confirm').hidden, true);
-  assert.equal(element('drop-new').querySelector('strong').textContent, 'Replace source image');
-  await app.confirmDroppedImages(true);
+  assert.equal(element('drop-new').querySelector('strong').textContent, 'Create new Collage');
+  assert.equal(element('drop-kaleidoscope').querySelector('strong').textContent, 'Replace current Kaleidoscope source');
+  assert.match(element('drop-kaleidoscope-detail').textContent, /first selected image/i);
+  await element('drop-kaleidoscope').listeners.click();
   assert.equal(app.collage.images.length, 1);
-  assert.equal(app.collage.images[0].src, 'new');
+  assert.equal(app.collage.images[0].src, 'source.png');
   assert.equal(app.collage.images[0].brightness, 30);
   assert.equal(app.collage.kaleidoscope.panX, 0.25);
   assert.equal(app.collage.kaleidoscope.segments, 6);
@@ -2007,13 +2018,48 @@ test('Kaleidoscope Open rejects batches and confirms undoable source replacement
   assert.equal(app.collage.images[0].src, 'old');
 });
 
+test('active projects can switch modes from a multi-image import', async () => {
+  const { app, context, element } = createHistoryApp();
+  app.currentView = 'editor';
+  app.collage.mode = 'collage';
+  app.collage.projectVersion = 0;
+  app.collage.hideFloatingMenu = () => {};
+  app.transform.finish = () => true;
+  app.readFileAsDataUrl = async file => file.name;
+  context.CollageCanvas.createImageData = async src => ({ src, img: {} });
+  app.applyPreparedProject = project => Object.assign(app.collage, project);
+  app.getHistorySnapshot = () => ({});
+  app.updateHistoryButtons = () => {};
+  app.startRecoveryDocument = () => {};
+
+  const files = [
+    { type: 'image/png', name: 'first.png' },
+    { type: 'image/png', name: 'second.png' },
+  ];
+  app.importFiles(files);
+  assert.equal(element('drop-confirm').hidden, false);
+  assert.equal(element('drop-new').querySelector('strong').textContent, 'Create new Collage');
+  assert.equal(element('drop-kaleidoscope').querySelector('strong').textContent, 'Create new Kaleidoscope');
+  assert.match(element('drop-kaleidoscope-detail').textContent, /first selected image/i);
+  await element('drop-kaleidoscope').listeners.click();
+  assert.equal(app.collage.mode, 'kaleidoscope');
+  assert.deepEqual(Array.from(app.collage.images, image => image.src), ['first.png']);
+
+  app.importFiles(files);
+  assert.equal(element('drop-confirm').hidden, true);
+  assert.equal(element('drop-kaleidoscope').querySelector('strong').textContent, 'Replace current Kaleidoscope source');
+  await element('drop-new').listeners.click();
+  assert.equal(app.collage.mode, 'collage');
+  assert.deepEqual(Array.from(app.collage.images, image => image.src), ['first.png', 'second.png']);
+});
+
 test('arrangement initialization follows the recovered image count and recognizes saved presets', async () => {
   const model = vm.createContext({});
   for (const name of ['layouts', 'separator-geometry']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, `../src/js/${name}.js`), 'utf8'), model);
   }
   const { layouts, getLayout } = vm.runInContext('({ layouts: LAYOUTS, getLayout })', model);
-  for (const count of [2, 5, 20]) {
+  for (const [count, style] of [[2, 'golden'], [5, 'diamond'], [20, 'balanced']]) {
     let finishRead;
     const recoveryStore = {
       read: () => new Promise(resolve => { finishRead = resolve; }),
@@ -2027,7 +2073,7 @@ test('arrangement initialization follows the recovered image count and recognize
     app.showArrangementPane();
     assert.equal(element('arrangement-grid').dataset.empty, 'true');
     app.closeArrangementPane(false);
-    const presetId = `preset_${count}_balanced`;
+    const presetId = `preset_${count}_${style}`;
     const snapshot = app.getHistorySnapshot();
     snapshot.images = Array.from({ length: count }, () => ({ ...snapshot.images[0] }));
     snapshot.layout = getLayout(presetId, 1920, 1080);
@@ -2059,7 +2105,7 @@ test('arrangement refresh updates the active preset without rebuilding same-coun
   const { layouts, getLayout } = vm.runInContext('({ layouts: LAYOUTS, getLayout })', model);
   context.LAYOUTS = layouts;
   app.collage.images = [{}, {}, {}];
-  app.collage.layout = getLayout('preset_3_focus');
+  app.collage.layout = getLayout('preset_3_cover');
   app.updateArrangementPane();
   const markup = element('arrangement-grid').innerHTML;
   const cards = Object.values(layouts).filter(layout => layout.count === 3).map(layout => {
@@ -2070,11 +2116,11 @@ test('arrangement refresh updates the active preset without rebuilding same-coun
   const querySelectorAll = document.querySelectorAll;
   document.querySelectorAll = selector => selector === '#arrangement-grid .layout-item'
     ? cards : querySelectorAll(selector);
-  app.collage.layout = getLayout('preset_3_stacked');
+  app.collage.layout = getLayout('preset_3_trio');
   app.updateArrangementPane();
   assert.equal(element('arrangement-grid').innerHTML, markup);
   assert.equal(cards.filter(card => card.getAttribute('aria-pressed') === 'true').length, 1);
-  assert.equal(element('preset_3_stacked').getAttribute('aria-pressed'), 'true');
+  assert.equal(element('preset_3_trio').getAttribute('aria-pressed'), 'true');
   app.collage.images.push({}, {});
   app.updateArrangementPane();
   const ids = [...element('arrangement-grid').innerHTML.matchAll(/data-layout="([^"]+)"/g)].map(match => match[1]);
@@ -2580,4 +2626,25 @@ test('version 1 baseline fixtures retain geometry, empty slots and independent e
     assert.equal(app.collage.images.length, project.collage.images.length);
     assert.equal(saved.version, 2);
   }
+});
+
+test('filters round-trip through projects, reject unknown looks and share scope only when images agree', async () => {
+  const { app, context } = createHistoryApp();
+  await app.recoveryReady;
+  const image = { src: 'data:image/png;base64,AA==', filter: 'halftone', filterAmount: 40 };
+  const base = app.getHistorySnapshot();
+  const project = images => ({
+    ...base, filterAll: true, settings: { canvasSize: 'web-1920x1080' }, layout: { id: 'grid_1x2' },
+    images: images.map(values => ({ ...base.images[0], ...values })),
+  });
+  context.CollageCanvas.createImageData = async src => ({ src, img: {} });
+  const prepare = value => context.KollageeApp.prototype.prepareProject.call(app, value);
+  const shared = await prepare(project([image, image]));
+  assert.equal(shared.filterAll, true);
+  assert.deepEqual([shared.images[1].filter, shared.images[1].filterAmount], ['halftone', 40]);
+  const mixed = await prepare(project([image, { src: image.src }]));
+  assert.equal(mixed.filterAll, undefined);
+  assert.equal('filter' in mixed.images[1], false);
+  await assert.rejects(prepare(project([{ ...image, filter: 'constructor' }])), /image filter/);
+  await assert.rejects(prepare(project([{ ...image, filterAmount: 101 }])), /image filter/);
 });

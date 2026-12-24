@@ -25,6 +25,7 @@ vm.createContext(context);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/sliders.js'), 'utf8'), context);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/kaleidoscope-warp.js'), 'utf8'), context);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/kaleidoscope.js'), 'utf8'), context);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/filters.js'), 'utf8'), context);
 for (const name of ['canvas', 'transform']) {
   const source = fs.readFileSync(path.join(__dirname, `../src/js/${name}.js`), 'utf8');
   vm.runInContext(`${source}\nglobalThis.${name === 'canvas' ? 'CollageCanvas' : 'ImageTransformEditor'} = ${name === 'canvas' ? 'CollageCanvas' : 'ImageTransformEditor'};`, context);
@@ -474,6 +475,20 @@ test('crop overlay follows the same outer-border geometry as rendering', () => {
   assert.equal(editor.frame.style.height, '94px');
 });
 
+test('mesh crop overlay clips a single image face to its polygon', () => {
+  const { editor, collage } = createEditor();
+  collage.layout = {
+    id: 'mesh',
+    cells: [{ x: 0, y: 0, width: 200, height: 120 }],
+    faces: [{
+      owner: 0,
+      points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0.5, y: 1 }],
+    }],
+  };
+  editor.positionFrame();
+  assert.equal(editor.frame.style.clipPath, 'polygon(0% 0%, 100% 0%, 50% 100%)');
+});
+
 test('rotated and panned crops remain covered at normal or greater zoom', () => {
   const { image, collage } = createEditor();
   const cell = collage.getInnerCell(collage.layout.cells[0]);
@@ -921,7 +936,7 @@ test('outer shape interpolates elliptical corners and masks rectangular and mesh
     }
     const collage = Object.create(Canvas.prototype);
     Object.assign(collage, { settings: { outerRoundness: 100 }, canvasElement: { width, height } });
-    for (const id of ['grid_2x2', 'preset_2_slanted']) {
+    for (const id of ['grid_2x2', 'preset_2_slash']) {
       collage.layout = getLayout(id, width, height);
       assert.equal(collage.getImageAtPoint(1, 1), null);
       assert.notEqual(collage.getImageAtPoint(width / 2, height / 2), null);
@@ -983,7 +998,7 @@ function createLayoutContext() {
     const source = fs.readFileSync(path.join(__dirname, `../src/js/${name}.js`), 'utf8');
     vm.runInContext(source, layoutContext);
   }
-  vm.runInContext('globalThis.getLayout = getLayout; globalThis.getLayoutIdForImageCount = getLayoutIdForImageCount; globalThis.CollageCanvas = CollageCanvas; globalThis.separatorMeshFromLayout = separatorMeshFromLayout; globalThis.separatorMoveHub = separatorMoveHub; globalThis.separatorMeshLayout = separatorMeshLayout; globalThis.roundedMeshOutline = roundedMeshOutline;', layoutContext);
+  vm.runInContext('globalThis.getLayout = getLayout; globalThis.getLayoutIdForImageCount = getLayoutIdForImageCount; globalThis.CollageCanvas = CollageCanvas; globalThis.separatorMeshFromLayout = separatorMeshFromLayout; globalThis.separatorMoveHub = separatorMoveHub; globalThis.separatorMeshLayout = separatorMeshLayout; globalThis.roundedMeshOutline = roundedMeshOutline; globalThis.LAYOUTS = LAYOUTS;', layoutContext);
   return layoutContext;
 }
 
@@ -1073,12 +1088,12 @@ test('empty rectangular and angled sections honor corner radius', () => {
   collage.drawCell(collage.layout.cells[0], 0, false);
   assert.equal(arcs, 4);
   arcs = 0;
-  collage.layout = getLayout('preset_2_slanted', 400, 400);
+  collage.layout = getLayout('preset_2_slash', 400, 400);
   collage.drawMeshCell(collage.layout.cells[0], 0, graphFor(collage.layout.faces), false);
   assert.ok(arcs >= 3);
   collage.settings.outerRoundness = 100;
   ctx.arc = () => { arcs++; };
-  for (const id of ['grid_1x2', 'preset_2_slanted']) {
+  for (const id of ['grid_1x2', 'preset_2_slash']) {
     arcs = 0;
     collage.layout = getLayout(id, 400, 400);
     if (collage.layout.id === 'mesh') {
@@ -1117,29 +1132,19 @@ test('automatic arrangements fill the canvas exactly for every supported image c
   assert.equal(five.cells[1].height, 400);
 });
 
-test('landing presets tile the canvas and provide genuinely slanted sections', () => {
-  const { getLayout } = createLayoutContext();
-  for (const [width, height] of [[1200, 500], [500, 1200]]) {
-    for (let count = 2; count <= 9; count++) {
-      for (const style of count === 2
-        ? ['balanced', 'stacked', 'focus', 'slanted']
-        : ['balanced', 'stacked', 'focus', 'slanted', 'centered']) {
-        const layout = getLayout(`preset_${count}_${style}`, width, height);
-        assert.equal(layout.cells.length, count);
-        assert.equal(layout.id, 'mesh');
-        if (style === 'slanted') {
-          const diagonals = layout.faces.flatMap(({ points }) => points.flatMap((point, index) => {
-            const next = points[(index + 1) % points.length];
-            return point.x !== next.x && point.y !== next.y
-              ? [(next.x - point.x) / (next.y - point.y)] : [];
-          }));
-          assert.ok(diagonals.length, `${count} images should have a diagonal separator`);
-          assert.ok(diagonals.every(slope => Math.abs(slope - diagonals[0]) < 1e-8));
-        }
-        if (style === 'centered') {
-          assert.ok(layout.faces.every(face =>
-            face.points.some(point => point.x === 0.5 && point.y === 0.5)));
-        }
+test('every preset tiles the canvas with convex, usable sections', () => {
+  const { getLayout, LAYOUTS, separatorArea, separatorCross } = createLayoutContext();
+  for (let count = 2; count <= 20; count++) {
+    const presets = Object.values(LAYOUTS).filter(layout => layout.count === count);
+    assert.equal(presets.length, count <= 9 ? 5 : 4);
+    for (const { id } of presets) {
+      const layout = getLayout(id, 1200, 500);
+      assert.equal(layout.id, 'mesh');
+      assert.equal(layout.cells.length, count, id);
+      for (const { points } of layout.faces) {
+        assert.ok(separatorArea(points) > 0.4 / count, `${id} has a tiny section`);
+        assert.ok(points.every((point, index) => separatorCross(point, points[(index + 1) % points.length],
+          points[(index + 2) % points.length]) > 0), `${id} has a concave section`);
       }
     }
   }
@@ -1150,7 +1155,7 @@ test('a chosen preset fills the clicked empty section and keeps its geometry', a
   const collage = Object.create(Canvas.prototype);
   Object.assign(collage, {
     canvasElement: { width: 1200, height: 800 }, images: [],
-    layout: getLayout('preset_3_slanted', 1200, 800),
+    layout: getLayout('preset_3_blades', 1200, 800),
     settings: { outerRoundness: 0 },
     render() {},
   });
@@ -1525,4 +1530,49 @@ test('active crop frames follow scroll and visual viewport changes', () => {
   editor.active = false;
   viewportListeners.scroll();
   assert.equal(updates, 3);
+});
+
+test('shuffled patterns are valid, legible and always change the segment count', () => {
+  const { randomKaleidoscope, validateKaleidoscope, defaultKaleidoscope } = context;
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // Only the right half of this photo has any detail.
+  const sample = (u, v) => (Math.abs(u) % 1 > 0.5 && Math.floor(v * 10) % 2 ? [255, 255, 255] : [0, 0, 0]);
+  let previous = defaultKaleidoscope();
+  for (let run = 0; run < 400; run++) {
+    const next = randomKaleidoscope(previous, { width: 1600, height: 900 }, sample, random);
+    validateKaleidoscope(next);
+    assert.notEqual(next.segments, previous.segments);
+    assert.ok(!next.mirror || next.segments % 2 === 0, 'mirrored joins need an even count');
+    assert.ok(Math.abs(next.twirl) <= 220 - next.segments * 6 || Math.abs(next.twirl) <= 60);
+    previous = next;
+  }
+});
+
+test('filters can be shared, changed and removed without touching other edits', () => {
+  const collage = Object.create(CollageCanvas.prototype);
+  collage.render = () => {};
+  collage.fitLayoutToImages = () => {};
+  collage.images = [{ zoom: 120 }, { zoom: 80, filter: 'ink', filterAmount: 30 }];
+  collage.setImageFilter(0, { filter: 'halftone', filterAmount: 100 });
+  assert.equal(collage.images[1].filter, 'ink');
+  collage.setFilterScope(true, 0);
+  collage.setImageFilter(1, { filterAmount: 55 });
+  collage.insertPreparedImage({ zoom: 100 }, null);
+  assert.deepEqual(JSON.parse(JSON.stringify(collage.images)), [120, 80, 100].map(zoom => ({ zoom, filter: 'halftone', filterAmount: 55 })));
+  collage.setImageFilter(0, { filter: null });
+  assert.deepEqual(JSON.parse(JSON.stringify(collage.images)), [120, 80, 100].map(zoom => ({ zoom })));
+});
+
+test('a blended filter keeps the opacity of the photo', () => {
+  const layers = [];
+  const ctx = { globalAlpha: 1, drawImage: source => layers.push([source, ctx.globalAlpha]) };
+  vm.runInContext("filteredPhotos.set(sample.img, { filter: 'ink', limit: 2048, canvas: 'effect' })",
+    Object.assign(context, { sample: { img: { width: 10, height: 10 }, filter: 'ink', filterAmount: 25 } }));
+  context.drawFilteredPhoto(ctx, context.sample, 0.6, 1, 0, 0, 10, 10);
+  const [[photo, under], [effect, over]] = layers;
+  assert.equal(photo, context.sample.img);
+  assert.equal(effect, 'effect');
+  assert.ok(Math.abs(over - 0.15) < 1e-9);
+  assert.ok(Math.abs(under * (1 - over) - 0.45) < 1e-9);
 });

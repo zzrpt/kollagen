@@ -165,6 +165,10 @@
   opacity: 0;
 }
 
+.layout-glide.layout-dissolve {
+  box-shadow: none;
+}
+
 .layout-glide {
   position: absolute;
   z-index: 60;
@@ -232,6 +236,26 @@
   background: var(--ink-line);
 }
 
+/* Changes every Pattern tab at once, so it sits beside the tools instead of inside one */
+body:not([data-mode="kaleidoscope"]) :is(.pattern-shuffle, .pattern-shuffle-divider),
+body:not([data-mode="kaleidoscope"]) .shortcut-group .pattern-shortcut,
+.pattern-shuffle-float {
+  display: none;
+}
+
+.dock .pattern-shuffle {
+  background: var(--ink-wash);
+}
+
+.pattern-shuffle svg {
+  transition: transform 500ms var(--settle);
+}
+
+.pattern-shuffle:active svg {
+  transform: rotate(180deg);
+  transition-duration: 0ms;
+}
+
 /* Trays */
 .tray {
   position: absolute;
@@ -288,7 +312,9 @@
 .tray-row,
 #image-transform-controls,
 #pattern-color,
+#pattern-filter,
 #adjustment-color,
+#adjustment-filter,
 #pattern-symmetry,
 #pattern-twirl,
 #source-framing {
@@ -521,7 +547,8 @@ input:checked + .switch-track::after {
   grid-template-columns: minmax(0, 1fr);
 }
 
-#pattern-color #adjustment-color {
+#pattern-color #adjustment-color,
+#pattern-filter #adjustment-filter {
   flex: 1;
   min-width: 0;
 }
@@ -537,10 +564,12 @@ body:not([data-mode="kaleidoscope"]) .tray #pattern-reset-actions,
 #arrangement-panel:not([data-pattern-view="twirl"]) #twirl-reset,
 #arrangement-panel:not([data-pattern-view="source"]) #source-reset,
 #arrangement-panel:not([data-pattern-view="color"]) #reset-adjustments,
+#arrangement-panel:not([data-pattern-view="filter"]) #reset-filter,
 #arrangement-panel:not([data-pattern-view="source"]) #source-framing,
 #arrangement-panel:not([data-pattern-view="symmetry"]) #pattern-symmetry,
 #arrangement-panel:not([data-pattern-view="twirl"]) #pattern-twirl,
-#arrangement-panel:not([data-pattern-view="color"]) #pattern-color {
+#arrangement-panel:not([data-pattern-view="color"]) #pattern-color,
+#arrangement-panel:not([data-pattern-view="filter"]) #pattern-filter {
   display: none;
 }
 
@@ -675,6 +704,10 @@ body:not([data-mode="kaleidoscope"]) .tray #pattern-reset-actions,
   transform: translateY(-3px);
 }
 
+.layout-print .photo-tile.is-empty {
+  background: var(--ink-line);
+}
+
 .arrangement-grid .layout-item[aria-pressed="true"] .layout-print {
   box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--ink);
 }
@@ -682,6 +715,55 @@ body:not([data-mode="kaleidoscope"]) .tray #pattern-reset-actions,
 .arrangement-description {
   margin: 0;
   color: var(--ink-soft);
+}
+
+/* Filters, shown on the photo itself */
+.filter-tiles {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.filter-tiles button {
+  display: grid;
+  min-width: 64px;
+  padding: 6px 4px 4px;
+  gap: 3px;
+  justify-items: center;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--ink-soft);
+  font-family: var(--font-display);
+  font-size: 0.875rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.filter-tiles canvas {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+}
+
+.filter-tiles button[aria-pressed="true"] {
+  background: var(--ink-wash);
+  color: var(--ink);
+}
+
+.filter-tiles button[aria-pressed="true"] canvas {
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--ink);
+}
+
+.filter-tiles button:disabled {
+  opacity: 0.4;
+}
+
+#filter-unsupported {
+  max-width: 260px;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
 }
 
 /* Size and color trays */
@@ -1568,6 +1650,7 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
   .tray-row,
   #image-transform-controls,
   #adjustment-color,
+  #adjustment-filter,
   #pattern-symmetry,
   #pattern-twirl,
   #source-framing {
@@ -1617,6 +1700,7 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
   .tray-row,
   #image-transform-controls,
   #adjustment-color,
+  #adjustment-filter,
   #pattern-symmetry,
   #pattern-twirl,
   #source-framing {
@@ -1811,6 +1895,62 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
   }
 
   #editor.editor-pane-active .workspace-zoom {
+    display: none;
+  }
+}
+
+/* The extra button must not push the dock into the zoom controls */
+@media (min-width: 769px) and (max-width: 1100px) {
+  body[data-mode="kaleidoscope"] .dock-button {
+    min-width: 57px;
+    padding: 0 4px;
+  }
+
+  body[data-mode="kaleidoscope"] .dock-divider {
+    margin: 0 3px;
+  }
+}
+
+/* Compact screens: Shuffle floats beside the artwork, because an open tool covers the dock */
+@media (max-width: 768px), (max-height: 500px) {
+  .dock :is(.pattern-shuffle, .pattern-shuffle-divider) {
+    display: none;
+  }
+
+  body[data-mode="kaleidoscope"] .pattern-shuffle-float {
+    position: absolute;
+    z-index: 70;
+    bottom: calc(var(--dock-space) - 4px + env(safe-area-inset-bottom));
+    left: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 16px 0 13px;
+    border: 0;
+    border-radius: 99px;
+    background: var(--panel);
+    box-shadow: var(--panel-shadow);
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-size: 1rem;
+  }
+
+  .pattern-shuffle-float svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  #editor.editor-pane-active .pattern-shuffle-float {
+    bottom: calc(var(--tray-height, 0px) + 18px + env(safe-area-inset-bottom));
+  }
+
+  #editor.immersive .pattern-shuffle-float {
     display: none;
   }
 }
@@ -2080,11 +2220,12 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
   #source-framing,
   #image-transform-controls,
   #adjustment-color,
+  #adjustment-filter,
   #pattern-twirl {
     gap: 4px 20px;
   }
 
-  .tray :is(#source-framing, #image-transform-controls, #adjustment-color, #pattern-twirl) > :is(.settings-row, .crop-control) {
+  .tray :is(#source-framing, #image-transform-controls, #adjustment-color, #adjustment-filter, #pattern-twirl) > :is(.settings-row, .crop-control) {
     flex: 1 1 calc(50% - 10px);
   }
 
@@ -2114,8 +2255,25 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
   }
 }
 
-/* Four pattern tabs share a phone's width by label length */
+/* Pattern tabs and filters share a phone's width by label length */
 @media (max-width: 480px) {
+  .filter-tiles {
+    flex: 1 1 100%;
+    gap: 0;
+  }
+
+  .filter-tiles button {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 6px 2px 4px;
+    font-size: 0.75rem;
+  }
+
+  .filter-tiles canvas {
+    width: 40px;
+    height: 40px;
+  }
+
   .tray #pattern-tabs button {
     flex: 1 1 auto;
     padding: 0 2px;
@@ -2125,6 +2283,27 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
 
 /* Very narrow phones: smaller tab labels; double-tapping a slider still resets it */
 @media (max-width: 379px) {
+  /* Five pattern tabs and a reset need the room of the close button's arrow */
+  body[data-mode="kaleidoscope"] #arrangement-close {
+    width: 44px;
+    min-width: 44px;
+    padding: 0;
+  }
+
+  body[data-mode="kaleidoscope"] #arrangement-close .tray-back-icon {
+    display: none;
+  }
+
+  .filter-tiles button {
+    padding-inline: 0;
+    font-size: 0.6875rem;
+  }
+
+  .filter-tiles canvas {
+    width: 34px;
+    height: 34px;
+  }
+
   .tray #pattern-tabs button {
     font-size: 0.8125rem;
   }
@@ -2135,6 +2314,12 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
 
   #settings-dropdown .slider-reset {
     display: none;
+  }
+}
+
+@media (max-width: 340px) {
+  .tray #pattern-tabs button {
+    font-size: 0.71875rem;
   }
 }
 
@@ -2154,7 +2339,7 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
 }
 
 @media (max-height: 500px) {
-  .tray :is(#source-framing, #image-transform-controls, #adjustment-color, #pattern-twirl) > :is(.settings-row, .crop-control) {
+  .tray :is(#source-framing, #image-transform-controls, #adjustment-color, #adjustment-filter, #pattern-twirl) > :is(.settings-row, .crop-control) {
     flex: 1 1 100px;
   }
 

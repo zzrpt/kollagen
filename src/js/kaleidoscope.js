@@ -50,19 +50,24 @@ function kaleidoscopeTextureSize(collage, radius, zoom = collage.kaleidoscope.so
 function kaleidoscopeTexture(collage, radius) {
   const image = collage.images[0];
   const { width, height } = kaleidoscopeTextureSize(collage, radius);
-  const key = [width, height, image.brightness, image.contrast, image.saturation, collage.settings.borderColor].join(':');
+  const key = [width, height, image.brightness, image.contrast, image.saturation, image.filter, image.filterAmount, collage.settings.borderColor].join(':');
   if (collage.patternTexture?.image === image.img && collage.patternTexture.key === key) return collage.patternTexture;
   const canvas = document.createElement('canvas');
   canvas.width = width + 2;
   canvas.height = height + 2;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Could not allocate the Kaleidoscope source.');
+  const drawPhoto = () => {
+    if (image.filter) drawFilteredPhoto(ctx, image, 1, 1, 1, 1, width, height);
+    else ctx.drawImage(image.img, 1, 1, width, height);
+    ctx.globalAlpha = 1;
+  };
   if ('filter' in ctx) {
     ctx.filter = `brightness(${100 + image.brightness}%) contrast(${100 + image.contrast}%) saturate(${100 + image.saturation}%)`;
-    ctx.drawImage(image.img, 1, 1, width, height);
+    drawPhoto();
     ctx.filter = 'none';
   } else {
-    ctx.drawImage(image.img, 1, 1, width, height);
+    drawPhoto();
     const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
     adjustImageColors(pixels.data, image);
     ctx.putImageData(pixels, 0, 0);
@@ -134,6 +139,93 @@ function drawKaleidoscopeSource(ctx, texture, radius, pattern) {
   ctx.restore();
 }
 
+const patternDetailSamples = new WeakMap();
+
+/** Reads the source photo's color at a fraction of its size, reflecting past the edges like the pattern does. */
+function kaleidoscopeSampler(image) {
+  const size = 48;
+  if (!patternDetailSamples.has(image)) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(image, 0, 0, size, size);
+    patternDetailSamples.set(image, ctx.getImageData(0, 0, size, size).data);
+  }
+  const data = patternDetailSamples.get(image);
+  const cell = value => {
+    const wrapped = ((value % 2) + 2) % 2;
+    return Math.min(size - 1, Math.floor((wrapped > 1 ? 2 - wrapped : wrapped) * size));
+  };
+  return (u, v) => {
+    const offset = (cell(v) * size + cell(u)) * 4;
+    return [data[offset], data[offset + 1], data[offset + 2]];
+  };
+}
+
+/** How much color varies across the part of the photo that one wedge shows. */
+function kaleidoscopeDetail(pattern, image, sample) {
+  const angle = pattern.sourceRotation * Math.PI / 180;
+  const reach = Math.min(image.width, image.height) * 100 / pattern.sourceZoom;
+  const colors = [];
+  for (const distance of [0.15, 0.35, 0.55, 0.75]) {
+    for (const share of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+      const direction = share * 2 * Math.PI / pattern.segments - angle;
+      colors.push(sample(
+        (pattern.flipX ? -1 : 1) * distance * Math.cos(direction) * reach / image.width + 0.5 - pattern.panX,
+        (pattern.flipY ? -1 : 1) * distance * Math.sin(direction) * reach / image.height + 0.5 - pattern.panY,
+      ));
+    }
+  }
+  return [0, 1, 2].reduce((total, channel) => {
+    const mean = colors.reduce((sum, color) => sum + color[channel], 0) / colors.length;
+    return total + colors.reduce((sum, color) => sum + (color[channel] - mean) ** 2, 0) / colors.length;
+  }, 0);
+}
+
+/**
+ * A random pattern within ranges that keep wedges legible: joins stay mirrored most of the time, strong
+ * twirls need few segments, and the framing favors a lively part of the photo over flat areas.
+ */
+function randomKaleidoscope(previous, image, sample, random = Math.random) {
+  const pick = values => values[Math.floor(random() * values.length)];
+  const between = (min, max) => Math.round(min + random() * (max - min));
+  const sign = () => (random() < 0.5 ? -1 : 1);
+  const mirror = random() < 0.85;
+  const segments = pick((mirror ? [4, 6, 6, 8, 8, 10, 12, 12, 14, 16, 20, 24] : [3, 5, 6, 7, 8, 9, 10, 12])
+    .filter(count => count !== previous.segments));
+  const pattern = {
+    ...defaultKaleidoscope(), segments, mirror,
+    // Both angles keep a mirrored pattern upright: a join or a wedge center points up.
+    rotation: pick([0, Math.round(180 / segments)]),
+  };
+  const style = random();
+  if (style > 0.4) {
+    const rings = style > 0.6;
+    if (!rings || style > 0.85) {
+      pattern.twirl = sign() * between(30, Math.max(60, (rings ? 130 : 220) - segments * 6));
+    }
+    if (rings) {
+      const kind = pick(['shift', 'shrink', 'both']);
+      pattern.rings = between(3, 6);
+      if (kind !== 'shrink') pattern.ringShift = sign() * pick([25, 50, 50, 100]);
+      if (kind !== 'shift') pattern.ringShrink = between(30, 90);
+    }
+  }
+  let best = null;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const candidate = {
+      ...pattern,
+      flipX: random() < 0.5, flipY: random() < 0.5,
+      sourceRotation: between(-180, 180),
+      sourceZoom: Math.round(70 * Math.pow(3, random())),
+      panX: between(-50, 50) / 100, panY: between(-50, 50) / 100,
+    };
+    const detail = kaleidoscopeDetail(candidate, image, sample);
+    if (!best || detail > best.detail) best = { candidate, detail };
+  }
+  return best.candidate;
+}
+
 class KaleidoscopeControls {
   constructor(app) {
     this.app = app;
@@ -155,12 +247,13 @@ class KaleidoscopeControls {
     document.getElementById('twirl-reset').addEventListener('click', () => this.edit(defaultKaleidoscopeWarp(), true));
     document.getElementById('source-reset').addEventListener('click', () => this.edit({ sourceRotation: 0, sourceZoom: 100, panX: 0, panY: 0 }, true));
     document.getElementById('source-replace').addEventListener('click', () => app.openFiles());
+    document.querySelectorAll('.pattern-shuffle').forEach(button => button.addEventListener('click', () => this.shuffle()));
     document.querySelectorAll('[data-pattern-tab]').forEach(button => {
       button.addEventListener('click', () => this.selectTab(button.dataset.patternTab));
       button.addEventListener('keydown', event => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
-        const views = ['symmetry', 'twirl', 'source', 'color'];
+        const views = ['symmetry', 'twirl', 'source', 'color', 'filter'];
         const current = Math.max(0, views.indexOf(this.view));
         const view = event.key === 'Home' ? views[0] : event.key === 'End' ? views[views.length - 1]
           : views[(current + (event.key === 'ArrowRight' ? 1 : views.length - 1)) % views.length];
@@ -227,7 +320,7 @@ class KaleidoscopeControls {
     });
     document.getElementById('landing-layouts').hidden = mode === 'kaleidoscope';
     document.getElementById('landing-title').innerHTML = mode === 'kaleidoscope'
-      ? 'One image.<br><span>Infinite symmetry.</span>' : 'Your images.<br><span>One beautiful story.</span>';
+      ? 'A dozen perspectives.<br><span>..in one picture.</span>' : 'A thousand words.<br><span>..in one picture.</span>';
     document.getElementById('dropzone-title').textContent = mode === 'kaleidoscope'
       ? 'or drop it anywhere' : 'or drop them anywhere';
     document.getElementById('landing-open-label').textContent = mode === 'kaleidoscope' ? 'Open image' : 'Open images';
@@ -250,6 +343,7 @@ class KaleidoscopeControls {
     this.app.syncSidePaneLayout();
     document.querySelector('#arrangement-panel .panel-content').scrollTop = 0;
     this.sync();
+    if (view === 'filter') this.app.filterControls?.open();
   }
 
   edit(values, transaction = false) {
@@ -276,6 +370,19 @@ class KaleidoscopeControls {
       this.app.sliders?.finish(true);
       this.app.showToast('Could not render this pattern. Your previous pattern was kept. Try a smaller canvas.', 'error', 6000);
     }
+  }
+
+  /** Replace symmetry, twirl and framing with a random combination, as one Undo step. */
+  shuffle() {
+    const { collage } = this.app;
+    if (collage?.mode !== 'kaleidoscope' || !collage.images.length || !this.app.commitActiveEdit()) return;
+    this.finish();
+    this.app.dismissSourceFramingHint();
+    const { img } = collage.images[0];
+    const pattern = randomKaleidoscope(collage.kaleidoscope, img, kaleidoscopeSampler(img));
+    const change = () => this.edit(pattern, true);
+    if (this.app.glide) this.app.glide.dissolve(change);
+    else change();
   }
 
   flush() {

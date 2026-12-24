@@ -23,6 +23,10 @@ const IMAGE_DOUBLE_CLICK_DELAY = 350;
 const IMAGE_DOUBLE_CLICK_DISTANCE = 24;
 const IMAGE_COLOR_PROPERTIES = Object.freeze(['brightness', 'contrast', 'saturation', 'opacity']);
 
+function imageFilterValues(image) {
+  return image?.filter ? { filter: image.filter, filterAmount: image.filterAmount } : {};
+}
+
 function defaultColorScope() {
   return { allImages: false, values: { brightness: 0, contrast: 0, saturation: 0, opacity: 100 } };
 }
@@ -374,6 +378,7 @@ class CollageCanvas {
     this.mode = 'collage';
     this.kaleidoscope = null;
     this.colorScope = defaultColorScope();
+    this.filterAll = false;
     this.layout = null;
     this.settings = defaultCollageSettings();
     this.showGrid = false;
@@ -697,7 +702,11 @@ class CollageCanvas {
       : ['custom', 'mesh'].includes(this.layout?.id) && this.images.length
         ? this.layoutWithAddedImage()
         : null;
-    this.images.push(this.colorScope?.allImages ? { ...image, ...this.colorScope.values } : image);
+    this.images.push({
+      ...image,
+      ...(this.colorScope?.allImages ? this.colorScope.values : {}),
+      ...(this.filterAll ? imageFilterValues(this.images[0]) : {}),
+    });
     if (nextLayout) this.layout = nextLayout;
     else this.fitLayoutToImages();
   }
@@ -1359,7 +1368,12 @@ class CollageCanvas {
       ].join(' ');
     }
 
-    target.drawImage(imageData.img, -geometry.width / 2, -geometry.height / 2, geometry.width, geometry.height);
+    if (imageData.filter) {
+      drawFilteredPhoto(target, imageData, needsFallback ? 1 : imageData.opacity / 100, this.images.length,
+        -geometry.width / 2, -geometry.height / 2, geometry.width, geometry.height);
+    } else {
+      target.drawImage(imageData.img, -geometry.width / 2, -geometry.height / 2, geometry.width, geometry.height);
+    }
     if (needsFallback) {
       const pixels = target.getImageData(0, 0, fallbackCanvas.width, fallbackCanvas.height);
       adjustImageColors(pixels.data, imageData);
@@ -1436,6 +1450,26 @@ class CollageCanvas {
     this.onChange?.();
   }
 
+  /** Changes the filter, its amount, or both. A filter of null removes it. */
+  setImageFilter(imageIndex, values) {
+    const targets = this.filterAll ? this.images : [this.images[imageIndex]];
+    for (const image of targets) {
+      Object.assign(image, values);
+      if (!image.filter) {
+        delete image.filter;
+        delete image.filterAmount;
+      }
+    }
+    this.render();
+    this.onChange?.();
+  }
+
+  setFilterScope(allImages, imageIndex) {
+    this.filterAll = allImages;
+    const { filter = null, filterAmount } = this.images[imageIndex];
+    this.setImageFilter(imageIndex, { filter, filterAmount });
+  }
+
   replaceImage(imageIndex, imageUrl) {
     if (imageIndex >= this.images.length) return Promise.resolve(false);
     const projectVersion = this.projectVersion;
@@ -1461,6 +1495,7 @@ class CollageCanvas {
           saturation: previous?.saturation || 0,
           opacity: previous?.opacity ?? 100,
           ...(this.colorScope?.allImages ? this.colorScope.values : {}),
+          ...imageFilterValues(previous),
         };
         this.render();
         this.onChange?.();
@@ -1549,6 +1584,7 @@ class CollageCanvas {
         allImages: this.colorScope?.allImages ?? false,
         values: { ...(this.colorScope || defaultColorScope()).values },
       },
+      ...(this.filterAll ? { filterAll: true } : {}),
       layout: this.layout,
       settings,
       images: this.images.map((img) => ({
@@ -1562,6 +1598,7 @@ class CollageCanvas {
         contrast: img.contrast,
         saturation: img.saturation,
         opacity: img.opacity,
+        ...imageFilterValues(img),
       })),
     };
   }

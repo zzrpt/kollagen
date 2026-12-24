@@ -43,7 +43,7 @@ test('hero layouts share a point count so photos can glide between them', () => 
 });
 
 test('start layout cards identify the layout they open', () => {
-  const markup = run("landingLayoutMarkup(LAYOUTS.preset_4_focus, 2)");
-  assert.match(markup, /data-layout="preset_4_focus"/);
+  const markup = run("landingLayoutMarkup(LAYOUTS.preset_4_feature, 2)");
+  assert.match(markup, /data-layout="preset_4_feature"/);
   assert.equal(markup.match(/class="photo-tile"/g).length, 4);
 });

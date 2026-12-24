@@ -277,33 +277,12 @@ function presetStripFaces(columns, top, bottom, left = 0, right = 1, tilt = 0) {
   return faces;
 }
 
-function presetCenteredFaces(count) {
-  const boundary = value => {
-    const position = ((value % 4) + 4) % 4;
-    if (position < 1) return { x: position, y: 0 };
-    if (position < 2) return { x: 1, y: position - 1 };
-    if (position < 3) return { x: 3 - position, y: 1 };
-    return { x: 0, y: 4 - position };
-  };
-  return Array.from({ length: count }, (_, owner) => {
-    const start = 0.5 + owner * 4 / count;
-    const end = 0.5 + (owner + 1) * 4 / count;
-    const points = [{ x: 0.5, y: 0.5 }, boundary(start)];
-    for (let corner = Math.floor(start) + 1; corner < end - 1e-8; corner++) {
-      points.push(boundary(corner));
-    }
-    points.push(boundary(end));
-    return { owner, points };
-  });
-}
-
 function presetFaces(count, style) {
-  if (style === 'centered') return presetCenteredFaces(count);
   let faces;
-  if (style === 'focus' && count > 1) {
-    const columns = count > 9 ? Math.ceil(Math.sqrt((count - 1) * 0.6)) : count > 5 ? 2 : 1;
+  if (style === 'focus') {
+    const columns = Math.ceil(Math.sqrt((count - 1) * 0.6));
     const rows = Math.ceil((count - 1) / columns);
-    const focusWidth = count > 5 ? 0.55 : 0.65;
+    const focusWidth = 0.55;
     faces = presetStripFaces(1, 0, 1, 0, focusWidth);
     for (let row = 0; row < rows; row++) {
       const inRow = Math.min(columns, count - 1 - row * columns);
@@ -323,22 +302,187 @@ function presetFaces(count, style) {
   return faces.map((face, owner) => ({ ...face, owner }));
 }
 
-for (let count = 2; count <= 20; count++) {
-  for (const style of count === 2
-    ? ['balanced', 'stacked', 'focus', 'slanted']
-    : count <= 9 ? ['balanced', 'stacked', 'focus', 'slanted', 'centered']
-      : ['balanced', 'stacked', 'focus', 'slanted']) {
-    const id = `preset_${count}_${style}`;
-    const name = {
-      balanced: 'Balanced', stacked: 'Turned', focus: 'In focus',
-      slanted: 'Parallel', centered: 'Centered',
-    }[style];
-    LAYOUTS[id] = {
-      id, name, count,
-      description: `${name} arrangement for ${count} image${count === 1 ? '' : 's'}`,
-      faces: () => presetFaces(count, style),
-    };
+/**
+ * Template building blocks. Each returns a function that divides a convex region into sections.
+ * Positions are fractions of the region's bounding box; a [start, end] pair slants the cut.
+ */
+function presetSplit(vertical, cuts, cells = []) {
+  return region => {
+    const xs = region.map(point => point.x);
+    const ys = region.map(point => point.y);
+    const x = Math.min(...xs), y = Math.min(...ys);
+    const width = Math.max(...xs) - x, height = Math.max(...ys) - y;
+    const sections = [];
+    let rest = region;
+    for (const cut of cuts) {
+      const [start, end] = Array.isArray(cut) ? cut : [cut, cut];
+      const slope = vertical ? (end - start) * width / height : (end - start) * height / width;
+      const line = vertical
+        ? [-1, slope, x + start * width - slope * y]
+        : [slope, -1, y + start * height - slope * x];
+      sections.push(clipArrangementPolygon(rest, ...line));
+      rest = clipArrangementPolygon(rest, ...line.map(value => -value));
+    }
+    sections.push(rest);
+    return sections.flatMap((section, index) => cells[index] ? cells[index](section) : [section]);
+  };
+}
+
+const presetColumns = (cuts, cells) => presetSplit(true, cuts, cells);
+const presetStack = (cuts, cells) => presetSplit(false, cuts, cells);
+
+/** Four interlocking sections around a center: center, top, right, bottom, left. */
+function presetPinwheel(inset, cells = []) {
+  const near = inset, far = 1 - inset;
+  const sections = [
+    [near, near, far, far], [0, 0, far, near], [far, 0, 1, far], [near, far, 1, 1], [0, near, near, 1],
+  ].map(([left, top, right, bottom]) => [
+    { x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom },
+  ]);
+  return () => sections.flatMap((section, index) => cells[index] ? cells[index](section) : [section]);
+}
+
+/**
+ * Sections radiating from the middle, with an optional center section scaled by `core`.
+ * Spokes run clockwise along the edge: 0 is the top left corner, 1 the top right, up to 4.
+ */
+function presetBurst(spokes, core = 0, center = { x: 0.5, y: 0.5 }) {
+  const edge = value => {
+    const position = value % 4;
+    if (position < 1) return { x: position, y: 0 };
+    if (position < 2) return { x: 1, y: position - 1 };
+    if (position < 3) return { x: 3 - position, y: 1 };
+    return { x: 0, y: 4 - position };
+  };
+  const inner = spokes.map(edge).map(({ x, y }) => ({
+    x: center.x + (x - center.x) * core, y: center.y + (y - center.y) * core,
+  }));
+  return () => {
+    const sections = spokes.map((start, index) => {
+      const next = (index + 1) % spokes.length;
+      const end = spokes[next] + (next ? 0 : 4);
+      const points = [inner[index], edge(start)];
+      for (let corner = Math.floor(start) + 1; corner < end; corner++) points.push(edge(corner));
+      points.push(edge(end));
+      if (core) points.push(inner[next]);
+      return points;
+    });
+    return core ? [inner, ...sections] : sections;
+  };
+}
+
+const PRESET_THIRDS = [1 / 3, 2 / 3];
+const PRESET_TEMPLATES = {
+  2: {
+    Golden: presetColumns([0.62]),
+    Horizon: presetStack([0.62]),
+    Diptych: presetColumns([0.5]),
+    Slash: presetColumns([[0.66, 0.34]]),
+    Rise: presetStack([[0.64, 0.36]]),
+  },
+  3: {
+    Cover: presetStack([0.62], [null, presetColumns([0.5])]),
+    'Side story': presetColumns([0.62], [null, presetStack([0.42])]),
+    Blades: presetColumns([[0.42, 0.26], [0.74, 0.58]]),
+    Ribbon: presetStack([[0.5, 0.14], [0.86, 0.5]]),
+    Trio: presetBurst([1.26, 2.5, 3.74], 0, { x: 0.5, y: 0.54 }),
+  },
+  4: {
+    Feature: presetStack([0.64], [null, presetColumns(PRESET_THIRDS)]),
+    Filmstrip: presetColumns([0.68], [null, presetStack(PRESET_THIRDS)]),
+    Staggered: presetColumns([0.5], [presetStack([0.62]), presetStack([0.38])]),
+    Chevron: presetStack([0.5], [presetColumns([[0.62, 0.42]]), presetColumns([[0.42, 0.62]])]),
+    Windmill: presetBurst([0.34, 1.34, 2.34, 3.34]),
+  },
+  5: {
+    'Big picture': presetStack([0.64], [
+      presetColumns([0.64], [null, presetStack([0.5])]), presetColumns([0.5]),
+    ]),
+    Pinwheel: presetPinwheel(0.31),
+    Gallery: presetStack([0.56], [presetColumns([0.62]), presetColumns(PRESET_THIRDS)]),
+    Shards: presetStack([[0.6, 0.44]], [
+      presetColumns([[0.6, 0.46]]), presetColumns([[0.27, 0.37], [0.61, 0.71]]),
+    ]),
+    Diamond: presetStack([[0.5, -0.5]], [null,
+      presetStack([[-0.5, 0.5]], [null,
+        presetStack([[0.5, 1.5]], [presetStack([[1.5, 0.5]])]),
+      ]),
+    ]),
+  },
+  6: {
+    'Big picture': presetStack([2 / 3], [
+      presetColumns([2 / 3], [null, presetStack([0.5])]), presetColumns(PRESET_THIRDS),
+    ]),
+    Staggered: presetColumns(PRESET_THIRDS, [presetStack([0.62]), presetStack([0.38]), presetStack([0.62])]),
+    Panorama: presetStack([0.3, 0.7], [presetColumns([0.5]), null, presetColumns(PRESET_THIRDS)]),
+    Chevron: presetStack([0.5], [
+      presetColumns([[0.4, 0.27], [0.73, 0.6]]), presetColumns([[0.27, 0.4], [0.6, 0.73]]),
+    ]),
+    Starburst: presetBurst([0.22, 0.78, 1.5, 2.22, 2.78, 3.5]),
+  },
+  7: {
+    'Big picture': presetStack([0.62], [
+      presetColumns([0.62], [null, presetStack([0.5])]), presetColumns([0.25, 0.5, 0.75]),
+    ]),
+    'Center stage': presetColumns([0.27, 0.73], [presetStack(PRESET_THIRDS), null, presetStack(PRESET_THIRDS)]),
+    Staggered: presetColumns(PRESET_THIRDS, [
+      presetStack([0.6]), presetStack([0.28, 0.72]), presetStack([0.4]),
+    ]),
+    Zigzag: presetStack(PRESET_THIRDS, [
+      presetColumns([[0.56, 0.44]]), presetColumns([[0.27, 0.39], [0.61, 0.73]]), presetColumns([[0.56, 0.44]]),
+    ]),
+    Honeycomb: presetBurst([0.22, 0.78, 1.5, 2.22, 2.78, 3.5], 0.54),
+  },
+  8: {
+    'Center stage': presetColumns([0.28, 0.72], [
+      presetStack(PRESET_THIRDS), presetStack([0.6]), presetStack(PRESET_THIRDS),
+    ]),
+    Staggered: presetColumns([0.25, 0.5, 0.75], [
+      presetStack([0.62]), presetStack([0.38]), presetStack([0.62]), presetStack([0.38]),
+    ]),
+    Panorama: presetStack([0.3, 0.7], [
+      presetColumns([0.25, 0.5, 0.75]), null, presetColumns(PRESET_THIRDS),
+    ]),
+    Chevron: presetStack([0.5], [
+      presetColumns([[0.3, 0.2], [0.55, 0.45], [0.8, 0.7]]), presetColumns([[0.2, 0.3], [0.45, 0.55], [0.7, 0.8]]),
+    ]),
+    Iris: presetBurst([0.5, 1.2, 1.66, 2.24, 2.76, 3.34, 3.8], 0.54),
+  },
+  9: {
+    'Big picture': presetStack([0.62], [
+      presetColumns([0.62], [null, presetStack(PRESET_THIRDS)]), presetColumns([0.2, 0.4, 0.6, 0.8]),
+    ]),
+    Pinwheel: presetPinwheel(0.27, [
+      null, presetColumns([0.5]), presetStack([0.5]), presetColumns([0.5]), presetStack([0.5]),
+    ]),
+    Staggered: presetColumns(PRESET_THIRDS, [
+      presetStack([0.4, 0.74]), presetStack([0.26, 0.6]), presetStack([0.4, 0.74]),
+    ]),
+    Zigzag: presetStack(PRESET_THIRDS, [
+      presetColumns([[0.39, 0.28], [0.72, 0.61]]), presetColumns([[0.28, 0.39], [0.61, 0.72]]),
+      presetColumns([[0.39, 0.28], [0.72, 0.61]]),
+    ]),
+    Iris: presetBurst([0.26, 0.74, 1.26, 1.74, 2.26, 2.74, 3.26, 3.74], 0.54),
+  },
+};
+
+function addPreset(count, style, name, faces) {
+  const id = `preset_${count}_${style}`;
+  LAYOUTS[id] = { id, name, count, description: `${name} arrangement for ${count} images`, faces };
+}
+
+for (const [count, templates] of Object.entries(PRESET_TEMPLATES)) {
+  for (const [name, divide] of Object.entries(templates)) {
+    addPreset(Number(count), name.toLowerCase().replace(' ', '_'), name, () =>
+      divide([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }])
+        .map((points, owner) => ({ owner, points })));
   }
+}
+
+for (let count = 10; count <= 20; count++) {
+  for (const [style, name] of Object.entries({
+    balanced: 'Balanced', stacked: 'Turned', focus: 'In focus', slanted: 'Parallel',
+  })) addPreset(count, style, name, () => presetFaces(count, style));
 }
 
 function getLayoutIdForImageCount(count) {
