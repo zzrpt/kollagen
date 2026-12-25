@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const context = vm.createContext({});
-for (const name of ['separator-geometry', 'canvas', 'separators']) {
+for (const name of ['grid', 'separator-geometry', 'canvas', 'separators']) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, `../src/js/${name}.js`), 'utf8'), context);
 }
 vm.runInContext(`globalThis.api = {
@@ -82,7 +82,7 @@ function editorFor(faces, hub) {
   return editor;
 }
 
-test('dragged junctions snap independently to nearby sixteenth-grid lines', () => {
+test('dragged junctions land on composition guides on both axes instead of stopping between lines', () => {
   const faces = [
     rect(0, 0, 0.5, 0.5), rect(0.5, 0, 0.5, 0.5),
     rect(0, 0.5, 0.5, 0.5), rect(0.5, 0.5, 0.5, 0.5),
@@ -92,7 +92,7 @@ test('dragged junctions snap independently to nearby sixteenth-grid lines', () =
   assert.ok(editor.selected.hubs.some(point => Math.abs(point.x - 0.5625) < 1e-8 && Math.abs(point.y - 0.4375) < 1e-8));
   assert.equal(editor.guide.hidden, false);
   editor.applyDrag(12, -12);
-  assert.ok(editor.selected.hubs.some(point => Math.abs(point.x - 0.53) < 1e-8 && Math.abs(point.y - 0.47) < 1e-8));
+  assert.ok(editor.selected.hubs.some(point => Math.abs(point.x - 0.5) < 1e-8 && Math.abs(point.y - 0.5) < 1e-8));
   assert.equal(editor.guide.hidden, true);
 });
 
@@ -126,7 +126,7 @@ test('junction movement clamps before concavity and can be reversed', () => {
   assert.equal(editor.collage.layout, editor.drag.originalLayout);
 });
 
-test('a valid diagonal drag is not blocked by an invalid snap', () => {
+test('a diagonal junction finds a valid aligned position instead of reverting to an off-grid drag', () => {
   const grid = [
     rect(0, 0, 0.5, 0.5), rect(0.5, 0, 0.5, 0.5),
     rect(0, 0.5, 0.5, 0.5), rect(0.5, 0.5, 0.5, 0.5),
@@ -139,8 +139,44 @@ test('a valid diagonal drag is not blocked by an invalid snap', () => {
   assert.equal(editor.layer.dataset.limited, 'false');
   assert.ok(api.separatorPreservesConvexity(faces, editor.collage.layout.faces));
   assert.ok(editor.selected.hubs.some(point =>
-    Math.abs(point.x - 0.89) < 1e-8 && Math.abs(point.y - 0.2275) < 1e-8));
-  assert.equal(editor.guide.hidden, true);
+    Math.abs(point.x - 0.875) < 1e-8 && Math.abs(point.y - 0.25) < 1e-8));
+  assert.equal(editor.guide.hidden, false);
+});
+
+test('separator centers align their endpoints rather than arbitrary vertices or off-grid midpoints', () => {
+  const faces = [
+    { owner: 0, points: rect(0, 0, 0.3, 1) },
+    { owner: 1, points: rect(0.3, 0, 0.7, 1) },
+  ];
+  const editor = editorFor(faces, { x: 0.3, y: 0 });
+  editor.drag.hub = null;
+  editor.drag.vertices.push({ x: 0.41, y: 0.37 });
+  editor.applyDrag(44, 0);
+  assert.ok(editor.selected.hubs.every(point => Math.abs(point.x - 0.4375) < 1e-8));
+  assert.equal(editor.guide.hidden, false);
+
+  const angled = [
+    { owner: 0, points: [{ x: 0, y: 0 }, { x: 0.3125, y: 0 }, { x: 0.5, y: 1 }, { x: 0, y: 1 }] },
+    { owner: 1, points: [{ x: 0.3125, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0.5, y: 1 }] },
+  ];
+  const slanted = editorFor(angled, { x: 0.3125, y: 0 });
+  slanted.drag.hub = null;
+  slanted.applyDrag(20, 0);
+  assert.ok(slanted.selected.hubs.some(point => Math.abs(point.x - 0.375) < 1e-8));
+  assert.ok(slanted.selected.hubs.some(point => Math.abs(point.x - 0.5625) < 1e-8));
+  assert.ok(Math.abs((slanted.selected.a.x + slanted.selected.b.x) / 2 - 0.46875) < 1e-8);
+});
+
+test('exact thirds remain snap targets, including an unchanged off-grid axis of a dragged corner', () => {
+  const faces = [
+    rect(0, 0, 0.5, 0.47), rect(0.5, 0, 0.5, 0.47),
+    rect(0, 0.47, 0.5, 0.53), rect(0.5, 0.47, 0.5, 0.53),
+  ].map((points, owner) => ({ points, owner }));
+  const editor = editorFor(faces, { x: 0.5, y: 0.47 });
+  editor.applyDrag(-67, 0);
+  assert.ok(editor.selected.hubs.some(point => Math.abs(point.x - 1 / 3) < 1e-8 &&
+    Math.abs(point.y - 0.5) < 1e-8));
+  assert.equal(editor.guide.hidden, false);
 });
 
 test('a junction slides along a convexity limit instead of sticking', () => {
@@ -347,7 +383,7 @@ test('a junction can move past a visible T-junction beside one tall section', ()
   assert.ok(api.separatorPreservesConvexity(faces, editor.collage.layout.faces));
 });
 
-test('a connected junction can approach the edge without collapsing its sections', () => {
+test('a connected junction can reach a valid edge grid point without collapsing its sections', () => {
   const owners = [0, 1, 2, 0, 1, 3, 4, 5, 6];
   const faces = owners.map((owner, index) => ({
     owner,
@@ -361,8 +397,10 @@ test('a connected junction can approach the edge without collapsing its sections
       Math.abs(Math.max(item.a.x, item.b.x) - 2 / 3) < 1e-8);
   editor.selected = editor.drag.edge = edge;
   editor.applyDrag(-400, 0);
-  const moved = editor.selected.hubs.find(point => point.x < 0.1);
-  assert.ok(moved && moved.x > 0);
+  const moved = editor.selected.hubs.find(point => point.x < hub.x);
+  assert.ok(moved && moved.x >= 0);
+  assert.ok(Math.abs(moved.x * 16 - Math.round(moved.x * 16)) < 1e-8);
+  assert.ok(editor.collage.layout.faces.every(face => api.separatorArea(face.points) > 0));
   assert.equal(editor.layer.dataset.limited, 'true');
   assert.ok(api.separatorPreservesConvexity(faces, editor.collage.layout.faces));
 });

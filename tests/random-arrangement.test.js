@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const context = vm.createContext({});
-for (const name of ['layouts', 'separator-geometry', 'canvas']) {
+for (const name of ['grid', 'layouts', 'separator-geometry', 'canvas']) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, `../src/js/${name}.js`), 'utf8'), context);
 }
 const api = vm.runInContext(`({

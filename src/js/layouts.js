@@ -150,16 +150,16 @@ const LAYOUTS = {
     id: 'asymmetric_3',
     name: 'Asymmetric Center',
     description: 'Large center image with four corners',
-    rows: 3,
+    rows: 2,
     cols: 3,
     cells: (width, height) => {
       const size = width / 3;
       return [
-        { x: 0, y: 0, width: size, height: size },
-        { x: size * 2, y: 0, width: size, height: size },
-        { x: size, y: size, width: size, height: size },
-        { x: 0, y: size * 2, width: size, height: size },
-        { x: size * 2, y: size * 2, width: size, height: size },
+        { x: 0, y: 0, width: size, height: height / 2 },
+        { x: size * 2, y: 0, width: size, height: height / 2 },
+        { x: size, y: 0, width: size, height },
+        { x: 0, y: height / 2, width: size, height: height / 2 },
+        { x: size * 2, y: height / 2, width: size, height: height / 2 },
       ];
     },
   },
@@ -263,10 +263,19 @@ function presetRows(count) {
 }
 
 function presetStripFaces(columns, top, bottom, left = 0, right = 1, tilt = 0) {
+  top = collageGridValue(top);
+  bottom = collageGridValue(bottom);
+  left = collageGridValue(left);
+  right = collageGridValue(right);
+  tilt = collageGridValue(tilt);
   const faces = [];
   for (let col = 0; col < columns; col++) {
-    const edge = (index, offset) => left + (right - left) * index / columns +
-      (index > 0 && index < columns ? offset * tilt : 0);
+    const edge = (index, offset) => {
+      const value = left + (right - left) * index / columns;
+      return tilt && index > 0 && index < columns
+        ? Math.round(value * COLLAGE_GRID_DIVISIONS) / COLLAGE_GRID_DIVISIONS + offset * tilt
+        : collageGridValue(value);
+    };
     faces.push({ points: [
       { x: edge(col, -1), y: top },
       { x: edge(col + 1, -1), y: top },
@@ -282,7 +291,7 @@ function presetFaces(count, style) {
   if (style === 'focus') {
     const columns = Math.ceil(Math.sqrt((count - 1) * 0.6));
     const rows = Math.ceil((count - 1) / columns);
-    const focusWidth = 0.55;
+    const focusWidth = 0.375;
     faces = presetStripFaces(1, 0, 1, 0, focusWidth);
     for (let row = 0; row < rows; row++) {
       const inRow = Math.min(columns, count - 1 - row * columns);
@@ -320,12 +329,38 @@ function presetSplit(vertical, cuts, cells = []) {
       const line = vertical
         ? [-1, slope, x + start * width - slope * y]
         : [slope, -1, y + start * height - slope * x];
-      sections.push(clipArrangementPolygon(rest, ...line));
-      rest = clipArrangementPolygon(rest, ...line.map(value => -value));
+      const aligned = presetGridCut(rest, line);
+      sections.push(clipArrangementPolygon(rest, ...aligned));
+      rest = clipArrangementPolygon(rest, ...aligned.map(value => -value));
     }
     sections.push(rest);
     return sections.flatMap((section, index) => cells[index] ? cells[index](section) : [section]);
   };
+}
+
+function presetGridCut(region, line) {
+  // Keep each new junction on the existing boundary so neighboring sections still tile.
+  const intersections = [];
+  const [a, b, c] = line;
+  for (let index = 0; index < region.length; index++) {
+    const start = region[index], end = region[(index + 1) % region.length];
+    const from = a * start.x + b * start.y + c;
+    const to = a * end.x + b * end.y + c;
+    if (from * to > 1e-12 || Math.abs(from - to) < 1e-12) continue;
+    const t = Math.max(0, Math.min(1, from / (from - to)));
+    const target = { x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t };
+    const point = collageGridSegmentPoints(start, end).reduce((best, point) =>
+      Math.hypot(point.x - target.x, point.y - target.y) <
+        Math.hypot(best.x - target.x, best.y - target.y) ? point : best);
+    if (!intersections.some(other => Math.hypot(other.x - point.x, other.y - point.y) < 1e-8)) {
+      intersections.push(point);
+    }
+  }
+  if (intersections.length !== 2) throw new Error('A template cut must join two distinct grid points.');
+  const [start, end] = intersections;
+  const normal = [start.y - end.y, end.x - start.x];
+  const direction = normal[0] * a + normal[1] * b < 0 ? -1 : 1;
+  return [...normal, -normal[0] * start.x - normal[1] * start.y].map(value => value * direction);
 }
 
 const presetColumns = (cuts, cells) => presetSplit(true, cuts, cells);
@@ -333,7 +368,7 @@ const presetStack = (cuts, cells) => presetSplit(false, cuts, cells);
 
 /** Four interlocking sections around a center: center, top, right, bottom, left. */
 function presetPinwheel(inset, cells = []) {
-  const near = inset, far = 1 - inset;
+  const near = collageGridValue(inset), far = 1 - near;
   const sections = [
     [near, near, far, far], [0, 0, far, near], [far, 0, 1, far], [near, far, 1, 1], [0, near, near, 1],
   ].map(([left, top, right, bottom]) => [
@@ -347,6 +382,10 @@ function presetPinwheel(inset, cells = []) {
  * Spokes run clockwise along the edge: 0 is the top left corner, 1 the top right, up to 4.
  */
 function presetBurst(spokes, core = 0, center = { x: 0.5, y: 0.5 }) {
+  const divisions = core ? COLLAGE_GRID_DIVISIONS / 2 : COLLAGE_GRID_DIVISIONS;
+  spokes = spokes.map(value => Math.round(value * divisions) / divisions);
+  center = { x: collageGridValue(center.x), y: collageGridValue(center.y) };
+  if (core) core = 0.5;
   const edge = value => {
     const position = value % 4;
     if (position < 1) return { x: position, y: 0 };
@@ -377,7 +416,7 @@ const PRESET_TEMPLATES = {
     Golden: presetColumns([0.62]),
     Horizon: presetStack([0.62]),
     Diptych: presetColumns([0.5]),
-    Slash: presetColumns([[0.66, 0.34]]),
+    Slash: presetColumns([[11 / 16, 5 / 16]]),
     Rise: presetStack([[0.64, 0.36]]),
   },
   3: {
@@ -385,14 +424,14 @@ const PRESET_TEMPLATES = {
     'Side story': presetColumns([0.62], [null, presetStack([0.42])]),
     Blades: presetColumns([[0.42, 0.26], [0.74, 0.58]]),
     Ribbon: presetStack([[0.5, 0.14], [0.86, 0.5]]),
-    Trio: presetBurst([1.26, 2.5, 3.74], 0, { x: 0.5, y: 0.54 }),
+    Trio: presetBurst([1.25, 2.5, 3.75]),
   },
   4: {
     Feature: presetStack([0.64], [null, presetColumns(PRESET_THIRDS)]),
     Filmstrip: presetColumns([0.68], [null, presetStack(PRESET_THIRDS)]),
     Staggered: presetColumns([0.5], [presetStack([0.62]), presetStack([0.38])]),
     Chevron: presetStack([0.5], [presetColumns([[0.62, 0.42]]), presetColumns([[0.42, 0.62]])]),
-    Windmill: presetBurst([0.34, 1.34, 2.34, 3.34]),
+    Windmill: presetBurst([0.375, 1.375, 2.375, 3.375]),
   },
   5: {
     'Big picture': presetStack([0.64], [
@@ -446,7 +485,7 @@ const PRESET_TEMPLATES = {
     Chevron: presetStack([0.5], [
       presetColumns([[0.3, 0.2], [0.55, 0.45], [0.8, 0.7]]), presetColumns([[0.2, 0.3], [0.45, 0.55], [0.7, 0.8]]),
     ]),
-    Iris: presetBurst([0.5, 1.2, 1.66, 2.24, 2.76, 3.34, 3.8], 0.54),
+    Iris: presetBurst([0.5, 1.25, 1.75, 2.25, 2.75, 3.25, 3.75], 0.5),
   },
   9: {
     'Big picture': presetStack([0.62], [
@@ -483,6 +522,20 @@ for (let count = 10; count <= 20; count++) {
   for (const [style, name] of Object.entries({
     balanced: 'Balanced', stacked: 'Turned', focus: 'In focus', slanted: 'Parallel',
   })) addPreset(count, style, name, () => presetFaces(count, style));
+}
+
+for (const layout of Object.values(LAYOUTS)) {
+  if (!layout.cells) continue;
+  const cells = layout.cells;
+  layout.cells = (width, height) => cells(width, height).map(cell => {
+    const left = collageGridValue(cell.x / width) * width;
+    const top = collageGridValue(cell.y / height) * height;
+    return {
+      ...cell, x: left, y: top,
+      width: collageGridValue((cell.x + cell.width) / width) * width - left,
+      height: collageGridValue((cell.y + cell.height) / height) * height - top,
+    };
+  });
 }
 
 function getLayoutIdForImageCount(count) {

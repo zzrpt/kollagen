@@ -22,6 +22,12 @@ On the landing page:
 
 In the editor, opening images offers **Add to current collage** (keep existing images and edits) or **Create new collage** (only the selected images, default canvas settings and fresh undo history). The same choice applies to drop and Paste. Creating a new collage replaces current work and its local recovery copy; download a project first to keep the old one. Adding is disabled if the combined count exceeds 20, but creating a new collage remains available for batches of up to 20 images. Projects retain **Open project** replacement confirmation. Invalid batches are rejected together and images decode before any document replacement, so cancellation or an unreadable batch keeps current work and recovery unchanged. Replace and empty-section imports still target their original section.
 
+Image and project imports show a themed loading indicator with image counts and preparation stages. Editing pauses during loading to keep current work safe; the indicator respects reduced-motion preferences. Images decode in small concurrent batches, and undo snapshots share immutable source strings rather than repeatedly serializing the originals. Original image resolution is retained for projects and exports.
+
+Loading dims and blocks the underlying app, including keyboard shortcuts, paste and file drops. Reloading shows the same indicator while checking, restoring and rendering a preserved collage. Use Cancel restoration (or Escape) to return to the app without deleting saved recovery data; reload to try restoration again. Shared image originals are read and decoded once, even when many sections reuse them. No saved work and recovery errors both clear the indicator; unreadable stored data is kept and reported explicitly.
+
+The image confirmation appears before any file reading or decoding, for both Drop and Open. It is fully visible on its first frame, with a brief movement rather than a slow fade-in.
+
 Native Paste accepts actual files supplied by the browser and leaves text-field paste alone. There is no separate Paste button on the landing page or in the editor menu. Clipboard file support varies by browser/OS, especially for `.kollageen` and local-file pages; Open and drop remain available without clipboard permission or a server.
 
 The editor keeps the artwork in the middle. The dock at the bottom opens one tool at a time (**Layout**, **Spacing**, **Shape**, **Color**, **Size**); choose the same tool again to close it. The artwork eases up to make room.
@@ -35,7 +41,9 @@ Click or tap a photo to show its tools beside it:
 
 On phones, the photo tools take the dock's place while a photo is selected.
 
-Drag one image onto another to swap their positions without changing their edits. Hover over or tap a separator to reveal handles; drag a handle to reshape sections. The optional 16 × 16 grid is a visual guide and is never exported. Separator movement is constrained so sections stay valid and do not overlap.
+Drag one image onto another to swap their positions without changing their edits. Hover over or tap a separator to reveal handles; drag a handle to reshape sections. Corners and separators snap to the 16 × 16 grid or exact thirds, not arbitrary existing vertices. Separator movement snaps from its endpoints rather than its midpoint, aligning all moving endpoints where the geometry permits. The optional grid also shows thirds and is never exported. Arrow keys retain fine positioning. Movement is constrained so sections stay valid and do not overlap; connected or small sections can limit exact alignment.
+
+Built-in templates use these same guides, symmetric proportions and deliberate diagonals. Equal thirds are preserved; other proportions use nearby grid positions. Existing custom or mesh project geometry and the necessary off-grid subdivisions created when adding images are not automatically rounded.
 
 Use the editor's undo and redo buttons to navigate edit history. In Collage mode on touch screens, tap the canvas with two fingers to undo when not actively editing.
 

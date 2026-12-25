@@ -299,6 +299,25 @@ class SeparatorEditor {
     this.finishDrag(cancelled);
   }
 
+  snapCandidates(movement, boundary) {
+    const { hub, edge } = this.drag;
+    const anchors = hub ? [hub] : edge.hubs;
+    const choices = axis => {
+      if (boundary[axis]) return [movement[axis]];
+      const values = [...new Set(anchors.flatMap(point =>
+        COLLAGE_COMPOSITION_GUIDES.map(value => value - point[axis])))];
+      const distance = value => Math.abs(value - movement[axis]);
+      const aligned = value => anchors.every(point =>
+        Math.abs(point[axis] + value - collageGridValue(point[axis] + value)) <= SEPARATOR_EPSILON);
+      values.sort((a, b) => distance(a) - distance(b));
+      const complete = values.filter(value => aligned(value) && distance(value) <= 1 / (2 * COLLAGE_GRID_DIVISIONS));
+      return (complete.length ? complete : values).slice(0, 3);
+    };
+    return choices('x').flatMap(x => choices('y').map(y => ({ x, y }))).sort((a, b) =>
+      Math.hypot((a.x - movement.x) * this.drag.rect.width, (a.y - movement.y) * this.drag.rect.height) -
+      Math.hypot((b.x - movement.x) * this.drag.rect.width, (b.y - movement.y) * this.drag.rect.height));
+  }
+
   applyDrag(dx, dy, snapping = true) {
     const drag = this.drag;
     const { edge, rect, hub } = drag;
@@ -310,32 +329,9 @@ class SeparatorEditor {
       movement[axis] = Math.max(-hub[axis], Math.min(1 - hub[axis], movement[axis]));
     }
     const unsnapped = { ...movement };
-    const anchor = hub || separatorPointAt(edge, 0.5);
     let guide = null;
-    if (snapping) {
-      for (const axis of ['x', 'y']) {
-        if (boundary[axis] || Math.abs(movement[axis]) <= SEPARATOR_EPSILON) continue;
-        const size = axis === 'x' ? rect.width : rect.height;
-        const proposed = anchor[axis] + movement[axis];
-        let closest = 6;
-        let snapped = null;
-        const gridValue = Math.round(proposed * COLLAGE_GRID_DIVISIONS) / COLLAGE_GRID_DIVISIONS;
-        const targets = hub && gridValue >= 0 && gridValue <= 1 && Math.abs(gridValue - proposed) * size <= closest
-          ? [gridValue]
-          : [0.5, ...drag.vertices.map(point => point[axis])];
-        for (const value of targets) {
-          const distance = Math.abs(value - proposed) * size;
-          if (distance <= closest) {
-            closest = distance;
-            snapped = value;
-          }
-        }
-        if (snapped !== null) {
-          movement[axis] = snapped - anchor[axis];
-          guide = { axis, value: snapped };
-        }
-      }
-    }
+    const snaps = snapping && Math.hypot(dx, dy) > 0
+      ? this.snapCandidates(movement, boundary) : [];
     const candidate = factor => {
       const delta = { x: movement.x * factor, y: movement.y * factor };
       if (!hub) return separatorMoveConstrained(drag.mesh.faces, edge, delta);
@@ -361,13 +357,30 @@ class SeparatorEditor {
       if (!('hubSupport' in drag)) drag.hubSupport = separatorConnectedHubSupport(drag.mesh.faces, hub, edge);
       return drag.hubSupport ? separatorMoveConnectedHub(drag.mesh.faces, drag.hubSupport, delta) : null;
     };
-    let faces = Math.hypot(movement.x, movement.y) > SEPARATOR_EPSILON ? candidate(1) : null;
-    if (!faces && (movement.x !== unsnapped.x || movement.y !== unsnapped.y)) {
+    let faces = null;
+    let snapped = false;
+    let limited = false;
+    for (const next of snaps) {
+      movement = next;
+      const stationary = Math.hypot(movement.x, movement.y) <= SEPARATOR_EPSILON;
+      faces = stationary ? null : candidate(1);
+      if (faces || stationary) {
+        snapped = true;
+        for (const axis of ['x', 'y']) {
+          if (boundary[axis]) continue;
+          const point = (hub ? [hub] : edge.hubs).find(point =>
+            Math.abs(point[axis] + movement[axis] - collageGridValue(point[axis] + movement[axis])) <= SEPARATOR_EPSILON);
+          if (point) guide = { axis, value: point[axis] + movement[axis] };
+        }
+        break;
+      }
+      limited = true;
+    }
+    if (!snapped) {
       movement = unsnapped;
       faces = Math.hypot(movement.x, movement.y) > SEPARATOR_EPSILON ? candidate(1) : null;
       guide = null;
     }
-    let limited = false;
     if (!faces && Math.hypot(movement.x, movement.y) > SEPARATOR_EPSILON) {
       limited = true;
       const desired = { ...movement };

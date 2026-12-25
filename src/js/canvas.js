@@ -18,7 +18,6 @@ const CANVAS_SIZE_PRESETS = {
 };
 const MAX_CUSTOM_DIMENSION = 8192;
 const MAX_CUSTOM_AREA = 16777216;
-const COLLAGE_GRID_DIVISIONS = 16;
 const IMAGE_DOUBLE_CLICK_DELAY = 350;
 const IMAGE_DOUBLE_CLICK_DISTANCE = 24;
 const IMAGE_COLOR_PROPERTIES = Object.freeze(['brightness', 'contrast', 'saturation', 'opacity']);
@@ -642,7 +641,14 @@ class CollageCanvas {
   static createImageData(imageUrl) {
     return new Promise((resolve, reject) => {
       const img = new Image();
-      img.onload = () => {
+      img.onload = async () => {
+        try {
+          // Finish decoding before the first canvas draw can block on it.
+          if (typeof img.decode === 'function') await img.decode();
+        } catch (error) {
+          reject(error);
+          return;
+        }
         resolve({
           src: imageUrl,
           img,
@@ -1154,6 +1160,12 @@ class CollageCanvas {
       ctx.lineTo(width * i / COLLAGE_GRID_DIVISIONS, height);
       ctx.moveTo(0, height * i / COLLAGE_GRID_DIVISIONS);
       ctx.lineTo(width, height * i / COLLAGE_GRID_DIVISIONS);
+    }
+    for (const value of [1 / 3, 2 / 3]) {
+      ctx.moveTo(width * value, 0);
+      ctx.lineTo(width * value, height);
+      ctx.moveTo(0, height * value);
+      ctx.lineTo(width, height * value);
     }
     ctx.lineWidth = Math.max(width, height) / 800;
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';

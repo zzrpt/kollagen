@@ -25,6 +25,12 @@ function createApp({ blockStorage = false, systemDark = false, actionButtons = [
           add(name) { classes.add(name); },
           remove(name) { classes.delete(name); },
           contains(name) { return classes.has(name); },
+          toggle(name, force) {
+            const enabled = force ?? !classes.has(name);
+            if (enabled) classes.add(name);
+            else classes.delete(name);
+            return enabled;
+          },
         },
         setAttribute(name, value) { this.attributes[name] = value; },
         getAttribute(name) { return this.attributes[name]; },
@@ -157,13 +163,16 @@ function createApp({ blockStorage = false, systemDark = false, actionButtons = [
     getLayout: id => ({ id, cells: Array(id === 'grid_1x2' ? 2 : 4).fill({}) }),
   };
   vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/grid.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/sliders.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/kaleidoscope-warp.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/kaleidoscope.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/filters.js'), 'utf8'), context);
   const source = fs.readFileSync(path.join(__dirname, '../src/js/app.js'), 'utf8');
   vm.runInContext(`${source}\nglobalThis.KollageeApp = KollageeApp;`, context);
-  return { app: new context.KollageeApp(), element, systemTheme, context, document };
+  const app = new context.KollageeApp();
+  app.yieldImport = async () => {};
+  return { app, element, systemTheme, context, document };
 }
 
 function toastClock(context) {
@@ -746,10 +755,11 @@ test('View controls and Escape leave active Crop or Resize untouched', () => {
   assert.equal(app.resize.active, true);
 });
 
-test('View light-dismiss consumes pointer and assistive clicks instead of acting on the canvas', () => {
+test('View light-dismiss consumes pointer and assistive clicks instead of acting on the canvas', async () => {
   const { app, element, document } = createApp();
-  const pointer = document.listeners.pointerdown[0].callback;
-  const click = document.listeners.click.find(listener => listener.options === true).callback;
+  await app.recoveryReady;
+  const pointer = document.listeners.pointerdown[1].callback;
+  const click = document.listeners.click.filter(listener => listener.options === true).at(-1).callback;
   const outside = () => ({
     target: element('collage-canvas'),
     preventDefault() { this.prevented = true; },
@@ -775,10 +785,11 @@ test('View light-dismiss consumes pointer and assistive clicks instead of acting
   assert.equal(document.activeElement, element('view-btn'));
 });
 
-test('a slider release outside does not dismiss panes or activate underlying controls', () => {
+test('a slider release outside does not dismiss panes or activate underlying controls', async () => {
   const { app, element, document } = createApp();
-  const pointer = document.listeners.pointerdown[0].callback;
-  const click = document.listeners.click.find(listener => listener.options === true).callback;
+  await app.recoveryReady;
+  const pointer = document.listeners.pointerdown[1].callback;
+  const click = document.listeners.click.filter(listener => listener.options === true).at(-1).callback;
   const slider = element('border-width');
   slider.matches = selector => selector === 'input[type="range"]';
   const event = (target, detail = 1) => ({
@@ -814,6 +825,7 @@ test('unreadable local recovery is explicit and dismissible without falling back
   assert.equal(app.currentView, 'landing');
   assert.equal(app.recoveryBlocked, true);
   assert.equal(element('recovery-notice').hidden, false);
+  assert.equal(element('import-progress').hidden, true);
   assert.match(context.localStorage.getItem('kollageen-project'), /images/);
   element('recovery-dismiss').click();
   assert.equal(element('recovery-notice').hidden, true);
@@ -832,10 +844,10 @@ test('header and dock buttons dispatch collage actions', () => {
 
 test('history controls remain disabled during an asynchronous restore', async () => {
   const { app, element } = createApp();
-  let state = { value: 2 };
+  let state = { value: 2, images: [] };
   let finishRestore;
   app.collage = { images: [], getCollageData: () => state };
-  app.historyUndo = [{ value: 1 }];
+  app.historyUndo = [{ value: 1, images: [] }];
   app.prepareProject = snapshot => new Promise(resolve => { finishRestore = () => resolve(snapshot); });
   app.applyPreparedProject = snapshot => { state = snapshot; };
   app.updateCollageStatus = () => {};
@@ -968,6 +980,49 @@ test('open collage on the landing page opens the local project picker', () => {
   element('landing-open').click();
   assert.equal(element('open-file-input').clicks, 1);
   assert.equal(app.currentView, 'landing');
+});
+
+test('Open commits active edits and closes panes with one layout refresh before requesting files', () => {
+  const { app, element } = createApp();
+  const panes = ['settings-dropdown', 'export-modal', 'adjustment-panel', 'arrangement-panel'];
+  panes.forEach(id => element(id).setAttribute('aria-hidden', 'false'));
+  let transformCommitted = false;
+  let resizeCommitted = false;
+  let slidersCommitted = false;
+  let patternCommitted = false;
+  app.transform = { finish(commit) { transformCommitted = commit; } };
+  app.resize = { finish(commit) { resizeCommitted = commit; } };
+  app.sliders = { finish() { slidersCommitted = true; } };
+  app.patternControls.finish = () => { patternCommitted = true; };
+  let refreshes = 0;
+  app.syncSidePaneLayout = () => {
+    refreshes++;
+    panes.forEach(id => assert.equal(element(id).getAttribute('aria-hidden'), 'true'));
+  };
+  app.openFiles();
+  assert.equal(refreshes, 1);
+  assert.equal(transformCommitted && resizeCommitted && slidersCommitted && patternCommitted, true);
+  assert.equal(element('open-file-input').clicks, 1);
+});
+
+test('Drop and Open selection display image confirmation synchronously before reading any files', () => {
+  const { app, context, element } = createApp();
+  app.currentView = 'editor';
+  app.collage = { images: [{}], mode: 'collage', layout: { id: 'grid_2x2' } };
+  app.readFileAsDataUrl = () => { throw new Error('Files were read before confirmation'); };
+  context.CollageCanvas.createImageData = () => { throw new Error('Images were decoded before confirmation'); };
+  const files = [{ name: 'large.jpg', type: 'image/jpeg', size: 100000000 }];
+  app.handleEditorDrop({
+    preventDefault() {},
+    dataTransfer: { types: ['Files'], files },
+  });
+  assert.equal(element('drop-confirm-modal').getAttribute('aria-hidden'), 'false');
+  assert.equal(app.pendingDroppedFiles[0], files[0]);
+  app.closeDropConfirmation();
+  element('open-file-input').listeners.change({ target: { files, value: 'selected' } });
+  assert.equal(element('drop-confirm-modal').getAttribute('aria-hidden'), 'false');
+  assert.equal(app.pendingDroppedFiles[0], files[0]);
+  assert.equal(app.isProcessingImages, undefined);
 });
 
 test('a single dropped project is opened instead of imported as images', () => {
@@ -1345,6 +1400,149 @@ test('image batches decode before mutation and discard stale asynchronous result
   await pending;
   assert.equal(additions, 0);
   assert.match(element('toast-container').lastChild.innerHTML, /document changed/);
+});
+
+test('imports show progress before decoding, limit concurrency and retain selection order', async () => {
+  const { app, context, element } = createApp();
+  let start;
+  app.yieldImport = () => new Promise(resolve => { start = resolve; });
+  const pending = app.importImages([{ name: 'broken' }]);
+  assert.equal(element('import-progress').hidden, false);
+  assert.equal(element('landing').inert, true);
+  let reads = 0;
+  app.readFileAsDataUrl = async file => { reads++; return file.name; };
+  assert.equal(reads, 0);
+  app.yieldImport = async () => {};
+  start();
+  await pending;
+  assert.equal(element('import-progress').hidden, true);
+  assert.equal(element('landing').inert, false);
+  assert.equal(app.isProcessingImages, false);
+
+  const releases = new Map();
+  let active = 0;
+  let peak = 0;
+  context.CollageCanvas.createImageData = src => new Promise(resolve => {
+    peak = Math.max(peak, ++active);
+    releases.set(src, () => { active--; resolve({ src }); });
+  });
+  const batch = app.prepareImportImages(['a', 'b', 'c', 'd', 'e'], context.CollageCanvas.createImageData);
+  assert.equal(releases.size, 3);
+  releases.get('c')();
+  await new Promise(setImmediate);
+  assert.equal(element('import-progress-label').textContent, 'Loading images · 1 of 5');
+  assert.equal(element('import-progress-meter').getAttribute('aria-valuenow'), '1');
+  releases.get('d')();
+  await new Promise(setImmediate);
+  releases.get('e')();
+  releases.get('b')();
+  releases.get('a')();
+  assert.deepEqual(Array.from(await batch, image => image.src), ['a', 'b', 'c', 'd', 'e']);
+  assert.equal(peak, 3);
+});
+
+test('failed parallel imports drain in-flight work before removing the busy state', async () => {
+  const { app, context, element } = createApp();
+  app.readFileAsDataUrl = async file => file.name;
+  const releases = new Map();
+  context.CollageCanvas.createImageData = src => new Promise((resolve, reject) => {
+    releases.set(src, { resolve, reject });
+  });
+  const pending = app.importImages(['a', 'b', 'c', 'd'].map(name => ({ name })));
+  await new Promise(setImmediate);
+  releases.get('a').reject(new Error('Unreadable'));
+  await new Promise(setImmediate);
+  assert.equal(app.isProcessingImages, true);
+  assert.equal(element('import-progress').hidden, false);
+  assert.equal(releases.has('d'), false);
+  releases.get('b').resolve({});
+  releases.get('c').resolve({});
+  await pending;
+  assert.equal(app.collage, null);
+  assert.equal(app.isProcessingImages, false);
+  assert.equal(element('import-progress').hidden, true);
+  assert.match(element('toast-container').lastChild.innerHTML, /No images were added/);
+});
+
+test('history copies only metadata while preserving sources and detecting source replacements', () => {
+  const { app, context } = createApp();
+  const snapshot = {
+    settings: { borderWidth: 15 }, layout: { cells: [{ x: 0 }] },
+    images: [{ src: 'data:image/png;base64,' + 'A'.repeat(1000000), flip: { x: 1, y: 1 }, zoom: 100 }],
+  };
+  let serializedBytes = 0;
+  context.JSON = {
+    parse: JSON.parse,
+    stringify(value) {
+      const result = JSON.stringify(value);
+      serializedBytes += result.length;
+      return result;
+    },
+  };
+  app.collage = { getCollageData: () => snapshot };
+  const copy = app.getHistorySnapshot();
+  assert.equal(copy.images[0].src, snapshot.images[0].src);
+  assert.equal(app.historyStatesEqual(copy, snapshot), true);
+  assert.ok(serializedBytes < 1000, 'Original image bytes must not enter metadata serialization');
+  copy.images[0].flip.x = -1;
+  copy.layout.cells[0].x = 25;
+  assert.equal(snapshot.images[0].flip.x, 1);
+  assert.equal(snapshot.layout.cells[0].x, 0);
+  assert.equal(app.historyStatesEqual(copy, snapshot), false);
+  const replacement = app.getHistorySnapshot();
+  replacement.images[0].src = 'data:image/png;base64,replaced';
+  assert.equal(app.historyStatesEqual(replacement, snapshot), false);
+});
+
+test('project imports share concurrent source decodes but keep independent section edits', async () => {
+  const { app, context } = createApp();
+  let yields = 0;
+  app.yieldImport = async () => { yields++; };
+  const releases = new Map();
+  context.CollageCanvas.createImageData = src => new Promise(resolve => {
+    assert.equal(releases.has(src), false, 'Each original should decode once');
+    releases.set(src, () => resolve({ src, img: {} }));
+  });
+  const a = 'data:image/png;base64,YQ==';
+  const b = 'data:image/png;base64,Yg==';
+  const pending = app.prepareProject({
+    settings: { canvasSize: 'web-1920x1080' }, layout: { id: 'grid_2x2' },
+    images: [{ src: a, rotation: 15 }, { src: a, rotation: 30 }, { src: b }],
+  });
+  assert.equal(releases.size, 2);
+  releases.get(b)();
+  releases.get(a)();
+  const prepared = await pending;
+  assert.deepEqual(Array.from(prepared.images, image => image.rotation), [15, 30, 0]);
+  assert.equal(prepared.images[0].img, prepared.images[1].img);
+  assert.notEqual(prepared.images[0].flip, prepared.images[1].flip);
+  assert.equal(yields, 2, 'Preparation should yield per original, not per repeated section');
+});
+
+test('prepared images await explicit decoding and propagate decode errors', async () => {
+  let image;
+  let finish;
+  const context = {
+    Image: class {
+      constructor() { image = this; }
+      decode() { return new Promise((resolve, reject) => { finish = { resolve, reject }; }); }
+    },
+  };
+  vm.createContext(context);
+  vm.runInContext(`${fs.readFileSync(path.join(__dirname, '../src/js/canvas.js'), 'utf8')}
+    globalThis.CollageCanvas = CollageCanvas;`, context);
+  let ready = false;
+  const pending = context.CollageCanvas.createImageData('data:image/png;base64,YQ==');
+  pending.then(() => { ready = true; });
+  image.onload();
+  await new Promise(setImmediate);
+  assert.equal(ready, false);
+  finish.resolve();
+  assert.equal((await pending).img, image);
+  const broken = context.CollageCanvas.createImageData('data:image/png;base64,Yg==');
+  image.onload();
+  finish.reject(new Error('Decode failed'));
+  await assert.rejects(broken, /Decode failed/);
 });
 
 test('editable project downloads include images and edits', async () => {
@@ -2055,7 +2253,7 @@ test('active projects can switch modes from a multi-image import', async () => {
 
 test('arrangement initialization follows the recovered image count and recognizes saved presets', async () => {
   const model = vm.createContext({});
-  for (const name of ['layouts', 'separator-geometry']) {
+  for (const name of ['grid', 'layouts', 'separator-geometry']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, `../src/js/${name}.js`), 'utf8'), model);
   }
   const { layouts, getLayout } = vm.runInContext('({ layouts: LAYOUTS, getLayout })', model);
@@ -2099,7 +2297,7 @@ test('arrangement refresh updates the active preset without rebuilding same-coun
   const { app, context, element, document } = createHistoryApp();
   await app.recoveryReady;
   const model = vm.createContext({});
-  for (const name of ['layouts', 'separator-geometry']) {
+  for (const name of ['grid', 'layouts', 'separator-geometry']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, `../src/js/${name}.js`), 'utf8'), model);
   }
   const { layouts, getLayout } = vm.runInContext('({ layouts: LAYOUTS, getLayout })', model);
@@ -2132,7 +2330,7 @@ test('random arrangement is one undo step and persists concrete geometry in proj
   const { app, context, element } = createHistoryApp();
   await app.recoveryReady;
   const model = vm.createContext({});
-  for (const name of ['layouts', 'separator-geometry', 'canvas']) {
+  for (const name of ['grid', 'layouts', 'separator-geometry', 'canvas']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, `../src/js/${name}.js`), 'utf8'), model);
   }
   const randomize = vm.runInContext('CollageCanvas.prototype.randomizeArrangement', model);
@@ -2416,19 +2614,228 @@ test('forget waits for an in-flight checkpoint and does not recreate it afterwar
   assert.equal(app.recoveryState, 'forgotten');
 });
 
-test('startup recovery cannot replace work opened while its read is pending', async () => {
+test('startup recovery shows reading and restoration feedback until preserved work is ready', async () => {
+  let finishRead;
+  let finishPrepare;
+  const recoveryStore = {
+    read: () => new Promise(resolve => { finishRead = resolve; }),
+    async claim() { this.owned = true; },
+  };
+  const { app, element } = createHistoryApp({ recoveryStore });
+  app.prepareProject = () => new Promise(resolve => { finishPrepare = resolve; });
+  assert.equal(element('import-progress').hidden, false);
+  assert.equal(element('import-progress-label').textContent, 'Checking for a preserved collage');
+  assert.equal(element('landing').inert, true);
+  assert.equal(element('editor').inert, true);
+  assert.equal(element('import-progress-cancel').hidden, false);
+  assert.equal(app.activeImportProgress.cancelled, undefined);
+  const checkpoint = {
+    project: app.projectEnvelope(app.getHistorySnapshot()), documentId: 'preserved-document', savedAt: 100,
+  };
+  finishRead(checkpoint);
+  await new Promise(setImmediate);
+  assert.equal(element('import-progress').hidden, false);
+  assert.equal(element('import-progress-label').textContent, 'Restoring preserved collage');
+  finishPrepare(checkpoint.project.collage);
+  await app.recoveryReady;
+  assert.equal(element('import-progress').hidden, true);
+  assert.equal(element('landing').inert, false);
+  assert.equal(element('editor').inert, false);
+  assert.equal(app.currentView, 'editor');
+  assert.equal(app.recoveryState, 'preserved');
+  assert.equal(app.recoveryDocumentId, 'preserved-document');
+});
+
+test('loading blocks background clicks, shortcuts, paste and drops while trapping focus', async () => {
+  let finishRead;
+  const { app, element, document } = createApp({
+    recoveryStore: { read: () => new Promise(resolve => { finishRead = resolve; }) },
+  });
+  for (const [type, key] of [['pointerdown'], ['click'], ['keydown', 'g'], ['paste'], ['dragover'], ['drop']]) {
+    const event = {
+      target: element('landing-upload-btn'), key, dataTransfer: {},
+      preventDefault() { this.prevented = true; },
+      stopImmediatePropagation() { this.stopped = true; },
+    };
+    document.listeners[type][0].callback(event);
+    assert.equal(event.stopped, true, type);
+    if (type !== 'keydown') assert.equal(event.prevented, true, type);
+    if (type === 'dragover') assert.equal(event.dataTransfer.dropEffect, 'none');
+  }
+  const tab = {
+    key: 'Tab',
+    preventDefault() { this.prevented = true; },
+    stopImmediatePropagation() {},
+  };
+  document.listeners.keydown[0].callback(tab);
+  assert.equal(tab.prevented, true);
+  assert.equal(document.activeElement, element('import-progress-cancel'));
+  const cancelClick = {
+    target: element('import-progress-cancel'),
+    preventDefault() { assert.fail('Cancel must remain clickable'); },
+    stopImmediatePropagation() { assert.fail('Cancel must reach its handler'); },
+  };
+  document.listeners.click[0].callback(cancelClick);
+  finishRead(null);
+  await app.recoveryReady;
+});
+
+test('cancel and Escape unblock startup immediately without restoring or deleting the stored copy', async () => {
+  for (const escape of [false, true]) {
+    let finishRead;
+    const { app, element, document } = createHistoryApp({
+      recoveryStore: {
+        read: () => new Promise(resolve => { finishRead = resolve; }),
+        forget() { assert.fail('Cancellation must not delete recovery data'); },
+        write() { assert.fail('Cancellation must not change recovery data'); },
+      },
+    });
+    const checkpoint = { project: app.projectEnvelope(app.getHistorySnapshot()) };
+    app.prepareProject = () => { assert.fail('Cancelled storage reads must not start decoding'); };
+    app.applyPreparedProject = () => { assert.fail('Cancelled recovery must not replace work'); };
+    if (escape) document.listeners.keydown[0].callback({
+      key: 'Escape', preventDefault() {}, stopImmediatePropagation() {},
+    });
+    else element('import-progress-cancel').click();
+    assert.equal(element('import-progress').hidden, true);
+    assert.equal(element('landing').inert, false);
+    assert.equal(element('editor').inert, false);
+    assert.equal(app.recoveryState, 'cancelled');
+    const next = app.beginImportProgress('Opening new images');
+    finishRead(checkpoint);
+    await app.recoveryReady;
+    assert.equal(element('import-progress').hidden, false);
+    assert.equal(element('import-progress-label').textContent, 'Opening new images');
+    app.endImportProgress(next);
+    assert.equal(element('landing').inert, false);
+  }
+});
+
+test('cancelling image preparation finishes recovery without waiting for decoders or scheduling more sources', async () => {
+  let finishRead;
+  const { app, context, element } = createApp({
+    recoveryStore: { read: () => new Promise(resolve => { finishRead = resolve; }) },
+  });
+  const releases = new Map();
+  context.CollageCanvas.createImageData = src => new Promise(resolve => {
+    releases.set(src, () => resolve({ src, img: {} }));
+  });
+  app.applyPreparedProject = () => { assert.fail('Cancelled decodes must not replace the document'); };
+  finishRead({ project: app.projectEnvelope({
+    settings: { canvasSize: 'web-1920x1080' }, layout: { id: 'grid_2x2' },
+    images: ['YQ==', 'Yg==', 'Yw==', 'ZA=='].map(data => ({ src: `data:image/png;base64,${data}` })),
+  }) });
+  await new Promise(setImmediate);
+  assert.equal(releases.size, 3);
+  element('import-progress-cancel').click();
+  await app.recoveryReady;
+  assert.equal(element('import-progress').hidden, true);
+  assert.equal(app.recoveryState, 'cancelled');
+  for (const release of releases.values()) release();
+  await new Promise(setImmediate);
+  assert.equal(releases.size, 3);
+  assert.equal(app.collage, null);
+  assert.equal(app.recoveryState, 'cancelled');
+});
+
+test('startup without a preserved collage clears feedback and does not block the landing page', async () => {
+  const { app, element } = createApp();
+  await app.recoveryReady;
+  assert.equal(element('import-progress').hidden, true);
+  assert.equal(!!element('landing').inert, false);
+  assert.equal(app.currentView, 'landing');
+  assert.equal(app.recoveryState, 'empty');
+});
+
+test('an unreadable preserved image clears feedback and keeps the current document', async () => {
+  let finishRead;
+  const { app, element } = createHistoryApp({
+    recoveryStore: { read: () => new Promise(resolve => { finishRead = resolve; }) },
+  });
+  const original = app.collage.images;
+  app.prepareProject = async () => { throw new Error('Image decode failed'); };
+  finishRead({ project: app.projectEnvelope(app.getHistorySnapshot()) });
+  await app.recoveryReady;
+  assert.equal(element('import-progress').hidden, true);
+  assert.equal(app.collage.images, original);
+  assert.equal(app.recoveryState, 'error');
+  assert.equal(element('recovery-notice').hidden, false);
+});
+
+test('startup recovery cannot replace work or dismiss progress for files opened while its read is pending', async () => {
   let finishRead;
   const recoveryStore = { read: () => new Promise(resolve => { finishRead = resolve; }) };
-  const { app } = createHistoryApp({ recoveryStore });
+  const { app, element } = createHistoryApp({ recoveryStore });
   let applied = false;
   app.applyPreparedProject = () => { applied = true; };
-  app.importImages = () => {};
+  app.prepareProject = () => { throw new Error('Stale recovery should not decode'); };
+  let progress;
+  app.importImages = () => { progress = app.beginImportProgress('Opening new images'); };
   app.importFiles([{ type: 'image/png', name: 'new.png' }]);
   finishRead({ project: app.projectEnvelope(app.getHistorySnapshot()) });
   await app.recoveryReady;
   assert.equal(applied, false);
   assert.notEqual(app.recoveryState, 'error');
   assert.equal(app.collage.images[0].zoom, 150);
+  assert.equal(element('import-progress').hidden, false);
+  assert.equal(element('import-progress-label').textContent, 'Opening new images');
+  app.endImportProgress(progress);
+});
+
+test('recovery reads each shared source once and rejects missing originals without returning partial work', async () => {
+  const context = vm.createContext({ crypto: require('node:crypto').webcrypto, structuredClone });
+  vm.runInContext(`${fs.readFileSync(path.join(__dirname, '../src/js/recovery.js'), 'utf8')}
+    globalThis.Store = RecoveryStore;`, context);
+  const checkpoint = {
+    version: 1,
+    project: { format: 'kollageen-project', version: 2, collage: {
+      images: [{ sourceId: 'a', rotation: 15 }, { sourceId: 'a', rotation: 30 }, { sourceId: 'b', rotation: 45 }],
+    } },
+  };
+  for (const missing of [false, true]) {
+    const records = {
+      state: new Map([['head', { revision: 7 }], ['checkpoint', checkpoint]]),
+      sources: new Map(missing ? [['a', 'source-a']] : [['a', 'source-a'], ['b', 'source-b']]),
+    };
+    const reads = [];
+    const store = new context.Store();
+    store.open = async () => ({
+      transaction() {
+        const tx = {
+          active: 0, aborted: false,
+          abort() { this.aborted = true; queueMicrotask(() => this.onabort()); },
+          objectStore(name) {
+            return {
+              get(key) {
+                if (name === 'sources') reads.push(key);
+                const request = {};
+                tx.active++;
+                queueMicrotask(() => {
+                  if (tx.aborted) return;
+                  request.result = records[name].get(key);
+                  request.onsuccess();
+                  if (--tx.active === 0) queueMicrotask(() => { if (!tx.aborted) tx.oncomplete(); });
+                });
+                return request;
+              },
+            };
+          },
+        };
+        return tx;
+      },
+    });
+    if (missing) await assert.rejects(store.read(), /original image is missing/);
+    else {
+      const restored = await store.read();
+      assert.deepEqual(Array.from(restored.project.collage.images, image => image.src), ['source-a', 'source-a', 'source-b']);
+      assert.deepEqual(Array.from(restored.project.collage.images, image => image.rotation), [15, 30, 45]);
+      assert.equal(store.revision, 7);
+      assert.equal(store.sources.size, 2);
+    }
+    assert.deepEqual(reads, ['a', 'b']);
+    assert.equal(checkpoint.project.collage.images[0].sourceId, 'a');
+    assert.equal(checkpoint.project.collage.images[0].src, undefined);
+  }
 });
 
 test('a competing recovery writer requires confirmed takeover before replacing its copy', async () => {

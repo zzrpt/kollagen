@@ -22,6 +22,7 @@ const context = {
   getLayout: (id, width, height) => ({ id, width, height, cells: [] }),
 };
 vm.createContext(context);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/grid.js'), 'utf8'), context);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/sliders.js'), 'utf8'), context);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/kaleidoscope-warp.js'), 'utf8'), context);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/kaleidoscope.js'), 'utf8'), context);
@@ -905,7 +906,7 @@ test('grid is rendered only in the editor and omitted from project and image exp
   assert.equal(collage.settings.showGrid, true);
 });
 
-test('composition grid divides both canvas dimensions into sixteen equal sections', () => {
+test('composition guides show the sixteen-section grid and exact thirds on both axes', () => {
   const lines = [];
   const ctx = {
     save() {}, restore() {}, beginPath() {}, stroke() {},
@@ -913,11 +914,17 @@ test('composition grid divides both canvas dimensions into sixteen equal section
     lineTo(x, y) { lines.push(['line', x, y]); },
   };
   CollageCanvas.prototype.drawGrid.call({ canvasElement: { width: 800, height: 400 }, ctx });
-  assert.equal(lines.length, 60);
+  assert.equal(lines.length, 68);
   for (let i = 1; i < 16; i++) {
     assert.deepEqual(lines.slice((i - 1) * 4, i * 4), [
       ['move', i * 50, 0], ['line', i * 50, 400],
       ['move', 0, i * 25], ['line', 800, i * 25],
+    ]);
+  }
+  for (const [index, value] of [1 / 3, 2 / 3].entries()) {
+    assert.deepEqual(lines.slice(60 + index * 4, 64 + index * 4), [
+      ['move', value * 800, 0], ['line', value * 800, 400],
+      ['move', 0, value * 400], ['line', 800, value * 400],
     ]);
   }
 });
@@ -974,11 +981,12 @@ test('outer shape sweeps preserve geometry and edits while restoring the mask af
 test('the 20-image layout can be selected and recalculated', () => {
   const layoutContext = {};
   vm.createContext(layoutContext);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/grid.js'), 'utf8'), layoutContext);
   const source = fs.readFileSync(path.join(__dirname, '../src/js/layouts.js'), 'utf8');
   vm.runInContext(`${source}\nglobalThis.getLayout = getLayout;`, layoutContext);
   const layout = layoutContext.getLayout('grid_4x5', 1000, 800);
   assert.equal(layout.cells.length, 20);
-  assert.equal(layout.cells[19].x, 800);
+  assert.equal(layout.cells[19].x, 812.5);
   assert.equal(layout.cells[19].y, 600);
 });
 
@@ -994,7 +1002,7 @@ function createLayoutContext() {
     },
   };
   vm.createContext(layoutContext);
-  for (const name of ['layouts', 'separator-geometry', 'canvas']) {
+  for (const name of ['grid', 'layouts', 'separator-geometry', 'canvas']) {
     const source = fs.readFileSync(path.join(__dirname, `../src/js/${name}.js`), 'utf8');
     vm.runInContext(source, layoutContext);
   }

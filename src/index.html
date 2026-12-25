@@ -651,10 +651,19 @@
   </div>
 
   <!-- Toast Notifications Container -->
+  <div id="import-progress" class="import-progress-overlay" hidden>
+    <div id="import-progress-dialog" class="import-progress" role="dialog" aria-modal="true" aria-labelledby="import-progress-label" tabindex="-1">
+      <span class="import-progress-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span id="import-progress-label" role="status" aria-live="polite" aria-atomic="true"></span>
+      <span id="import-progress-meter" class="import-progress-meter" role="progressbar" aria-label="Loading progress" aria-valuemin="0"><i></i></span>
+      <button id="import-progress-cancel" class="btn btn-secondary import-progress-cancel" type="button" title="Stop restoring and keep the saved recovery copy" hidden>Cancel restoration</button>
+    </div>
+  </div>
   <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="false"></div>
 
   <!-- Scripts -->
   <script src="js/sliders.js" defer></script>
+  <script src="js/grid.js" defer></script>
   <script src="js/layouts.js" defer></script>
   <script src="js/separator-geometry.js" defer></script>
   <script src="js/kaleidoscope-warp.js" defer></script>

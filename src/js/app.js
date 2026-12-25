@@ -172,6 +172,21 @@ class KollageeApp {
    * Setup all event listeners
    */
   setupEventListeners() {
+    document.getElementById('import-progress-cancel').addEventListener('click', () => this.cancelRecoveryRestore());
+    for (const type of ['keydown', 'paste', 'dragover', 'drop', 'pointerdown', 'click']) {
+      document.addEventListener(type, event => {
+        if (!this.activeImportProgress) return;
+        const cancel = document.getElementById('import-progress-cancel');
+        if (['pointerdown', 'click'].includes(type) && event.target === cancel) return;
+        if (type !== 'keydown' || ['Escape', 'Tab'].includes(event.key)) event.preventDefault();
+        event.stopImmediatePropagation();
+        if (type === 'keydown' && event.key === 'Escape') this.cancelRecoveryRestore();
+        if (type === 'keydown' && event.key === 'Tab') {
+          (cancel.hidden ? document.getElementById('import-progress-dialog') : cancel).focus();
+        }
+        if (type === 'dragover' && event.dataTransfer) event.dataTransfer.dropEffect = 'none';
+      }, true);
+    }
     document.getElementById('source-framing-hint-dismiss')?.addEventListener('click', () => this.dismissSourceFramingHint());
     for (const id of ['landing-appearance', 'view-appearance']) {
       document.getElementById(id)?.addEventListener('change', event => this.setTheme(event.target.checked ? 'dark' : 'light'));
@@ -652,7 +667,7 @@ class KollageeApp {
     this.collage.setLayout(layout);
   }
 
-  async importImages(files, { createNew = false, mode: requestedMode = null, replaceSource = false } = {}) {
+  async importImages(files, { createNew = false, mode: requestedMode = null, replaceSource = false, targetIndex = null } = {}) {
     const original = this.collage;
     const version = original?.projectVersion;
     const view = this.currentView;
@@ -662,12 +677,13 @@ class KollageeApp {
     const replacingSource = replaceSource && view === 'editor' && original?.mode === 'kaleidoscope';
     const filesToLoad = kaleidoscope ? files.slice(0, 1) : files;
     this.isProcessingImages = true;
-    const progress = this.showToast(`Opening ${filesToLoad.length} image${filesToLoad.length === 1 ? '' : 's'}…`, 'info', 60000);
+    const progress = this.beginImportProgress(`Opening ${filesToLoad.length} image${filesToLoad.length === 1 ? '' : 's'}`);
     try {
-      const images = [];
-      for (const file of filesToLoad) {
-        images.push(await CollageCanvas.createImageData(await this.readFileAsDataUrl(file)));
-      }
+      await this.yieldImport();
+      const images = await this.prepareImportImages(filesToLoad, async file =>
+        CollageCanvas.createImageData(await this.readFileAsDataUrl(file)));
+      this.updateImportProgress('Rendering your artwork');
+      await this.yieldImport();
       if (this.collage !== original || this.collage?.projectVersion !== version || this.currentView !== view) {
         this.showToast('The document changed while loading images. Open them again.', 'warning');
         return;
@@ -705,7 +721,7 @@ class KollageeApp {
         }
         this.collage.viewport?.fit();
       } else {
-        this.collage.addPreparedImages(images);
+        this.collage.addPreparedImages(images, targetIndex);
       }
       if (this.currentView === 'landing') this.goToEditor('images-open');
       if (kaleidoscope) this.showToast(replacingSource ? 'Source replaced' : 'Kaleidoscope created', 'success');
@@ -716,8 +732,97 @@ class KollageeApp {
       this.showToast('Could not open all selected images. No images were added; your current collage was kept.', 'error', 6000);
     } finally {
       this.isProcessingImages = false;
-      this.dismissToast(progress);
+      this.endImportProgress(progress);
     }
+  }
+
+  beginImportProgress(label) {
+    const focus = this.activeImportProgress?.focus || document.activeElement;
+    const views = ['landing', 'editor'].map(id => document.getElementById(id)).filter(Boolean);
+    const state = this.activeImportProgress?.state || views.map(view => ({ view, inert: !!view.inert }));
+    state.forEach(({ view }) => { view.inert = true; });
+    document.getElementById('import-progress').hidden = false;
+    this.updateImportProgress(label);
+    const progress = { state, focus };
+    this.activeImportProgress = progress;
+    document.getElementById('import-progress-cancel').hidden = true;
+    document.getElementById('import-progress-dialog').focus();
+    return progress;
+  }
+
+  cancelRecoveryRestore() {
+    const progress = this.activeImportProgress;
+    if (!progress?.cancel) return;
+    progress.cancelled = true;
+    this.recoveryEpoch++;
+    progress.cancel();
+    this.endImportProgress(progress);
+    this.setRecoveryStatus('cancelled');
+    this.showToast('Restoration cancelled. Any saved recovery copy was kept.', 'info');
+  }
+
+  updateImportProgress(label, completed = null, total = null) {
+    document.getElementById('import-progress-label').textContent = label;
+    const meter = document.getElementById('import-progress-meter');
+    const determinate = completed !== null && total > 0;
+    meter.classList.toggle('is-determinate', determinate);
+    if (determinate) {
+      meter.setAttribute('aria-valuenow', String(completed));
+      meter.setAttribute('aria-valuemax', String(total));
+      meter.style.setProperty('--import-progress', `${completed / total * 100}%`);
+    } else {
+      meter.removeAttribute('aria-valuenow');
+      meter.removeAttribute('aria-valuemax');
+    }
+    meter.setAttribute('aria-valuetext', label);
+  }
+
+  endImportProgress(progress, restoreFocus = true) {
+    if (this.activeImportProgress !== progress) return;
+    const { state, focus } = progress;
+    this.activeImportProgress = null;
+    document.getElementById('import-progress').hidden = true;
+    state.forEach(({ view, inert }) => { view.inert = inert; });
+    if (restoreFocus && focus?.isConnected && !focus.disabled && focus.getClientRects().length &&
+        !focus.closest('[inert], [aria-hidden="true"]')) {
+      focus.focus();
+    }
+  }
+
+  yieldImport() {
+    return new Promise(resolve => {
+      if (document.visibilityState !== 'hidden' && typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(() => setTimeout(resolve, 0));
+      } else setTimeout(resolve, 0);
+    });
+  }
+
+  async prepareImportImages(items, load) {
+    const progress = this.activeImportProgress;
+    const images = new Array(items.length);
+    let next = 0;
+    let completed = 0;
+    let failure;
+    const worker = async () => {
+      while (!failure && !progress?.cancelled && next < items.length) {
+        const index = next++;
+        try {
+          images[index] = await load(items[index]);
+          completed++;
+          if (this.activeImportProgress === progress) {
+            this.updateImportProgress(`Loading images · ${completed} of ${items.length}`, completed, items.length);
+          }
+          await this.yieldImport();
+        } catch (error) {
+          failure = error;
+        }
+      }
+    };
+    // Limit concurrent full-resolution decodes without serializing the whole batch.
+    await Promise.all(Array.from({ length: Math.min(3, items.length) }, worker));
+    if (failure) throw failure;
+    if (progress?.cancelled) throw new Error('Restoration was cancelled.');
+    return images;
   }
 
   readFileAsDataUrl(file) {
@@ -1139,18 +1244,19 @@ class KollageeApp {
     this.syncSidePaneLayout();
   }
 
-  closeSettingsPane() {
+  closeSettingsPane({ syncLayout = true } = {}) {
     this.resize?.finish(true, false);
     document.getElementById('settings-dropdown')?.setAttribute('aria-hidden', 'true');
-    this.syncSidePaneLayout();
+    if (syncLayout) this.syncSidePaneLayout();
   }
 
   closeSidePanes() {
     this.closeView(false);
-    this.closeSettingsPane();
-    this.closeSavePane(false);
-    this.hideAdjustmentPanel();
-    this.closeArrangementPane(false);
+    this.closeSettingsPane({ syncLayout: false });
+    this.closeSavePane(false, { syncLayout: false });
+    this.hideAdjustmentPanel({ syncLayout: false });
+    this.closeArrangementPane(false, { syncLayout: false });
+    this.syncSidePaneLayout();
   }
 
   trapDialogFocus(event, selector) {
@@ -1191,7 +1297,7 @@ class KollageeApp {
     if (this.resetGridOpen) this.closeResetGrid({ focusCanvas: false });
     this.transform?.finish(false, focusCanvas);
     this.resize?.finish(false, focusCanvas);
-    this.closeSettingsPane(false);
+    this.closeSettingsPane();
     this.hideAdjustmentPanel();
     this.collage?.hideFloatingMenu();
     document.getElementById('floating-menu')?.setAttribute('aria-hidden', 'true');
@@ -1202,9 +1308,9 @@ class KollageeApp {
     else if ((imageControlsOpen || adjustmentOpen || exportOpen || arrangementOpen) && focusCanvas) this.collage?.canvasElement.focus();
   }
 
-  closeSavePane(focusCanvas = true) {
+  closeSavePane(focusCanvas = true, { syncLayout = true } = {}) {
     document.getElementById('export-modal')?.setAttribute('aria-hidden', 'true');
-    this.syncSidePaneLayout();
+    if (syncLayout) this.syncSidePaneLayout();
     if (focusCanvas) this.collage?.canvasElement.focus();
   }
 
@@ -1542,7 +1648,16 @@ class KollageeApp {
 
   getHistorySnapshot() {
     if (!this.collage) return null;
-    return JSON.parse(JSON.stringify(this.collage.getCollageData()));
+    return this.cloneDocumentSnapshot(this.collage.getCollageData());
+  }
+
+  cloneDocumentSnapshot(snapshot) {
+    const sources = snapshot.images.map(image => image.src);
+    const copy = JSON.parse(JSON.stringify({
+      ...snapshot, images: snapshot.images.map(({ src, ...image }) => image),
+    }));
+    copy.images.forEach((image, index) => { image.src = sources[index]; });
+    return copy;
   }
 
   getCommittedDocumentSnapshot() {
@@ -1550,7 +1665,7 @@ class KollageeApp {
       this.collage?.separatorEditor?.drag || this.imageSwap?.drag?.active;
     const committed = preview ? this.historyBaseline : this.historyTransaction?.before;
     return committed
-      ? JSON.parse(JSON.stringify(committed))
+      ? this.cloneDocumentSnapshot(committed)
       : this.getHistorySnapshot();
   }
 
@@ -1614,7 +1729,12 @@ class KollageeApp {
   }
 
   historyStatesEqual(a, b) {
-    return JSON.stringify(a) === JSON.stringify(b);
+    if (a.images.length !== b.images.length ||
+        a.images.some((image, index) => image.src !== b.images[index].src)) return false;
+    const metadata = snapshot => ({
+      ...snapshot, images: snapshot.images.map(({ src, ...image }) => image),
+    });
+    return JSON.stringify(metadata(a)) === JSON.stringify(metadata(b));
   }
 
   recordHistoryChange(previous = this.historyBaseline) {
@@ -1937,19 +2057,14 @@ class KollageeApp {
     addImageInput.addEventListener('change', async () => {
       const file = addImageInput.files[0];
       const targetIndex = this.pendingEmptyCell;
-      const projectVersion = this.collage.projectVersion;
       this.pendingEmptyCell = null;
       addImageInput.value = '';
       if (!file) return;
-      try {
-        const imageUrl = await this.readFileAsDataUrl(file);
-        if (this.collage.projectVersion !== projectVersion) return;
-        await this.collage.addImage(imageUrl, targetIndex);
-      } catch (error) {
-        if (this.collage.projectVersion !== projectVersion) return;
-        console.error('Could not load image:', file.name, error);
-        this.showToast('Could not load the selected image.', 'error');
+      if (this.importBlocked()) {
+        this.showToast('Finish the current import or confirmation before opening files.', 'warning');
+        return;
       }
+      await this.importImages([file], { targetIndex });
     });
 
     // Set default layout
@@ -2309,12 +2424,12 @@ class KollageeApp {
   /**
    * Hide adjustment panel
    */
-  hideAdjustmentPanel() {
+  hideAdjustmentPanel({ syncLayout = true } = {}) {
     this.sliders?.finish();
     const panel = document.getElementById('adjustment-panel');
     if (panel) {
       panel.setAttribute('aria-hidden', 'true');
-      this.syncSidePaneLayout();
+      if (syncLayout) this.syncSidePaneLayout();
     }
   }
 
@@ -2507,10 +2622,10 @@ class KollageeApp {
     });
   }
 
-  closeArrangementPane(focusCanvas = true) {
+  closeArrangementPane(focusCanvas = true, { syncLayout = true } = {}) {
     this.patternControls?.finish();
     document.getElementById('arrangement-panel')?.setAttribute('aria-hidden', 'true');
-    this.syncSidePaneLayout();
+    if (syncLayout) this.syncSidePaneLayout();
     if (focusCanvas) this.collage?.canvasElement.focus();
   }
 
@@ -2601,12 +2716,15 @@ class KollageeApp {
 
   openProjectFile(file) {
     return this.openProject(async () => {
+      await this.yieldImport();
       const text = await new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
         reader.onerror = () => reject(reader.error);
         reader.readAsText(file);
       });
+      this.updateImportProgress('Reading project data');
+      await this.yieldImport();
       return this.projectDocument(JSON.parse(text));
     });
   }
@@ -2620,14 +2738,17 @@ class KollageeApp {
     this.projectPreviousFocus = document.activeElement;
     const view = document.getElementById(this.currentView === 'landing' ? 'landing' : 'editor');
     const wasInert = !!view.inert;
-    view.inert = true;
+    const progress = this.beginImportProgress('Opening project');
     const modal = document.getElementById('project-confirm-modal');
     modal.setAttribute('aria-hidden', 'true');
     document.getElementById('project-cancel').disabled = true;
     document.getElementById('project-confirm').disabled = true;
-    const progress = this.showToast('Opening collage…', 'info', 60000);
     try {
-      this.preparedProject = await this.prepareProject(await load());
+      const project = await load();
+      await this.yieldImport();
+      this.preparedProject = await this.prepareProject(project);
+      this.updateImportProgress('Preparing your artwork');
+      await this.yieldImport();
       view.inert = wasInert;
       this.isOpeningProject = false;
       document.getElementById('project-cancel').disabled = false;
@@ -2650,7 +2771,7 @@ class KollageeApp {
       this.closeProjectConfirmation();
       this.showToast('Could not open the collage file. It may be invalid or contain an unreadable image.', 'error', 6000);
     } finally {
-      this.dismissToast(progress);
+      this.endImportProgress(progress, false);
     }
   }
 
@@ -2750,9 +2871,7 @@ class KollageeApp {
       : project.images.length > layout.cells.length)) {
       throw new Error('The layout cannot fit the saved images.');
     }
-    const images = [];
-    const decodedImages = new Map();
-    for (const sourceImage of project.images) {
+    const stagedImages = project.images.map(sourceImage => {
       if (!sourceImage || typeof sourceImage.src !== 'string' ||
           !/^data:image\/[a-z0-9.+-]+;base64,/i.test(sourceImage.src)) {
         throw new Error('Invalid image data.');
@@ -2777,16 +2896,16 @@ class KollageeApp {
           properties.panX !== 0 || properties.panY !== 0 || properties.flip.x !== 1 || properties.flip.y !== 1)) {
         throw new Error('Kaleidoscope source framing must be stored in its pattern settings.');
       }
-      if (!decodedImages.has(sourceImage.src)) {
-        decodedImages.set(sourceImage.src, await CollageCanvas.createImageData(sourceImage.src));
-      }
-      const image = {
-        ...decodedImages.get(sourceImage.src), ...properties,
+      return {
+        src: sourceImage.src, ...properties,
         ...(sourceImage.filter === undefined ? {} : validateImageFilter(sourceImage)),
         flip: { x: properties.flip.x, y: properties.flip.y },
       };
-      images.push(image);
-    }
+    });
+    const sources = [...new Set(stagedImages.map(image => image.src))];
+    const decoded = await this.prepareImportImages(sources, src => CollageCanvas.createImageData(src));
+    const decodedImages = new Map(sources.map((src, index) => [src, decoded[index]]));
+    const images = stagedImages.map(image => ({ ...decodedImages.get(image.src), ...image }));
     const filterAll = project.filterAll === true && mode === 'collage' && images.every(image =>
       image.filter === images[0].filter && image.filterAmount === images[0].filterAmount);
     return {
@@ -2933,6 +3052,7 @@ class KollageeApp {
     const labels = {
       saving: 'Updating recovery copy…', preserved: 'Latest edits saved for recovery in this browser',
       error: 'Latest edits could not be saved for recovery', forgotten: 'Recovery copy removed', empty: 'No recovery copy yet',
+      cancelled: 'Restoration cancelled',
     };
     document.getElementById('view-recovery-status').textContent = labels[state];
     const previous = this.recoverySavedAt
@@ -2940,10 +3060,11 @@ class KollageeApp {
     document.getElementById('view-recovery-detail').textContent = state === 'error'
       ? `${this.recoveryConflict ? 'Another tab owns or changed the local copy. Take over to replace it.' : 'Local storage could not preserve this work. Retry or download a project.'}${previous}`
       : state === 'forgotten' ? 'Current work is unchanged. Automatic recovery resumes after your next completed edit.'
+        : state === 'cancelled' ? 'Any saved recovery copy was kept. Retry to restore it, or open or create new work.'
         : state === 'saving' ? `Latest changes are not ready for recovery yet.${previous}`
           : `${previous.trim()} Only available in this browser profile and app location. Clearing browser data can remove it. Use Save to download an editable backup.`.trim();
     for (const id of ['view-recovery-retry', 'recovery-retry']) {
-      document.getElementById(id).hidden = state !== 'error' || !!this.recoveryConflict;
+      document.getElementById(id).hidden = !['error', 'cancelled'].includes(state) || !!this.recoveryConflict;
     }
     for (const id of ['view-recovery-takeover', 'recovery-takeover']) {
       document.getElementById(id).hidden = state !== 'error' || !this.recoveryConflict || !this.recoveryDocumentActive;
@@ -2968,11 +3089,17 @@ class KollageeApp {
 
   async loadState() {
     const epoch = this.recoveryEpoch;
+    const progress = this.beginImportProgress('Checking for a preserved collage');
+    const cancelled = new Promise(resolve => { progress.cancel = resolve; });
+    const cancelButton = document.getElementById('import-progress-cancel');
+    cancelButton.hidden = false;
+    cancelButton.focus();
     try {
       this.recovery = new RecoveryStore({
         onLost: error => this.reportRecoveryFailure(error),
       });
       const checkpoint = await this.recovery.read();
+      if (epoch !== this.recoveryEpoch) return;
       let project = checkpoint ? this.projectDocument(checkpoint.project) : null;
       if (!checkpoint && !this.recovery.hasHistory) {
         let legacy;
@@ -2991,9 +3118,23 @@ class KollageeApp {
         this.setRecoveryStatus(this.recoveryPending ? 'saving' : 'empty');
         return;
       }
-      const prepared = await this.prepareProject(project);
-      this.recoveryReadFailed = false;
+      this.updateImportProgress('Restoring preserved collage');
+      await this.yieldImport();
       if (epoch !== this.recoveryEpoch) return;
+      const result = await Promise.race([
+        this.prepareProject(project).then(prepared => ({ prepared })),
+        cancelled.then(() => ({ cancelled: true })),
+      ]);
+      if (result.cancelled) return;
+      if (epoch !== this.recoveryEpoch) return;
+      const prepared = result.prepared;
+      this.recoveryReadFailed = false;
+      this.updateImportProgress('Rendering preserved collage');
+      await this.yieldImport();
+      if (epoch !== this.recoveryEpoch) return;
+      progress.cancel = null;
+      cancelButton.hidden = true;
+      document.getElementById('import-progress-dialog').focus();
       this.restoringHistory = true;
       try {
         if (!this.collage) this.initializeEditor();
@@ -3015,8 +3156,11 @@ class KollageeApp {
       else this.setRecoveryStatus('preserved');
       this.showToast('Restored on this device', 'info');
     } catch (error) {
+      if (progress.cancelled) return;
       this.recoveryReadFailed = true;
       this.reportRecoveryFailure(error);
+    } finally {
+      this.endImportProgress(progress, false);
     }
   }
 

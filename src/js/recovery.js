@@ -74,6 +74,7 @@ class RecoveryStore {
           return;
         }
         result = structuredClone(checkpoint);
+        const imagesBySource = new Map();
         for (const image of result.project.collage.images) {
           if (!image || typeof image.sourceId !== 'string') {
             failure = new Error('The local copy contains an invalid source reference.');
@@ -81,6 +82,10 @@ class RecoveryStore {
             return;
           }
           const sourceId = image.sourceId;
+          if (!imagesBySource.has(sourceId)) imagesBySource.set(sourceId, []);
+          imagesBySource.get(sourceId).push(image);
+        }
+        for (const [sourceId, images] of imagesBySource) {
           const source = tx.objectStore('sources').get(sourceId);
           source.onsuccess = () => {
             if (typeof source.result !== 'string') {
@@ -88,9 +93,11 @@ class RecoveryStore {
               tx.abort();
               return;
             }
-            image.src = source.result;
-            delete image.sourceId;
-            sourceMap.set(image.src, sourceId);
+            for (const image of images) {
+              image.src = source.result;
+              delete image.sourceId;
+            }
+            sourceMap.set(source.result, sourceId);
           };
         }
       };
