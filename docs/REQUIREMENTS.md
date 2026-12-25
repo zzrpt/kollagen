@@ -251,8 +251,8 @@ Where an older statement in this document conflicts with this table, the table a
 | Layout | Random, Generate again, Reset to grid; flat color cards | Shuffle, Shuffle again, Reset; thumbnails use the current photos; opens after a multi-image import | R-09 |
 | Pattern | Flips beside mirroring; odd-segment note in the pane | Flips under Source; the note is a tooltip, because changing text resized the tray while dragging; one reset position for all tabs | R-10 |
 | Save | Side pane with a small preview | Dialog with a large preview; resolution and filename under Options | R-06 |
-| View | Zoom, Guides, Appearance | Light/Dark, Show grid, Shortcuts and gestures, Automatic recovery. Zoom stays beside the canvas only | R-03, R-07 |
-| Shortcuts | Desktop-only header button | Opened from View on all devices, or with `?`; includes touch gestures | R-01, R-07 |
+| View | Zoom, Guides, Appearance | Light/Dark, Show grid, Snap to grid, Help, Automatic recovery. Zoom stays beside the canvas only | R-03, R-07 |
+| Help | Desktop-only shortcuts button | Centered dialog from View or `?`; mode-aware Quick guide with tool links, plus Shortcuts & gestures | R-01, R-07 |
 | Motion | None on the canvas | Photos move on layout changes, swaps, undo and redo; respects reduced motion | R-01, R-11 |
 | Start page | Eight layout groups, separate drop area | One Open action, page-wide drop, animated sample artwork, one image count at a time | R-05, R-10 |
 
@@ -618,7 +618,7 @@ view scales. Neither format includes crop/grid/separator/selection overlays.
   Dark mode off means Light; on means Dark. There is no
   System option or ongoing OS synchronization. Light is the initial default;
   existing System preferences resolve once to the OS appearance and persist as an
-  explicit Light/Dark choice. Landing uses the same appearance switch.
+  explicit Light/Dark choice. The main page and editor share the View menu, including its appearance switch.
 - Adjust & transform uses two mutually exclusive **Transform** and **Color**
   tabs on desktop and compact screens, sharing the inspector segmented styling.
   Transform contains zoom, rotation, quarter-turns, and flips.

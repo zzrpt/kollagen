@@ -49,6 +49,7 @@ class KollageeApp {
     // Set initial theme based on system preference
     this.initTheme();
     this.initGridPreference();
+    this.initSnapPreference();
     
     // Setup event listeners
     this.setupEventListeners();
@@ -107,13 +108,10 @@ class KollageeApp {
   }
 
   /**
-   * Keep the landing and editor appearance switches synchronized.
+   * Synchronize the shared View appearance switch.
    */
   updateAppearanceControls() {
-    for (const id of ['landing-appearance', 'view-appearance']) {
-      const input = document.getElementById(id);
-      if (input) input.checked = this.currentTheme === 'dark';
-    }
+    document.getElementById('view-appearance').checked = this.currentTheme === 'dark';
   }
 
   initGridPreference() {
@@ -145,18 +143,45 @@ class KollageeApp {
     }
   }
 
+  initSnapPreference() {
+    let saved = null;
+    try {
+      saved = localStorage.getItem('snap-to-grid');
+    } catch (error) {
+      this.reportStorageUnavailable(error);
+    }
+    if (saved !== null && saved !== 'true' && saved !== 'false') {
+      console.warn('Invalid saved snapping preference:', saved);
+    }
+    this.setSnapToGrid(saved !== 'false', false);
+  }
+
+  setSnapToGrid(enabled, persist = true) {
+    this.snapToGrid = enabled;
+    document.getElementById('snap-to-grid').checked = enabled;
+    if (this.collage) this.collage.snapToGrid = enabled;
+    if (persist) {
+      try {
+        localStorage.setItem('snap-to-grid', String(enabled));
+      } catch (error) {
+        this.reportStorageUnavailable(error);
+      }
+    }
+  }
+
   isCompactViewport() {
     return window.innerWidth <= 768 || window.innerHeight <= 500 ||
       (window.matchMedia('(pointer: coarse)').matches && window.innerHeight <= 600);
   }
 
-  toggleView() {
+  toggleView(trigger = document.getElementById('view-btn')) {
     if (!document.getElementById('view-panel').hidden) {
       this.closeView();
       return;
     }
+    this.viewTrigger = trigger;
     document.getElementById('view-panel').hidden = false;
-    document.getElementById('view-btn').setAttribute('aria-expanded', 'true');
+    trigger.setAttribute('aria-expanded', 'true');
     document.getElementById('view-close').focus();
   }
 
@@ -164,8 +189,10 @@ class KollageeApp {
     const panel = document.getElementById('view-panel');
     if (panel.hidden) return;
     panel.hidden = true;
-    document.getElementById('view-btn').setAttribute('aria-expanded', 'false');
-    if (restoreFocus) document.getElementById('view-btn').focus();
+    const trigger = this.viewTrigger || document.getElementById('view-btn');
+    trigger.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) trigger.focus();
+    this.viewTrigger = null;
   }
 
   /**
@@ -188,11 +215,13 @@ class KollageeApp {
       }, true);
     }
     document.getElementById('source-framing-hint-dismiss')?.addEventListener('click', () => this.dismissSourceFramingHint());
-    for (const id of ['landing-appearance', 'view-appearance']) {
-      document.getElementById(id)?.addEventListener('change', event => this.setTheme(event.target.checked ? 'dark' : 'light'));
+    document.getElementById('view-appearance')?.addEventListener('change', event => this.setTheme(event.target.checked ? 'dark' : 'light'));
+    for (const id of ['landing-view-btn', 'view-btn']) {
+      const trigger = document.getElementById(id);
+      trigger?.addEventListener('click', () => this.toggleView(trigger));
     }
     document.getElementById('show-grid')?.addEventListener('change', event => this.setShowGrid(event.target.checked));
-    document.getElementById('view-btn')?.addEventListener('click', () => this.toggleView());
+    document.getElementById('snap-to-grid')?.addEventListener('change', event => this.setSnapToGrid(event.target.checked));
     document.getElementById('view-close')?.addEventListener('click', () => this.closeView());
     document.getElementById('recovery-open')?.addEventListener('click', () => this.openFiles());
     document.getElementById('recovery-retry')?.addEventListener('click', () => this.retryRecovery());
@@ -227,7 +256,7 @@ class KollageeApp {
     const dismissViewOutside = event => {
       const panel = document.getElementById('view-panel');
       if (!panel.hidden && !panel.contains(event.target) &&
-          !document.getElementById('view-btn').contains(event.target)) {
+          !['landing-view-btn', 'view-btn'].some(id => document.getElementById(id).contains(event.target))) {
         this.closeView();
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -304,6 +333,19 @@ class KollageeApp {
     document.getElementById('shortcuts-close')?.addEventListener('click', () => this.closeShortcutsModal());
     document.getElementById('shortcuts-modal')?.addEventListener('click', event => {
       if (event.target.id === 'shortcuts-modal') this.closeShortcutsModal();
+      const tab = event.target.closest('[data-help-tab]');
+      if (tab) this.selectHelpTab(tab.dataset.helpTab);
+      const action = event.target.closest('[data-help-action]');
+      if (action) this.navigateHelp(action.dataset.helpAction);
+    });
+    document.getElementById('shortcuts-modal')?.addEventListener('keydown', event => {
+      const tab = event.target.closest('[data-help-tab]');
+      if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const name = event.key === 'Home' ? 'guide' : event.key === 'End' ? 'reference'
+        : tab.dataset.helpTab === 'guide' ? 'reference' : 'guide';
+      this.selectHelpTab(name);
+      document.getElementById(`help-tab-${name}`).focus();
     });
     if (navigator.platform.toUpperCase().includes('MAC')) {
       document.querySelectorAll('[data-mod-key]').forEach(key => { key.textContent = '⌘'; });
@@ -1259,7 +1301,7 @@ class KollageeApp {
 
   trapDialogFocus(event, selector) {
     const panel = document.querySelector(selector);
-    const controls = [...panel.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled])')]
+    const controls = [...panel.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), summary')]
       .filter(control => control.getClientRects().length);
     if (!controls.length) {
       event.preventDefault();
@@ -1530,21 +1572,103 @@ class KollageeApp {
   }
 
   /**
-   * Show shortcuts modal
+   * Show the quick guide and shortcut reference without interrupting active edits.
    */
   showShortcutsModal() {
     const modal = document.getElementById('shortcuts-modal');
     if (!modal || modal.getAttribute('aria-hidden') === 'false') return;
     this.closeView();
     this.shortcutsFocus = document.activeElement;
+    const pattern = this.collage?.mode === 'kaleidoscope';
+    document.getElementById('help-mode').textContent = pattern ? 'Kaleidoscope' : 'Collage';
+    document.getElementById('help-collage-guide').hidden = pattern;
+    document.getElementById('help-pattern-guide').hidden = !pattern;
+    const selected = this.collage?.images[this.collage.selectedImageIndex];
+    for (const id of ['help-crop', 'help-adjust']) document.getElementById(id).disabled = !selected;
+    for (const id of ['help-source', 'help-color']) document.getElementById(id).disabled = !this.collage?.images.length;
+    this.selectHelpTab('guide');
     modal.setAttribute('aria-hidden', 'false');
     document.getElementById('shortcuts-close')?.focus();
   }
 
-  closeShortcutsModal() {
+  closeShortcutsModal(restoreFocus = true) {
     document.getElementById('shortcuts-modal')?.setAttribute('aria-hidden', 'true');
-    this.shortcutsFocus?.focus();
+    if (restoreFocus) this.shortcutsFocus?.focus();
     this.shortcutsFocus = null;
+  }
+
+  selectHelpTab(name) {
+    for (const tab of ['guide', 'reference']) {
+      const selected = tab === name;
+      const button = document.getElementById(`help-tab-${tab}`);
+      button.setAttribute('aria-selected', String(selected));
+      button.tabIndex = selected ? 0 : -1;
+      document.getElementById(`help-${tab}`).hidden = !selected;
+    }
+    document.querySelector('#shortcuts-modal .help-body').scrollTop = 0;
+  }
+
+  navigateHelp(action) {
+    const actions = ['add', 'layout', 'size', 'spacing', 'shape', 'crop', 'adjust', 'source', 'color', 'save-image', 'save-project', 'view'];
+    if (!actions.includes(action)) {
+      console.warn('Unknown help destination:', action);
+      this.showToast('That help destination is unavailable.', 'warning');
+      return;
+    }
+    const selected = this.collage?.selectedImageIndex;
+    if (['crop', 'adjust'].includes(action) && !this.collage?.images[selected]) {
+      this.showToast('Select a photo to open its editing tools.', 'info');
+      return;
+    }
+    if (['source', 'color'].includes(action) && !this.collage?.images.length) {
+      this.showToast('Open a source photo first.', 'info');
+      return;
+    }
+    if (action !== 'view' && !this.commitActiveEdit()) return;
+    this.closeShortcutsModal(false);
+    if (this.currentView !== 'editor' && !['view', 'add'].includes(action)) this.goToEditor('help');
+    let target;
+    if (action === 'view') {
+      this.toggleView(document.getElementById(this.currentView === 'landing' ? 'landing-view-btn' : 'view-btn'));
+      target = document.getElementById('view-panel');
+    } else if (action === 'add') {
+      this.openFiles();
+      target = document.querySelector('.dock-button[data-action="open"]');
+    } else if (['size', 'spacing', 'shape'].includes(action)) {
+      this.toggleSettings(action);
+      target = document.getElementById({ size: 'canvas-preset', spacing: 'border-width', shape: 'outer-roundness' }[action]);
+      target.focus({ preventScroll: true });
+    } else if (['layout', 'source', 'color'].includes(action)) {
+      this.showArrangementPane();
+      if (this.collage.mode === 'kaleidoscope') {
+        this.patternControls.selectTab(action === 'layout' ? 'symmetry' : action, true);
+      }
+      target = document.getElementById('arrangement-panel');
+    } else if (action === 'crop') {
+      this.startCrop(selected);
+      target = document.getElementById('crop-panel');
+      document.getElementById('crop-done').focus({ preventScroll: true });
+    } else if (action === 'adjust') {
+      this.showAdjustmentPanel(selected);
+      this.selectAdjustmentTab('color', true);
+      target = document.getElementById('adjustment-panel');
+    } else {
+      this.showSavePane(action === 'save-project' ? 'project' : 'jpeg');
+      target = document.getElementById('export-modal');
+    }
+    this.highlightHelpTarget(target);
+  }
+
+  highlightHelpTarget(target) {
+    clearTimeout(this.helpHighlightTimer);
+    this.helpHighlightTarget?.classList.remove('help-target');
+    this.helpHighlightTarget = target;
+    if (!target) return;
+    target.classList.add('help-target');
+    this.helpHighlightTimer = setTimeout(() => {
+      target.classList.remove('help-target');
+      if (this.helpHighlightTarget === target) this.helpHighlightTarget = null;
+    }, 1400);
   }
 
   /**
@@ -1969,6 +2093,7 @@ class KollageeApp {
     this.initializingEditor = true;
     this.collage = new CollageCanvas(canvasElement);
     this.collage.showGrid = this.showGrid;
+    this.collage.snapToGrid = this.snapToGrid;
     this.glide = new LayoutGlide(this.collage);
     this.collage.animate = change => this.glide.run(change);
     this.collage.onCropRequest = index => this.startCrop(index);
@@ -3214,8 +3339,8 @@ class KollageeApp {
     this.recoveryAction = action;
     this.recoveryFocus = document.activeElement;
     if (!document.getElementById('view-panel').hidden) {
+      this.recoveryFocus = this.viewTrigger || document.getElementById('view-btn');
       this.closeView(false);
-      this.recoveryFocus = document.getElementById('view-btn');
     }
     const forget = action === 'forget';
     document.getElementById('recovery-confirm-title').textContent = forget ? 'Forget local copy?' : 'Take over local recovery?';

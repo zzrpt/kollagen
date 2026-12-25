@@ -32,7 +32,7 @@ The foundation files still contain some rules that no longer apply. They are ove
 | Photo tools (`.photo-tools`) | Toolbar placed outside the selected photo when space allows |
 | Slider row | Label, value and reset above a track filled from its origin. The reset icon is hidden at the default value |
 | Shape and action buttons | Equal width, `--ink-wash` fill, `--ink` when pressed |
-| Dialogs | `.dialog-header`, large radius and `--scrim`. Used by View, Shortcuts, Save and confirmations |
+| Dialogs | `.dialog-header`, large radius and `--scrim`. Used by View, Help, Save and confirmations |
 
 Never add or remove text inside an open tray while a slider moves. It changes the tray's height, which resizes the artwork on every step. Put such notes in a tooltip or float them above the tray, as `.canvas-control-note` does.
 

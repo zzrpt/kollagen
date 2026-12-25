@@ -106,6 +106,24 @@ test('canvas-edge junctions snap to sixteenth-grid lines without leaving the edg
   assert.ok(editor.selected.hubs.some(point => Math.abs(point.x - 0.5625) < 1e-8 && point.y === 0));
 });
 
+test('turning snapping off allows precise junction movement and hides snap guides', () => {
+  const faces = [
+    rect(0, 0, 0.5, 0.5), rect(0.5, 0, 0.5, 0.5),
+    rect(0, 0.5, 0.5, 0.5), rect(0.5, 0.5, 0.5, 0.5),
+  ].map((points, owner) => ({ points, owner }));
+  const editor = editorFor(faces, { x: 0.5, y: 0.5 });
+  editor.collage.snapToGrid = false;
+  editor.applyDrag(23, -22);
+  assert.ok(editor.selected.hubs.some(point =>
+    Math.abs(point.x - 0.5575) < 1e-8 && Math.abs(point.y - 0.445) < 1e-8));
+  assert.equal(editor.guide.hidden, true);
+  editor.collage.snapToGrid = true;
+  editor.applyDrag(23, -22);
+  assert.ok(editor.selected.hubs.some(point =>
+    Math.abs(point.x - 0.5625) < 1e-8 && Math.abs(point.y - 0.4375) < 1e-8));
+  assert.equal(editor.guide.hidden, false);
+});
+
 test('junction movement clamps before concavity and can be reversed', () => {
   const grid = [
     rect(0, 0, 0.5, 0.5), rect(0.5, 0, 0.5, 0.5),

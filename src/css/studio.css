@@ -1626,29 +1626,288 @@ body:not([data-mode="kaleidoscope"]) .tray #pattern-reset-actions,
   border: 0;
 }
 
+.shortcuts-modal {
+  align-items: center;
+  justify-content: center;
+}
+
 .shortcuts-modal .modal-content {
-  width: min(760px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  width: min(700px, calc(100vw - 24px));
   max-width: none;
   max-height: calc(100dvh - 24px);
-  padding: 24px 28px 28px;
+  margin: 0;
+  padding: 24px;
+  overflow: hidden;
 }
 
 .shortcuts-modal .dialog-header {
-  margin-bottom: 12px;
+  flex: none;
+  margin-bottom: 16px;
 }
 
 .shortcuts-modal .dialog-header h2 {
-  font-size: 2rem;
+  font-size: 1.5rem;
+}
+
+.help-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.help-mode {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--ink-wash);
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+}
+
+.help-tabs {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  margin-bottom: 20px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--ink-wash);
+}
+
+.help-tabs button {
+  flex: 1;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+
+.help-tabs button[aria-selected="true"] {
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 1px 4px var(--ink-line);
+}
+
+.help-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+#shortcuts-modal [hidden] {
+  display: none;
+}
+
+.help-intro {
+  margin-bottom: 20px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--ink-line);
+}
+
+.help-intro > p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.help-explanation {
+  min-width: 0;
+}
+
+.help-explanation[open] {
+  flex-basis: 100%;
+}
+
+.help-explanation summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 0;
+  border-radius: 4px;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  list-style: none;
+  cursor: pointer;
+}
+
+.help-explanation summary::-webkit-details-marker {
+  display: none;
+}
+
+.help-explanation summary::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.help-explanation[open] > summary::after {
+  transform: rotate(225deg);
+}
+
+.help-explanation summary:hover,
+.help-explanation[open] > summary {
+  color: var(--ink);
+}
+
+.shortcuts-modal summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.help-explanation-body {
+  margin: 4px 0 8px;
+  padding-left: 10px;
+  border-left: 2px solid var(--ink-line);
+}
+
+.help-explanation-body ul {
+  margin: 0;
+  padding: 0 0 0 14px;
+  list-style: disc;
+}
+
+.help-explanation-body li {
+  margin: 0 0 8px;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  line-height: 1.55;
+}
+
+.help-explanation-body li:last-child {
+  margin-bottom: 0;
+}
+
+.help-explanation-body strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.help-journey {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.help-journey > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+}
+
+.help-step {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--ink-wash);
+  color: var(--ink-soft);
+  font-size: 0.6875rem;
+}
+
+.help-journey h3 {
+  margin: 3px 0 6px;
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+
+.help-journey p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.help-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin-top: 6px;
+}
+
+.help-links button,
+.help-footer button,
+.help-explanation summary {
+  min-height: 36px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.help-links button:hover:not(:disabled),
+.help-footer button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.help-links button:disabled {
+  color: var(--ink-soft);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.help-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ink-line);
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.help-footer button {
+  flex: none;
+}
+
+.help-target {
+  outline: 2px solid transparent;
+  outline-offset: 4px;
+  animation: help-target-glow 1400ms ease-out;
+}
+
+@keyframes help-target-glow {
+  from, 40% { outline-color: var(--focus); }
+  to { outline-color: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .help-target {
+    animation: none;
+    outline-color: var(--focus);
+  }
 }
 
 .shortcut-columns {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0 56px;
+  gap: 0 32px;
 }
 
 .shortcut-group + .shortcut-group {
-  margin-top: 24px;
+  margin-top: 16px;
 }
 
 .shortcut-group h3 {
@@ -1670,11 +1929,11 @@ body:not([data-mode="kaleidoscope"]) .tray #pattern-reset-actions,
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 40px;
+  min-height: 36px;
   margin: 0;
   color: var(--ink);
-  font-family: var(--font-display);
-  font-size: 1.0625rem;
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
 }
 
 body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
@@ -1711,7 +1970,17 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
 
 @media (max-width: 640px) {
   .shortcuts-modal .modal-content {
-    padding: 16px 20px 20px;
+    padding: 16px;
+  }
+
+  .help-journey {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .help-links button,
+  .help-footer button {
+    min-height: 44px;
   }
 
   .shortcut-columns {
@@ -1730,6 +1999,14 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
 
   .shortcut-group.touch-group {
     order: -1;
+  }
+}
+
+@media (max-width: 380px) {
+  .help-footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
   }
 }
 

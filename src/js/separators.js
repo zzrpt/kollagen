@@ -318,7 +318,7 @@ class SeparatorEditor {
       Math.hypot((b.x - movement.x) * this.drag.rect.width, (b.y - movement.y) * this.drag.rect.height));
   }
 
-  applyDrag(dx, dy, snapping = true) {
+  applyDrag(dx, dy, snapping = this.collage.snapToGrid !== false) {
     const drag = this.drag;
     const { edge, rect, hub } = drag;
     const vertical = Math.abs((edge.b.y - edge.a.y) * rect.height) >= Math.abs((edge.b.x - edge.a.x) * rect.width);

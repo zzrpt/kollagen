@@ -20,13 +20,7 @@
         <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 2h8v20H2zM13 2h9v8h-9zM13 13h9v9h-9z"/></svg>
         <span>Kollageen</span>
       </div>
-      <label class="appearance-control theme-switch" for="landing-appearance">
-        <input type="checkbox" id="landing-appearance" role="switch" aria-label="Dark mode" title="Switch between light and dark appearance">
-        <span class="theme-switch-track" aria-hidden="true">
-          <svg class="theme-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
-          <svg class="theme-moon" viewBox="0 0 24 24"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/></svg>
-        </span>
-      </label>
+      <button class="icon-button" id="landing-view-btn" type="button" aria-label="View" title="Appearance, grid, help and recovery" aria-expanded="false" aria-controls="view-panel" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
     </header>
 
     <main class="landing-main">
@@ -87,7 +81,7 @@
       <nav class="studio-actions" aria-label="Collage actions">
         <button class="header-action icon-button" type="button" data-action="undo" aria-label="Undo" title="Undo (Ctrl/Cmd+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5"/><path d="M4 10h9a7 7 0 0 1 7 7"/></svg></button>
         <button class="header-action icon-button" type="button" data-action="redo" aria-label="Redo" title="Redo (Ctrl/Cmd+Shift+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 5 5-5 5"/><path d="M20 10h-9a7 7 0 0 0-7 7"/></svg></button>
-        <button class="icon-button" id="view-btn" type="button" aria-label="View" title="Workspace zoom, guides and appearance" aria-expanded="false" aria-controls="view-panel" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        <button class="icon-button" id="view-btn" type="button" aria-label="View" title="Appearance, grid, help and recovery" aria-expanded="false" aria-controls="view-panel" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
         <button class="header-action studio-save" type="button" data-action="save" title="Download an editable project or PNG/JPEG image">Save</button>
       </nav>
     </header>
@@ -508,11 +502,14 @@
         <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/></svg>Dark</span>
       </span>
     </label>
-    <label class="grid-toggle view-row" for="show-grid" title="Show the editor-only grid. Separator snapping stays enabled.">
+    <label class="grid-toggle view-row" for="show-grid" title="Show the editor-only grid without changing snapping">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M9.2 3.5v17M14.8 3.5v17M3.5 9.2h17M3.5 14.8h17"/></svg><span>Show grid</span><input type="checkbox" id="show-grid" role="switch"><span class="switch-track" aria-hidden="true"></span>
     </label>
-    <button class="view-row" id="view-shortcuts" type="button" title="Keyboard shortcuts and touch gestures" aria-haspopup="dialog">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"/></svg><span>Shortcuts and gestures</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 7 5 5-5 5"/></svg>
+    <label class="grid-toggle view-row" for="snap-to-grid" title="Snap layout dividers and junctions to the composition grid, even when the grid is hidden">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h5M4 4v5M20 4h-5M20 4v5M4 20h5M4 20v-5M20 20h-5M20 20v-5"/><path d="M12 8v8M8 12h8"/></svg><span>Snap to grid</span><input type="checkbox" id="snap-to-grid" role="switch" checked><span class="switch-track" aria-hidden="true"></span>
+    </label>
+    <button class="view-row" id="view-shortcuts" type="button" title="Quick guide, shortcuts and touch gestures" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.5-2.5 2-2.5 3.5m0 3h.01"/></svg><span>Help</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 7 5 5-5 5"/></svg>
     </button>
     <details class="recovery-details">
       <summary class="view-row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10a9 9 0 1 1 1.7 7.5M3.5 4.5V10H9M12 8v4.5l3 1.8"/></svg><span>Automatic recovery</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
@@ -627,10 +624,98 @@
     </div>
   </div>
 
-  <!-- Keyboard Shortcuts Help Modal -->
+  <!-- Help -->
   <div class="modal shortcuts-modal" id="shortcuts-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
     <div class="modal-content">
-      <header class="dialog-header"><h2 id="shortcuts-title">Shortcuts</h2><button class="icon-button" id="shortcuts-close" type="button" aria-label="Close shortcuts" title="Close shortcuts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
+      <header class="dialog-header"><div class="help-heading"><h2 id="shortcuts-title">Help</h2><span id="help-mode" class="help-mode">Collage</span></div><button class="icon-button" id="shortcuts-close" type="button" aria-label="Close Help" title="Close Help"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
+      <div class="help-tabs" role="tablist" aria-label="Help topics">
+        <button id="help-tab-guide" type="button" role="tab" data-help-tab="guide" aria-controls="help-guide" aria-selected="true" title="A quick guide from opening photos to saving">Quick guide</button>
+        <button id="help-tab-reference" type="button" role="tab" data-help-tab="reference" aria-controls="help-reference" aria-selected="false" tabindex="-1" title="Keyboard shortcuts and touch gestures">Shortcuts &amp; gestures</button>
+      </div>
+      <div class="help-body">
+      <div id="help-guide" role="tabpanel" aria-labelledby="help-tab-guide">
+        <div class="help-intro">
+          <p>Combine photos into a collage, or turn one photo into a mirrored kaleidoscope.</p>
+          <details class="help-explanation help-about">
+            <summary>About the app</summary>
+            <div class="help-explanation-body"><ul>
+              <li><strong>Collage:</strong> several photos in one composition. Choose a layout, crop each photo, and style the spacing and outline.</li>
+              <li><strong>Kaleidoscope:</strong> a repeating, mirrored pattern made from one photo. Explore symmetry, twirl, color and source framing.</li>
+              <li><strong>Your options:</strong> start with photos or a template. Import choices let you add to an existing collage or start a new artwork. Editing stays in your browser.</li>
+            </ul></div>
+          </details>
+        </div>
+        <ol id="help-collage-guide" class="help-journey">
+          <li><span class="help-step" aria-hidden="true">01</span><div><h3>Add your photos</h3><p>Open photos, paste them, or drop them anywhere.</p><div class="help-links">
+            <button type="button" data-help-action="add" title="Close Help and open the image picker">Add photos <span aria-hidden="true">→</span></button>
+            <details class="help-explanation" name="help-stages"><summary aria-label="Explain adding photos">Explain</summary><div class="help-explanation-body"><ul>
+              <li><strong>Open:</strong> use Add to pick photos, drag files onto the editor, or paste copied images.</li>
+              <li><strong>Keep working:</strong> choose Add to current Collage. Existing photos and edits stay; empty sections fill first.</li>
+              <li><strong>Start fresh:</strong> choose Create new Collage. This replaces your work, so save a project first if you want to keep it.</li>
+            </ul></div></details>
+          </div></div></li>
+          <li><span class="help-step" aria-hidden="true">02</span><div><h3>Build the composition</h3><p>Choose a layout or Shuffle. Drag dividers to refine it.</p><div class="help-links">
+            <button type="button" data-help-action="layout" title="Close Help and open Layout">Layout <span aria-hidden="true">→</span></button><button type="button" data-help-action="size" title="Close Help and open canvas size">Size <span aria-hidden="true">→</span></button>
+            <details class="help-explanation" name="help-stages"><summary aria-label="Explain composing a collage">Explain</summary><div class="help-explanation-body"><ul>
+              <li><strong>Arrange:</strong> open Layout for presets or Shuffle. Turn on Style to also vary equal border and gap widths, outline and corners.</li>
+              <li><strong>Refine:</strong> hover or tap a divider, then drag its handles. View → Snap to grid controls alignment.</li>
+              <li><strong>Frame:</strong> Size changes proportions; Shape changes the outer outline and photo corners.</li>
+            </ul></div></details>
+          </div></div></li>
+          <li><span class="help-step" aria-hidden="true">03</span><div><h3>Make it yours</h3><p>Select a photo to crop or adjust it. Drag photos to swap.</p><div class="help-links">
+            <button id="help-crop" type="button" data-help-action="crop" title="Select a photo, then open Crop">Crop <span aria-hidden="true">→</span></button><button id="help-adjust" type="button" data-help-action="adjust" title="Select a photo, then open its adjustments">Adjust <span aria-hidden="true">→</span></button><button type="button" data-help-action="spacing" title="Close Help and open border and gap controls">Spacing <span aria-hidden="true">→</span></button>
+            <details class="help-explanation" name="help-stages"><summary aria-label="Explain editing photos">Explain</summary><div class="help-explanation-body"><ul>
+              <li><strong>Crop:</strong> double-click or double-tap a photo, or select it and use Crop. Drag to reposition, scroll or pinch to zoom; Done keeps the crop.</li>
+              <li><strong>Adjust:</strong> select a photo and use Adjust for color, filters, rotation and flips. Spacing controls borders and gaps.</li>
+              <li><strong>Swap:</strong> drag one photo onto another. On touch, hold before dragging. Undo reverses edits.</li>
+            </ul></div></details>
+          </div></div></li>
+          <li><span class="help-step" aria-hidden="true">04</span><div><h3>Save &amp; keep editing</h3><p>Download an image to share, or a project to edit later.</p><div class="help-links">
+            <button type="button" data-help-action="save-image" title="Close Help and open image download options">Save image <span aria-hidden="true">→</span></button><button type="button" data-help-action="save-project" title="Close Help and open editable project download options">Save project <span aria-hidden="true">→</span></button>
+            <details class="help-explanation" name="help-stages"><summary aria-label="Explain saving a collage">Explain</summary><div class="help-explanation-body"><ul>
+              <li><strong>Share:</strong> open Save, choose JPG or PNG, then Download. PNG can keep transparency; JPG uses a solid background.</li>
+              <li><strong>Edit later:</strong> choose Project to save a .kollageen file with photos and edits. Open or drop that file to resume.</li>
+              <li><strong>Recovery:</strong> the browser keeps a local copy, but it is not a downloaded backup. Check View → Automatic recovery.</li>
+            </ul></div></details>
+          </div></div></li>
+        </ol>
+        <ol id="help-pattern-guide" class="help-journey" hidden>
+          <li><span class="help-step" aria-hidden="true">01</span><div><h3>Choose your source</h3><p>One photo becomes the source for the whole pattern.</p><div class="help-links">
+            <button type="button" data-help-action="add" title="Close Help and open the source image picker">Open photo <span aria-hidden="true">→</span></button>
+            <details class="help-explanation" name="help-stages"><summary aria-label="Explain choosing a kaleidoscope source">Explain</summary><div class="help-explanation-body"><ul>
+              <li><strong>Start:</strong> open, drop or paste a photo, then choose Create new Kaleidoscope. If you select several, only the first becomes the source.</li>
+              <li><strong>Replace:</strong> in a Kaleidoscope, choose Replace current Kaleidoscope source to keep the pattern and settings. Undo restores the previous source.</li>
+              <li><strong>Switch modes:</strong> Create new Collage starts a separate composition and replaces the current artwork; save a project first to keep it.</li>
+            </ul></div></details>
+          </div></div></li>
+          <li><span class="help-step" aria-hidden="true">02</span><div><h3>Find your pattern</h3><p>Try symmetry and twirl, or press R to Shuffle.</p><div class="help-links">
+            <button type="button" data-help-action="layout" title="Close Help and open pattern symmetry">Pattern <span aria-hidden="true">→</span></button><button type="button" data-help-action="size" title="Close Help and open canvas size">Size <span aria-hidden="true">→</span></button>
+            <details class="help-explanation" name="help-stages"><summary aria-label="Explain building a kaleidoscope pattern">Explain</summary><div class="help-explanation-body"><ul>
+              <li><strong>Symmetry:</strong> open Pattern to change segments, rotation and mirroring.</li>
+              <li><strong>Twirl:</strong> use the Twirl tab to bend, shift and shrink the repeating pattern.</li>
+              <li><strong>Explore:</strong> Shuffle or R tries a new combination. Undo returns to the previous result; Size sets the canvas proportions.</li>
+            </ul></div></details>
+          </div></div></li>
+          <li><span class="help-step" aria-hidden="true">03</span><div><h3>Refine the details</h3><p>Drag the artwork to frame the source. Add color or a look.</p><div class="help-links">
+            <button id="help-source" type="button" data-help-action="source" title="Close Help and open source framing">Source <span aria-hidden="true">→</span></button><button id="help-color" type="button" data-help-action="color" title="Close Help and open source color">Color <span aria-hidden="true">→</span></button><button type="button" data-help-action="shape" title="Close Help and open outline and corner controls">Shape <span aria-hidden="true">→</span></button>
+            <details class="help-explanation" name="help-stages"><summary aria-label="Explain refining a kaleidoscope">Explain</summary><div class="help-explanation-body"><ul>
+              <li><strong>Frame:</strong> in Edit mode, drag on the artwork to move the source, scroll or pinch to zoom, and twist to rotate. Source has precise controls.</li>
+              <li><strong>Finish:</strong> Color and Filter change the source's look; Shape changes the outer outline and corners.</li>
+              <li><strong>Navigate:</strong> switch to View mode to pan and zoom the canvas without changing the source.</li>
+            </ul></div></details>
+          </div></div></li>
+          <li><span class="help-step" aria-hidden="true">04</span><div><h3>Save &amp; keep exploring</h3><p>Share an image, or save a project with its source and edits.</p><div class="help-links">
+            <button type="button" data-help-action="save-image" title="Close Help and open image download options">Save image <span aria-hidden="true">→</span></button><button type="button" data-help-action="save-project" title="Close Help and open editable project download options">Save project <span aria-hidden="true">→</span></button>
+            <details class="help-explanation" name="help-stages"><summary aria-label="Explain saving a kaleidoscope">Explain</summary><div class="help-explanation-body"><ul>
+              <li><strong>Share:</strong> choose JPG or PNG in Save, then Download the finished pattern.</li>
+              <li><strong>Edit later:</strong> choose Project to keep the source, pattern and edits in a .kollageen file. Open or drop it to resume.</li>
+              <li><strong>Keep a backup:</strong> automatic recovery is browser-local. Download a project before replacing your artwork or clearing browser data.</li>
+            </ul></div></details>
+          </div></div></li>
+        </ol>
+        <div class="help-footer"><span>Your originals stay untouched.</span><button type="button" data-help-action="view" title="Close Help and open grid, snapping and recovery preferences">Grid &amp; recovery <span aria-hidden="true">→</span></button></div>
+      </div>
+      <div id="help-reference" role="tabpanel" aria-labelledby="help-tab-reference" hidden>
       <div class="shortcut-columns">
         <div>
         <section class="shortcut-group"><h3>Edit</h3><ul>
@@ -656,14 +741,18 @@
           <li><span>View mode</span><span class="keys"><kbd>V</kbd></span></li>
           <li><span>Immersive</span><span class="keys"><kbd>I</kbd></span></li>
           <li><span>Grid</span><span class="keys"><kbd>G</kbd></span></li>
-          <li><span>Shortcuts</span><span class="keys"><kbd>?</kbd></span></li>
+          <li><span>Help</span><span class="keys"><kbd>?</kbd></span></li>
         </ul></section>
         <section class="shortcut-group touch-group"><h3>Touch</h3><ul>
           <li><span>Zoom</span><span class="gesture">Pinch</span></li>
+          <li class="collage-shortcut"><span>Crop photo</span><span class="gesture">Double-tap</span></li>
           <li class="collage-shortcut"><span>Swap photos</span><span class="gesture">Hold, then drag</span></li>
           <li class="collage-shortcut"><span>Undo</span><span class="gesture">Two-finger tap</span></li>
-          <li><span>Spacing or segments</span><span class="gesture">Three-finger drag</span></li>
+          <li class="collage-shortcut"><span>Spacing</span><span class="gesture">Three-finger drag</span></li>
+          <li class="pattern-shortcut"><span>Segments</span><span class="gesture">Three-finger drag</span></li>
         </ul></section>
+        </div>
+        </div>
         </div>
       </div>
     </div>

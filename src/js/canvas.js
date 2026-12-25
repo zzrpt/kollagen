@@ -381,6 +381,7 @@ class CollageCanvas {
     this.layout = null;
     this.settings = defaultCollageSettings();
     this.showGrid = false;
+    this.snapToGrid = true;
     this.projectVersion = 0;
     this.selectedImageIndex = null;
     

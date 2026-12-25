@@ -71,7 +71,7 @@ Merge combines neighboring sections with the selected image and discards those n
 | `Enter` | Focus the selected photo's tools |
 | `Esc` | Close controls or cancel an active crop/resize |
 
-**View → Shortcuts and gestures** shows this list in the app, with touch gestures.
+**View → Help → Shortcuts & gestures** shows this list in the app, with touch gestures. The Quick guide tab links to tools along the typical editing journey.
 
 `Shift` increases arrow-key movement for crop, separator, and resize controls where supported.
 

@@ -624,7 +624,7 @@ test('storage restrictions do not prevent editor initialization or theme changes
   const { app, element } = createApp({ blockStorage: true });
   assert.equal(app.currentTheme, 'light');
   assert.match(element('toast-container').lastChild.innerHTML, /Local storage is unavailable/);
-  element('landing-appearance').listeners.change({ target: { checked: true } });
+  element('view-appearance').listeners.change({ target: { checked: true } });
   assert.equal(app.currentTheme, 'dark');
   app.goToEditor('start-fresh');
   assert.equal(app.currentView, 'editor');
@@ -730,12 +730,22 @@ test('opening Spacing refreshes the border and gap color suggestions', () => {
   assert.doesNotMatch(element('color-swatches').innerHTML, /#123456/);
 });
 
-test('landing and View appearance switches stay synchronized', () => {
-  const { app, element } = createApp();
+test('the main page shares View controls and restores focus to its own button', () => {
+  const { app, element, document } = createApp();
+  element('landing-view-btn').click();
+  assert.equal(element('view-panel').hidden, false);
+  assert.equal(element('landing-view-btn').getAttribute('aria-expanded'), 'true');
   element('view-appearance').listeners.change({ target: { checked: true } });
   assert.equal(app.currentTheme, 'dark');
-  assert.equal(element('landing-appearance').checked, true);
-  element('landing-appearance').listeners.change({ target: { checked: false } });
+  app.showShortcutsModal();
+  assert.equal(element('view-panel').hidden, true);
+  app.closeShortcutsModal();
+  assert.equal(document.activeElement, element('landing-view-btn'));
+  element('landing-view-btn').click();
+  element('view-close').click();
+  assert.equal(element('landing-view-btn').getAttribute('aria-expanded'), 'false');
+  assert.equal(document.activeElement, element('landing-view-btn'));
+  element('view-appearance').listeners.change({ target: { checked: false } });
   assert.equal(app.currentTheme, 'light');
   assert.equal(element('view-appearance').checked, false);
 });
@@ -756,6 +766,29 @@ test('grid preference persists outside document history and survives unavailable
   denied.app.setShowGrid(true);
   assert.equal(denied.app.showGrid, true);
   assert.equal(denied.element('show-grid').checked, true);
+});
+
+test('snapping defaults on and persists independently of grid visibility and document edits', () => {
+  const fresh = createApp();
+  assert.equal(fresh.app.snapToGrid, true);
+  assert.equal(fresh.element('snap-to-grid').checked, true);
+  const { app, element, context } = createApp({ savedPreferences: { 'snap-to-grid': 'false', 'show-grid': 'true' } });
+  app.collage = { settings: { borderWidth: 15 }, render() { assert.fail('Snapping is not a document edit'); } };
+  app.recordHistoryChange = () => assert.fail('Snapping must not create history');
+  assert.equal(app.snapToGrid, false);
+  assert.equal(element('snap-to-grid').checked, false);
+  element('snap-to-grid').listeners.change({ target: { checked: true } });
+  assert.equal(app.collage.snapToGrid, true);
+  assert.equal(context.localStorage.getItem('snap-to-grid'), 'true');
+  assert.equal(app.showGrid, true);
+  assert.deepEqual(app.collage.settings, { borderWidth: 15 });
+  app.setSnapToGrid(false);
+  assert.equal(app.collage.snapToGrid, false);
+  assert.equal(context.localStorage.getItem('snap-to-grid'), 'false');
+  const denied = createApp({ blockStorage: true });
+  denied.app.setSnapToGrid(false);
+  assert.equal(denied.app.snapToGrid, false);
+  assert.equal(denied.element('snap-to-grid').checked, false);
 });
 
 test('View controls and Escape leave active Crop or Resize untouched', () => {
@@ -805,6 +838,121 @@ test('View light-dismiss consumes pointer and assistive clicks instead of acting
   assert.equal(element('view-panel').hidden, true);
   app.closeShortcutsModal();
   assert.equal(document.activeElement, element('view-btn'));
+});
+
+test('Help opens the mode-aware guide without finishing edits and supports keyboard tabs', () => {
+  const { app, element, document } = createApp();
+  app.collage = { mode: 'collage', images: [{}], selectedImageIndex: null };
+  app.transform = { active: true, finish() { assert.fail('Opening Help must not finish Crop'); } };
+  app.toggleView();
+  element('view-shortcuts').click();
+  assert.equal(element('view-panel').hidden, true);
+  assert.equal(element('shortcuts-modal').getAttribute('aria-hidden'), 'false');
+  assert.equal(element('help-guide').hidden, false);
+  assert.equal(element('help-reference').hidden, true);
+  assert.equal(element('help-crop').disabled, true);
+  assert.equal(document.activeElement, element('shortcuts-close'));
+  const tab = element('help-tab-guide');
+  tab.dataset.helpTab = 'guide';
+  const key = { key: 'ArrowRight', target: { closest: () => tab }, preventDefault() { this.prevented = true; } };
+  element('shortcuts-modal').listeners.keydown(key);
+  assert.equal(key.prevented, true);
+  assert.equal(element('help-reference').hidden, false);
+  assert.equal(element('help-tab-reference').getAttribute('aria-selected'), 'true');
+  assert.equal(document.activeElement, element('help-tab-reference'));
+  app.closeShortcutsModal();
+  assert.equal(document.activeElement, element('view-btn'));
+  app.collage.mode = 'kaleidoscope';
+  app.collage.selectedImageIndex = 0;
+  app.showShortcutsModal();
+  assert.equal(element('help-mode').textContent, 'Kaleidoscope');
+  assert.equal(element('help-collage-guide').hidden, true);
+  assert.equal(element('help-pattern-guide').hidden, false);
+  assert.equal(element('help-guide').hidden, false);
+  assert.equal(element('help-reference').hidden, true);
+  assert.equal(element('help-source').disabled, false);
+});
+
+test('Help links open the intended tools and highlight destinations without changing the document', () => {
+  const { app, element } = createApp();
+  app.currentView = 'editor';
+  app.collage = { mode: 'collage', images: [{ src: 'original' }], selectedImageIndex: 0, settings: { borderWidth: 15 } };
+  const before = JSON.stringify(app.collage);
+  const visits = [];
+  app.commitActiveEdit = () => true;
+  app.toggleSettings = name => visits.push(name);
+  app.showArrangementPane = () => visits.push('layout');
+  app.showSavePane = format => visits.push(format);
+  app.startCrop = index => visits.push(`crop-${index}`);
+  app.showAdjustmentPanel = index => visits.push(`adjust-${index}`);
+  app.selectAdjustmentTab = name => visits.push(name);
+  app.openFiles = () => visits.push('add');
+  for (const [action, target] of [
+    ['size', 'canvas-preset'], ['spacing', 'border-width'], ['shape', 'outer-roundness'],
+    ['layout', 'arrangement-panel'], ['crop', 'crop-panel'], ['adjust', 'adjustment-panel'],
+    ['save-image', 'export-modal'], ['save-project', 'export-modal'],
+  ]) {
+    app.showShortcutsModal();
+    app.navigateHelp(action);
+    assert.equal(element('shortcuts-modal').getAttribute('aria-hidden'), 'true');
+    assert.equal(element(target).classList.contains('help-target'), true);
+    assert.equal(JSON.stringify(app.collage), before);
+  }
+  app.showShortcutsModal();
+  app.navigateHelp('add');
+  assert.deepEqual(visits, ['size', 'spacing', 'shape', 'layout', 'crop-0', 'adjust-0', 'color', 'jpeg', 'project', 'add']);
+  app.collage.mode = 'kaleidoscope';
+  app.patternControls = { selectTab(name, focus) { visits.push(`${name}-${focus}`); } };
+  app.showShortcutsModal();
+  app.navigateHelp('source');
+  assert.equal(visits.at(-1), 'source-true');
+  app.showShortcutsModal();
+  app.navigateHelp('color');
+  assert.equal(visits.at(-1), 'color-true');
+  app.showShortcutsModal();
+  app.navigateHelp('view');
+  assert.equal(element('view-panel').hidden, false);
+});
+
+test('Help keeps its dialog open when a tool is unavailable or active edits cannot be committed', () => {
+  const { app, element } = createApp();
+  app.collage = { mode: 'collage', images: [], selectedImageIndex: null };
+  const notices = [];
+  app.showToast = message => notices.push(message);
+  app.commitActiveEdit = () => false;
+  app.toggleSettings = () => assert.fail('Invalid active edit must block navigation');
+  app.showShortcutsModal();
+  app.navigateHelp('size');
+  assert.equal(element('shortcuts-modal').getAttribute('aria-hidden'), 'false');
+  app.navigateHelp('crop');
+  assert.match(notices.at(-1), /Select a photo/);
+  app.navigateHelp('source');
+  assert.match(notices.at(-1), /source photo/);
+  app.navigateHelp('unknown');
+  assert.match(notices.at(-1), /unavailable/);
+  assert.equal(element('shortcuts-modal').getAttribute('aria-hidden'), 'false');
+});
+
+test('Help focus trapping includes explanation disclosures', () => {
+  const { app, element, document } = createApp();
+  const close = element('shortcuts-close');
+  const explain = element('help-explain-summary');
+  close.tagName = 'BUTTON';
+  explain.tagName = 'SUMMARY';
+  const controls = [close, explain];
+  for (const control of controls) control.getClientRects = () => [{}];
+  element('#shortcuts-modal .modal-content').querySelectorAll = selector =>
+    controls.filter(control => selector.split(',').some(part =>
+      part.trim().split(':')[0] === control.tagName.toLowerCase()));
+  close.focus();
+  const backwards = { shiftKey: true, preventDefault() { this.prevented = true; } };
+  app.trapDialogFocus(backwards, '#shortcuts-modal .modal-content');
+  assert.equal(backwards.prevented, true);
+  assert.equal(document.activeElement, explain);
+  const forwards = { shiftKey: false, preventDefault() { this.prevented = true; } };
+  app.trapDialogFocus(forwards, '#shortcuts-modal .modal-content');
+  assert.equal(forwards.prevented, true);
+  assert.equal(document.activeElement, close);
 });
 
 test('a slider release outside does not dismiss panes or activate underlying controls', async () => {
@@ -1154,7 +1302,7 @@ test('choosing a layout never hides images already in the collage', () => {
 test('legacy System appearance resolves once and persists an explicit choice', () => {
   const { app, element, systemTheme, context } = createApp({ systemDark: true, savedPreferences: { theme: 'system' } });
   assert.equal(app.currentTheme, 'dark');
-  assert.equal(element('landing-appearance').checked, true);
+  assert.equal(element('view-appearance').checked, true);
   assert.equal(context.localStorage.getItem('theme'), 'dark');
 
   app.setTheme('light');

@@ -37,6 +37,6 @@ The app downloads either an editable `.kollageen` project or a rendered PNG/JPEG
 
 ## Keyboard and touch
 
-Shortcuts and touch gestures are listed under **View → Shortcuts and gestures**, or press `?`. Keyboard users can select images, focus their tools, operate crop/separator/resize controls, and use the standard undo, redo, save, open, and export shortcuts. Touch input supports tapping, crop gestures, and hold-to-swap.
+**View → Help**, or `?`, opens a centered, mode-aware Quick guide with direct links to editing tools. A second tab lists shortcuts and touch gestures. Keyboard users can select images, focus their tools, operate crop/separator/resize controls, and use the standard undo, redo, save, open, and export shortcuts. Touch input supports tapping, crop gestures, and hold-to-swap.
 
 See the [quick reference](./QUICK-REFERENCE.md) for commands and [interaction patterns](./INTERACTION-PATTERNS.md) for behavior details.

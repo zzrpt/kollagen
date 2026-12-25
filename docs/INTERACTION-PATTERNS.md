@@ -43,15 +43,15 @@ This describes interactions implemented by the current app. Exact presentation a
 ## View controls
 
 - Zoom, Edit/View mode and Immersive sit at the bottom right. Clicking the percentage fits the artwork.
-- **View** holds Light/Dark, Show grid, Shortcuts and gestures, and Automatic recovery. It has no zoom controls.
-- Shortcuts shows `⌘` on a Mac and `Ctrl` elsewhere. On narrow screens the touch gestures come first.
+- **View** holds Light/Dark, Show grid, Snap to grid (on by default), Help, and Automatic recovery. Snapping and grid visibility are independent browser-local preferences. It has no zoom controls.
+- Help opens in the center on every screen. Its Quick guide introduces the app and follows Add, Arrange, Refine and Save for the current mode. Each stage has an Explain disclosure with practical instructions; one stage expands at a time. Tool links open and briefly highlight the relevant controls. Its Shortcuts & gestures tab shows `⌘` on a Mac and `Ctrl` elsewhere. On narrow screens the touch gestures come first.
 
 ## Dialogs, file operations, and history
 
 - Adding dropped images to the editor requires confirmation. Opening another project and returning home with images also require confirmation.
 - Undo/redo is available through the editor controls and keyboard shortcuts, with a history depth of up to 50 states. Outside active edits, a two-finger tap on the canvas also undoes the last change.
-- `Ctrl`/`⌘` + `S`, `O`, and `E` save, open, and export respectively. `?` or **View → Shortcuts and gestures** opens the shortcut dialog.
-- Save shows a preview, three formats and one Download button. Resolution and filename are under **Options**. Clicking outside Save or Shortcuts closes it.
+- `Ctrl`/`⌘` + `S`, `O`, and `E` save, open, and export respectively. `?` or **View → Help** opens the guide and shortcut reference.
+- Save shows a preview, three formats and one Download button. Resolution and filename are under **Options**. Clicking outside Save or Help closes it.
 - Status messages appear for successful operations and errors. Browser storage errors are reported when theme preference cannot be retained.
 
 ## Accessibility and input
