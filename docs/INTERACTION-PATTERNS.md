@@ -31,10 +31,11 @@ This describes interactions implemented by the current app. Exact presentation a
 ## Dock, trays and canvas settings
 
 - Each dock tool opens one tray; choosing another tool switches to it, and choosing the same tool again closes it. The artwork eases up to make room.
+- The dock's **Add** action opens images or a project and is separated from the editing tools on desktop and phones.
 - On phones and in short landscape windows, the open tray replaces the dock. The tool's icon comes first in the row and returns to the full dock.
 - Changes preview immediately. Border and gap are linked unless **Link** is turned off.
 - **Size** offers shapes, dimension fields and handles on the artwork. The lock keeps the aspect ratio.
-- Colors suggested in **Color** come from the photos in the collage and are computed on the device.
+- Colors suggested in **Spacing** come from the photos in the collage and are computed on the device.
 - A slider's reset icon appears once its value differs from the default. Double-click or double-tap also resets it.
 - In Kaleidoscope, every Pattern tab has a reset at the end of the tab row: Symmetry, Twirl, Source framing or Color. Flips are kept when source framing is reset.
 - The small source preview is left out on phones, where the artwork itself can be dragged, pinched and twisted.

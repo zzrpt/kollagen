@@ -10,7 +10,7 @@ Choose **Open images** or drop image files on the page. The app filters for imag
 
 ### Start from a layout
 
-Pick an image count from 2 to 9, then choose one of its layouts. The editor opens with empty sections. Select an empty section to choose an image for it; use the editor's **Open** action to add more.
+Pick an image count from 2 to 9, then choose one of its layouts. The editor opens with empty sections. Select an empty section to choose an image for it; use the editor's **Add** action to add more.
 
 ### Open an editable project
 

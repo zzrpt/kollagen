@@ -93,13 +93,12 @@
     </header>
 
     <nav class="dock" id="dock" aria-label="Collage tools">
-      <button class="header-action dock-button" type="button" data-action="open" title="Open images to add or start fresh, or open a .kollageen project"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M12 8v8M8 12h8"/></svg><span>Open</span></button>
+      <button class="header-action dock-button" type="button" data-action="open" aria-label="Add" title="Add images, start a new collage, or open a .kollageen project"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M12 8v8M8 12h8"/></svg><span>Add</span></button>
       <span class="dock-divider" aria-hidden="true"></span>
+      <button class="dock-button" type="button" data-canvas-tab="size" aria-label="Size" title="Canvas size and proportions" aria-expanded="false" aria-controls="settings-dropdown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 15v5h-5M4 4l6.5 6.500M20 20l-6.5-6.5"/></svg><span>Size</span></button>
+      <button class="dock-button" type="button" data-canvas-tab="shape" aria-label="Shape" title="Outer shape and image corners" aria-expanded="false" aria-controls="settings-dropdown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V13A9 9 0 0 1 13 4h7"/><path d="M4 4h.01M8 4h.01M4 8h.01"/></svg><span>Shape</span></button>
       <button class="header-action dock-button" id="dock-layout" type="button" data-action="apply-arrangement" aria-label="Layout" title="Choose an image layout" aria-expanded="false" aria-controls="arrangement-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M11 3.500v17M11 12h9.5"/></svg><span class="header-action-label">Layout</span></button>
-      <button class="dock-button" type="button" data-canvas-tab="spacing" title="Border and space between images" aria-expanded="false" aria-controls="settings-dropdown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4v16M20.5 4v16M8 12h8m-5-3-3 3 3 3m2-6 3 3-3 3"/></svg><span>Spacing</span></button>
-      <button class="dock-button" type="button" data-canvas-tab="shape" title="Outer shape and image corners" aria-expanded="false" aria-controls="settings-dropdown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V13A9 9 0 0 1 13 4h7"/><path d="M4 4h.01M8 4h.01M4 8h.01"/></svg><span>Shape</span></button>
-      <button class="dock-button" type="button" data-canvas-tab="color" title="Border and gap color" aria-expanded="false" aria-controls="settings-dropdown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500s6.5 6.200 6.5 10.700a6.5 6.5 0 0 1-13 0C5.5 9.700 12 3.5 12 3.500Z"/></svg><span>Color</span></button>
-      <button class="dock-button" type="button" data-canvas-tab="size" title="Canvas size and proportions" aria-expanded="false" aria-controls="settings-dropdown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 15v5h-5M4 4l6.5 6.500M20 20l-6.5-6.5"/></svg><span>Size</span></button>
+      <button class="dock-button" type="button" data-canvas-tab="spacing" aria-label="Spacing" title="Border, gap, and color" aria-expanded="false" aria-controls="settings-dropdown"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Spacing</span></button>
       <span class="dock-divider pattern-shuffle-divider" aria-hidden="true"></span>
       <button class="dock-button pattern-shuffle" type="button" aria-label="Shuffle pattern" aria-keyshortcuts="R" title="Try a random pattern: symmetry, twirl and source framing (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3M17 14l4 4-4 4M3 18h3c2 0 4-3 6-6s4-6 6-6h3M17 2l4 4-4 4"/></svg><span>Shuffle</span></button>
     </nav>
@@ -222,40 +221,43 @@
           <p class="canvas-facts" aria-label="Collage information"><strong id="status-dimensions"></strong><span id="status-resolution"></span><span id="status-images"></span></p>
         </div>
 
-        <div class="tray-row" role="group" aria-label="Border and spacing" data-canvas-pane="spacing" hidden>
-          <div class="settings-row">
-            <label for="border-width">Border</label>
-            <div class="slider-group">
-              <input type="range" id="border-width" class="slider">
-              <span class="slider-value"></span>
-            </div>
-            <p id="canvas-border-limit" class="canvas-control-note" hidden></p>
-          </div>
-          <div class="settings-row">
-            <label for="image-gap">Gap</label>
-            <div class="slider-group">
-              <input type="range" id="image-gap" class="slider">
-              <span class="slider-value"></span>
-            </div>
-          </div>
-
-          <label class="grid-toggle spacing-link" for="link-spacing" title="Keep border and gap equal">
-            <span>Link</span>
-            <input type="checkbox" id="link-spacing" role="switch" checked>
-            <span class="switch-track" aria-hidden="true"></span>
-          </label>
-        </div>
-
-        <div class="tray-row" role="group" aria-label="Border and gap color" data-canvas-pane="color" hidden>
-          <div class="color-swatches" id="color-swatches" role="group" aria-label="Suggested colors"></div>
-            <div class="canvas-color-controls">
-              <div class="canvas-color-field canvas-field-control" id="canvas-color-field">
-                <span class="canvas-color-swatch" aria-hidden="true"></span>
-                <output id="canvas-color-value" for="border-color">#FFFFFF</output>
-                <input type="color" id="border-color" value="#ffffff" aria-label="Border and gap color" title="Choose the border and gap color">
+        <div class="tray-row spacing-pane" role="group" aria-label="Border and spacing" data-canvas-pane="spacing" hidden>
+          <div class="spacing-measures">
+            <div class="settings-row">
+              <label for="border-width">Border</label>
+              <div class="slider-group">
+                <input type="range" id="border-width" class="slider">
+                <span class="slider-value"></span>
               </div>
-              <button type="button" class="btn btn-icon canvas-transparent" id="border-transparent" aria-label="Transparent border and gaps" aria-pressed="false" title="Transparent in PNG; white in JPG"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m4 20 16-16"/></svg></button>
+              <p id="canvas-border-limit" class="canvas-control-note" hidden></p>
             </div>
+            <div class="settings-row">
+              <label for="image-gap">Gap</label>
+              <div class="slider-group">
+                <input type="range" id="image-gap" class="slider">
+                <span class="slider-value"></span>
+              </div>
+            </div>
+            <label class="grid-toggle spacing-link" for="link-spacing" title="Keep border and gap equal">
+              <span>Link</span>
+              <input type="checkbox" id="link-spacing" role="switch" checked>
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+          <div class="spacing-color" role="group" aria-labelledby="spacing-color-label">
+            <span id="spacing-color-label" class="spacing-color-label">Border &amp; gap color</span>
+            <div class="spacing-color-options">
+              <div class="color-swatches" id="color-swatches" role="group" aria-label="Suggested colors"></div>
+              <div class="canvas-color-controls">
+                <div class="canvas-color-field canvas-field-control" id="canvas-color-field">
+                  <span class="canvas-color-swatch" aria-hidden="true"></span>
+                  <output id="canvas-color-value" for="border-color">#FFFFFF</output>
+                  <input type="color" id="border-color" value="#ffffff" aria-label="Border and gap color" title="Choose the border and gap color">
+                </div>
+                <button type="button" class="btn btn-icon canvas-transparent" id="border-transparent" aria-label="Transparent border and gaps" aria-pressed="false" title="Transparent in PNG; white in JPG"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m4 20 16-16"/></svg></button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div class="tray-row" role="group" aria-label="Shape" data-canvas-pane="shape" hidden>
@@ -316,14 +318,22 @@
       <div class="panel-content">
         <div id="collage-arrangements">
         <div class="arrangement-actions" role="group" aria-label="Arrangement actions">
+          <div class="shuffle-control" role="group" aria-label="Shuffle layout and optional styling">
           <button class="btn btn-secondary arrangement-random" id="arrangement-random" type="button" aria-label="Random arrangement" aria-describedby="arrangement-random-hint" title="Generate a new layout without changing image order or edits">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3M17 14l4 4-4 4M3 18h3c2 0 4-3 6-6s4-6 6-6h3M17 2l4 4-4 4"/></svg>
             <span id="arrangement-random-label">Shuffle</span>
           </button>
+          <label class="grid-toggle shuffle-styling" for="shuffle-styling" title="Also shuffle spacing, outline and corners. Border and gap stay equal.">
+            <span>Style</span>
+            <input type="checkbox" id="shuffle-styling" role="switch" aria-label="Shuffle styling" aria-describedby="shuffle-styling-hint">
+            <span class="switch-track" aria-hidden="true"></span>
+          </label>
+          </div>
           <button class="btn btn-secondary arrangement-reset" id="arrangement-reset" type="button" title="Restore the default image arrangement"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18M3 12h18"/></svg><span>Reset</span></button>
+          <span id="shuffle-styling-hint" class="visually-hidden">When on, Shuffle also randomizes equal border and gap widths, the outline and corner rounding. When off, styling is kept.</span>
         </div>
         <p class="visually-hidden" id="arrangement-description">Choose a layout for your images. Your images and edits stay the same.</p>
-        <p class="arrangement-description" id="arrangement-random-hint" hidden></p>
+        <p class="visually-hidden" id="arrangement-random-hint"></p>
         <div class="arrangement-grid" id="arrangement-grid"></div>
         </div>
         <div id="pattern-controls" hidden>
@@ -579,28 +589,37 @@
     </div>
   </div>
 
-  <div class="modal drop-confirmation" id="drop-confirm-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="drop-confirm-title" aria-describedby="drop-confirm-description">
+  <div class="modal drop-confirmation" id="drop-confirm-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="drop-confirm-title" aria-describedby="drop-confirm-description drop-confirm-note">
     <div class="modal-content">
       <div class="modal-header">
-        <h2 id="drop-confirm-title">Open images</h2>
+        <div>
+          <span class="import-eyebrow">Selected images</span>
+          <h2 id="drop-confirm-title" tabindex="-1">Open images</h2>
+        </div>
       </div>
       <div class="modal-body">
         <p id="drop-confirm-description" aria-live="polite"></p>
-        <div class="import-choices">
+        <div class="import-choices" role="group" aria-label="Choose how to use the selected images">
           <button class="import-choice" id="drop-confirm" type="button" title="Keep the current collage and add the selected images">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 7v10M7 12h10"/></svg>
-            <span><strong>Add to current Collage</strong><small id="drop-add-detail"></small></span>
+            <span class="import-choice-icon" aria-hidden="true"><svg class="import-add-icon" viewBox="0 0 24 24"><rect x="2" y="4" width="10" height="16" rx="2"/><circle cx="6" cy="8" r="1"/><path d="m3 17 3-4 2.5 2.5 1.5-2 2 2M18.8 8.5v8m-4-4h8"/></svg></span>
+            <span class="import-choice-copy"><span class="import-choice-impact">Keeps current</span><strong>Add to current Collage</strong><small id="drop-add-detail"></small></span>
+            <svg class="import-choice-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
           </button>
           <button class="import-choice" id="drop-new" type="button" title="Replace the current project with a new collage using all selected images">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H5v18h14V8l-5-5Z"/><path d="M14 3v5h5M8 14h8M12 10v8"/></svg>
-            <span><strong>Create new Collage</strong><small>Start fresh with all selected images and default canvas settings.</small></span>
+            <span class="import-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M12 3v18M3 12h18"/><path d="M17 7v2M16 8h2"/></svg></span>
+            <span class="import-choice-copy"><span class="import-choice-impact">Replaces current</span><strong>Create new Collage</strong><small>Start fresh with all selected images and default canvas settings.</small></span>
+            <svg class="import-choice-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
           </button>
           <button class="import-choice" id="drop-kaleidoscope" type="button" title="Create a single-image Kaleidoscope from the first selected image">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4M12 12 3 12m9 0 6.4-6.4"/></svg>
-            <span><strong>Create Kaleidoscope</strong><small id="drop-kaleidoscope-detail"></small></span>
+            <span class="import-choice-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9"/><circle cx="12" cy="12" r="2"/></svg></span>
+            <span class="import-choice-copy"><span class="import-choice-impact" id="drop-kaleidoscope-impact">Replaces current</span><strong>Create Kaleidoscope</strong><small id="drop-kaleidoscope-detail"></small></span>
+            <svg class="import-choice-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
           </button>
         </div>
-        <p class="drop-confirm-note" id="drop-confirm-note"></p>
+        <div class="import-notice">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>
+          <p class="drop-confirm-note" id="drop-confirm-note"></p>
+        </div>
       </div>
       <div class="modal-footer">
         <button class="btn btn-secondary" id="drop-cancel" type="button" title="Keep the current collage without importing images">Cancel</button>
@@ -625,7 +644,7 @@
           <li><span>Close or cancel</span><span class="keys"><kbd>Esc</kbd></span></li>
         </ul></section>
         <section class="shortcut-group"><h3>File</h3><ul>
-          <li><span>Open</span><span class="keys"><kbd data-mod-key>Ctrl</kbd><kbd>O</kbd></span></li>
+          <li><span>Add images or open a project</span><span class="keys"><kbd data-mod-key>Ctrl</kbd><kbd>O</kbd></span></li>
           <li><span>Save project</span><span class="keys"><kbd data-mod-key>Ctrl</kbd><kbd>S</kbd></span></li>
           <li><span>Save image</span><span class="keys"><kbd data-mod-key>Ctrl</kbd><kbd>E</kbd></span></li>
         </ul></section>

@@ -21,6 +21,16 @@ function seeded(seed) {
   };
 }
 
+function styledRandom(style, seed) {
+  const random = seeded(seed);
+  let first = true;
+  return () => {
+    if (!first) return random();
+    first = false;
+    return { starburst: 0.1, hero: 0.5, aligned: 0.9 }[style];
+  };
+}
+
 test('random sections cover the canvas and satisfy visibility and controlled-diagonal thresholds', () => {
   let diagonalCount = 0;
   for (const [count, width, height, outerRoundness] of [
@@ -28,7 +38,8 @@ test('random sections cover the canvas and satisfy visibility and controlled-dia
     [20, 1080, 1920, 100], [21, 1200, 1200, 100], [40, 1920, 1080, 100],
   ]) {
     const settings = { outerRoundness, borderWidth: 15, imageGap: 15, cornerRadius: 12 };
-    const layout = api.generateRandomArrangement(count, width, height, settings, null, seeded(count));
+    const layout = api.generateRandomArrangement(count, width, height, settings, null,
+      count === 2 ? seeded(count) : styledRandom('aligned', count));
     assert.equal(layout.cells.length, count);
     assert.equal(layout.faces.length, count);
     let totalArea = 0;
@@ -82,6 +93,75 @@ test('random sections cover the canvas and satisfy visibility and controlled-dia
     assert.equal(api.separatorMeshFromLayout(layout, width, height).cells.length, count);
   }
   assert.ok(diagonalCount > 0, 'deterministic generations must exercise diagonal dividers');
+});
+
+test('shuffle offers exact-count starbursts and a large hero with a usable grid, not just tilted splits', () => {
+  for (const style of ['starburst', 'hero']) {
+    for (const count of [3, 6, 9, 13, 20]) {
+      const width = 1200, height = 1200;
+      const settings = { outerRoundness: 100, borderWidth: 15, imageGap: 15, cornerRadius: 12 };
+      const layout = api.generateRandomArrangement(count, width, height, settings, null, styledRandom(style, count));
+      assert.equal(layout.cells.length, count);
+      assert.equal(layout.faces.length, count);
+      assert.ok(Math.abs(layout.faces.reduce((area, face) => area + api.separatorArea(face.points), 0) - 1) < 1e-8);
+      const mask = api.randomArrangementMask(width, height, settings);
+      for (const face of layout.faces) {
+        assert.ok(Math.abs(api.separatorArea(api.randomArrangementImagePolygon(
+          face.points, mask, width, height, settings))) >= 0.4 * Math.abs(api.separatorArea(mask)) / count);
+      }
+      if (style === 'starburst') {
+        const center = layout.faces[0].points[0];
+        assert.ok(layout.faces.every(face => face.points.some(point =>
+          Math.hypot(point.x - center.x, point.y - center.y) < 1e-8)), `Expected ${count}-image starburst`);
+      } else {
+        assert.ok(api.separatorArea(layout.faces[0].points) >= 0.38, `Expected ${count}-image hero`);
+        assert.ok(layout.faces.every(face => face.points.length === 4));
+      }
+      assert.equal(JSON.stringify(api.getLayout(JSON.parse(JSON.stringify(layout)), width, height).faces),
+        JSON.stringify(layout.faces));
+    }
+  }
+});
+
+test('dense or shaped starbursts fall back only to usable exact-count layouts', () => {
+  const settings = { outerRoundness: 100, borderWidth: 15, imageGap: 15, cornerRadius: 12 };
+  const layout = api.generateRandomArrangement(40, 1920, 1080, settings, null, styledRandom('starburst', 40));
+  assert.equal(layout.cells.length, 40);
+  const mask = api.randomArrangementMask(1920, 1080, settings);
+  assert.ok(layout.faces.every(face => Math.abs(api.separatorArea(api.randomArrangementImagePolygon(
+    face.points, mask, 1920, 1080, settings))) >= 0.4 * Math.abs(api.separatorArea(mask)) / 40));
+});
+
+test('the styling switch varies outline and corners, keeps widths equal and rolls back on failure', () => {
+  const outlines = new Set(), corners = new Set(), spacings = new Set();
+  for (let seed = 1; seed <= 16; seed++) {
+    const collage = Object.assign(Object.create(api.CollageCanvas.prototype), {
+      images: Array.from({ length: 9 }, () => ({})),
+      settings: { borderWidth: 15, imageGap: 24, linkSpacing: false, borderColor: '#ffffff', outerRoundness: 0, cornerRadius: 0 },
+      canvasElement: { width: 1200, height: 1200 }, render() {},
+    });
+    const original = { ...collage.settings };
+    collage.randomizeArrangement(seeded(seed * 12345), true);
+    assert.equal(collage.settings.borderWidth, collage.settings.imageGap);
+    assert.equal(collage.settings.linkSpacing, true);
+    assert.ok(collage.settings.borderWidth >= 0 && collage.settings.borderWidth <= 10);
+    assert.ok(collage.settings.cornerRadius >= 0 && collage.settings.cornerRadius <= 12);
+    outlines.add(collage.settings.outerRoundness);
+    corners.add(collage.settings.cornerRadius);
+    spacings.add(collage.settings.borderWidth);
+    assert.equal(collage.settings.borderColor, original.borderColor);
+    const previous = collage.layout;
+    const previousSettings = JSON.stringify(collage.settings);
+    collage.render = () => { if (collage.layout !== previous) throw new Error('Render failed'); };
+    assert.throws(() => collage.randomizeArrangement(seeded(8), true), /Render failed/);
+    assert.equal(collage.layout, previous);
+    assert.equal(JSON.stringify(collage.settings), previousSettings);
+    assert.throws(() => collage.randomizeArrangement(() => NaN, true), /Invalid random spacing/);
+    assert.equal(JSON.stringify(collage.settings), previousSettings);
+  }
+  assert.equal(outlines.size, 4);
+  assert.ok(corners.size > 4);
+  assert.ok(spacings.size > 4);
 });
 
 test('regeneration differs and concrete geometry survives serialization without a random seed', () => {

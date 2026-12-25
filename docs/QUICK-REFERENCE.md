@@ -21,7 +21,7 @@
 | Change layout | **Layout** in the dock; **Shuffle** generates a new one, **Reset** restores the default |
 | Border and gaps | **Spacing**; **Link** keeps them equal |
 | Outer shape and corners | **Shape** |
-| Border and gap color | **Color**: neutrals, colors from your photos, custom or transparent |
+| Border and gap color | **Spacing**: neutrals, colors from your photos, custom or transparent |
 | Canvas size | **Size**: pick a shape, type dimensions or drag the handles on the artwork |
 | Edit separators | Hover or tap a separator, then drag its center or junction handle |
 | Reset one slider | Its reset icon, or double-click/double-tap the slider |
@@ -43,7 +43,7 @@ Merge combines neighboring sections with the selected image and discards those n
 
 - **Save**: choose Project / PNG / JPG, then Download. JPG is selected by default.
 - `Ctrl`/`⌘` + `S`: download an editable `.kollageen` project directly.
-- **Open** or `Ctrl`/`⌘` + `O`: open images or a project file.
+- **Add** in the editor or `Ctrl`/`⌘` + `O`: open images or a project file.
 - `Ctrl`/`⌘` + `E`: open Save with JPG selected. JPG always uses maximum quality and the border/gap background color; PNG retains transparency. Choose the image resolution and filename under **Options**.
 - The filename field shows the complete suggested download name, including date/time, milliseconds and extension. You can edit it; downloads use exactly the displayed name.
 - The crossed **Transparent** border/gap option retains transparency in PNG; JPG replaces it with white.

@@ -377,6 +377,14 @@ function presetPinwheel(inset, cells = []) {
   return () => sections.flatMap((section, index) => cells[index] ? cells[index](section) : [section]);
 }
 
+function arrangementEdge(value) {
+  const position = ((value % 4) + 4) % 4;
+  if (position < 1) return { x: position, y: 0 };
+  if (position < 2) return { x: 1, y: position - 1 };
+  if (position < 3) return { x: 3 - position, y: 1 };
+  return { x: 0, y: 4 - position };
+}
+
 /**
  * Sections radiating from the middle, with an optional center section scaled by `core`.
  * Spokes run clockwise along the edge: 0 is the top left corner, 1 the top right, up to 4.
@@ -386,13 +394,7 @@ function presetBurst(spokes, core = 0, center = { x: 0.5, y: 0.5 }) {
   spokes = spokes.map(value => Math.round(value * divisions) / divisions);
   center = { x: collageGridValue(center.x), y: collageGridValue(center.y) };
   if (core) core = 0.5;
-  const edge = value => {
-    const position = value % 4;
-    if (position < 1) return { x: position, y: 0 };
-    if (position < 2) return { x: 1, y: position - 1 };
-    if (position < 3) return { x: 3 - position, y: 1 };
-    return { x: 0, y: 4 - position };
-  };
+  const edge = arrangementEdge;
   const inner = spokes.map(edge).map(({ x, y }) => ({
     x: center.x + (x - center.x) * core, y: center.y + (y - center.y) * core,
   }));
@@ -723,6 +725,65 @@ function randomArrangementImagePolygon(points, polygon, width, height, settings)
   return polygon;
 }
 
+function arrangementAreaCut(polygon, a, b, low, high, target) {
+  for (let step = 0; step < 16; step++) {
+    const middle = (low + high) / 2;
+    if (Math.abs(separatorArea(clipArrangementPolygon(polygon, -a, -b, middle))) < target) low = middle;
+    else high = middle;
+  }
+  return (low + high) / 2;
+}
+
+function randomHeroArrangement(count, width, height, mask, draw) {
+  const turn = Math.floor(draw() * 4);
+  const fraction = 0.38 + draw() * 0.12;
+  const rotate = (point, turns) => {
+    for (let step = 0; step < turns; step++) point = { x: 1 - point.y, y: point.x };
+    return point;
+  };
+  const gridMask = clipArrangementPolygon(mask.map(point => rotate(point, (4 - turn) % 4)), 1, 0, -fraction);
+  const gridWidth = (turn % 2 ? height : width) * (1 - fraction);
+  const gridHeight = turn % 2 ? width : height;
+  const rows = Math.max(1, Math.min(count - 1, Math.round(Math.sqrt((count - 1) * gridHeight / gridWidth))));
+  const points = [
+    [{ x: 0, y: 0 }, { x: fraction, y: 0 }, { x: fraction, y: 1 }, { x: 0, y: 1 }],
+  ];
+  let top = 0, completed = 0;
+  const area = Math.abs(separatorArea(gridMask));
+  for (let row = 0; row < rows; row++) {
+    const columns = Math.floor((count - 1) / rows) + (row < (count - 1) % rows ? 1 : 0);
+    completed += columns;
+    const bottom = row === rows - 1 ? 1 : arrangementAreaCut(gridMask, 0, 1, top, 1, area * completed / (count - 1));
+    const rowMask = clipArrangementPolygon(clipArrangementPolygon(gridMask, 0, 1, -top), 0, -1, bottom);
+    const rowArea = Math.abs(separatorArea(rowMask));
+    let left = fraction;
+    for (let column = 0; column < columns; column++) {
+      const right = column === columns - 1 ? 1
+        : arrangementAreaCut(rowMask, 1, 0, left, 1, rowArea * (column + 1) / columns);
+      points.push([
+        { x: left, y: top }, { x: right, y: top },
+        { x: right, y: bottom }, { x: left, y: bottom },
+      ]);
+      left = right;
+    }
+    top = bottom;
+  }
+  return points.map(face => face.map(point => rotate(point, turn)));
+}
+
+function randomStarburstArrangement(count, draw) {
+  const center = { x: 0.44 + draw() * 0.12, y: 0.44 + draw() * 0.12 };
+  const offset = draw() * 4 / count;
+  return Array.from({ length: count }, (_, index) => {
+    const start = offset + 4 * index / count;
+    const end = offset + 4 * (index + 1) / count;
+    const points = [center, arrangementEdge(start)];
+    for (let corner = Math.floor(start) + 1; corner < end; corner++) points.push(arrangementEdge(corner));
+    points.push(arrangementEdge(end));
+    return points;
+  });
+}
+
 function generateRandomArrangement(count, width, height, settings, previous = null, random = Math.random) {
   if (!Number.isInteger(count) || count < 2 || count > SEPARATOR_MAX_FACES) {
     throw new Error(`Random arrangement needs 2 to ${SEPARATOR_MAX_FACES} image sections.`);
@@ -742,6 +803,7 @@ function generateRandomArrangement(count, width, height, settings, previous = nu
     if (!Number.isFinite(value) || value < 0 || value >= 1) throw new Error('Invalid random arrangement input.');
     return value;
   };
+  const style = count < 3 ? 'aligned' : ['starburst', 'hero', 'aligned'][Math.floor(draw() * 3)];
   for (let attempt = 0; attempt < 12; attempt++) {
     const leaves = [];
     let diagonals = 0;
@@ -764,20 +826,21 @@ function generateRandomArrangement(count, width, height, settings, previous = nu
       const a = (vertical ? Math.cos(angle) : -Math.sin(angle)) * width;
       const b = (vertical ? Math.sin(angle) : Math.cos(angle)) * height;
       const projected = points.map(point => a * point.x + b * point.y);
-      let low = Math.min(...projected), high = Math.max(...projected);
-      for (let step = 0; step < 16; step++) {
-        const middle = (low + high) / 2;
-        const clipped = clipArrangementPolygon(polygon, -a, -b, middle);
-        if (Math.abs(separatorArea(clipped)) < target) low = middle;
-        else high = middle;
-      }
-      const cut = (low + high) / 2;
+      const cut = arrangementAreaCut(polygon, a, b, Math.min(...projected), Math.max(...projected), target);
       split(clipArrangementPolygon(points, -a, -b, cut),
         clipArrangementPolygon(polygon, -a, -b, cut), firstCount);
       split(clipArrangementPolygon(points, a, b, -cut),
         clipArrangementPolygon(polygon, a, b, -cut), remaining - firstCount);
     };
-    split([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }], mask, count);
+    // Dense starbursts may be too narrow; retain aligned layouts as a bounded fallback.
+    const candidateStyle = attempt < 8 ? style : 'aligned';
+    if (candidateStyle === 'aligned') {
+      split([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }], mask, count);
+    } else {
+      const faces = candidateStyle === 'hero'
+        ? randomHeroArrangement(count, width, height, mask, draw) : randomStarburstArrangement(count, draw);
+      for (const points of faces) leaves.push({ points, polygon: mask });
+    }
     const usable = leaves.every(({ points, polygon }) => {
       const visible = randomArrangementImagePolygon(points, polygon, width, height, settings);
       if (Math.abs(separatorArea(visible)) < Math.max(1 / (width * height), 0.4 * area / count)) return false;

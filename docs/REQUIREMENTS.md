@@ -243,7 +243,8 @@ Where an older statement in this document conflicts with this table, the table a
 | --- | --- | --- | --- |
 | Tools | Desktop side inspector, portrait bottom sheets, landscape side pane | One bottom dock opening one tray at a time on every device | R-01, R-02, R-07 |
 | Phones | Header, drawer, dock and status bar together | No drawer or status bar. The open tool replaces the dock, led by its icon | R-01, R-07 |
-| Canvas | Size, Border, Gap and Shape groups | Size, Spacing, Color and Shape tools. Dimensions and image count are shown in Size on wide windows | R-02 |
+| Dock | Open and editing tools | Add opens the unified file picker and is separated from Size, Shape, Layout and Spacing on desktop and phones | R-01, R-05, R-07 |
+| Canvas | Size, Border, Gap and Shape groups | Size, Spacing (including border and gap color) and Shape tools. Dimensions and image count are shown in Size on wide windows | R-02 |
 | Size presets | Select menu | Equal-width shape buttons; exact fields and handles remain | R-02 |
 | Selected photo | Hover pencil or edit button, then a menu | One click or tap shows the tools beside the photo; merge and break apart are under More | R-01, R-07 |
 | Slider reset | Visible Reset button on every slider | Icon shown only when changed; omitted from canvas trays below 380 px, where double-tap remains | R-04 |

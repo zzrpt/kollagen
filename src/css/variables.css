@@ -230,7 +230,7 @@
 
   /* Notifications & Toasts */
   --toast-padding: 1rem;
-  --toast-radius: var(--radius-lg);
+  --toast-radius: var(--radius-sm);
   --toast-shadow: var(--shadow-lg);
   --toast-duration-short: 2s;
   --toast-duration-normal: 3s;

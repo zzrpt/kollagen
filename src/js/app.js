@@ -581,7 +581,7 @@ class KollageeApp {
       return;
     }
     if (typeof navigator.clipboard?.read !== 'function') {
-      this.showToast('Clipboard access is unavailable here. Use native Paste, Open, or drop files.', 'warning', 6000);
+      this.showToast('Clipboard access is unavailable here. Use native Paste, Add, or drop files.', 'warning', 6000);
       return;
     }
     this.closeSidePanes();
@@ -608,7 +608,7 @@ class KollageeApp {
       }
     } catch (error) {
       console.warn('Clipboard read failed:', error);
-      this.showToast('Could not read clipboard files. Use native Paste, Open, or drop files.', 'warning', 6000);
+      this.showToast('Could not read clipboard files. Use native Paste, Add, or drop files.', 'warning', 6000);
       return;
     } finally {
       this.isReadingClipboard = false;
@@ -618,7 +618,7 @@ class KollageeApp {
       return;
     }
     if (!files.length) {
-      this.showToast('No clipboard image files were exposed. For .kollageen files, use native Paste, Open, or drop.', 'warning', 6000);
+      this.showToast('No clipboard image files were exposed. For .kollageen files, use native Paste, Add, or drop.', 'warning', 6000);
       return;
     }
     return this.importFiles(files);
@@ -895,7 +895,6 @@ class KollageeApp {
     this.pendingDroppedFiles = images;
     this.dropPreviousFocus = document.activeElement;
     document.getElementById('drop-confirm-title').textContent = `Open ${count} image${count === 1 ? '' : 's'}`;
-    document.getElementById('drop-confirm-description').textContent = 'How would you like to use these images?';
     document.getElementById('drop-add-detail').textContent = !canAdd
       ? `Would exceed the 20-image limit (${this.collage.images.length} current + ${count} selected). Create a new collage instead.`
       : ['custom', 'mesh'].includes(this.collage.layout?.id)
@@ -906,7 +905,8 @@ class KollageeApp {
     document.getElementById('drop-confirm').hidden = kaleidoscope;
     document.getElementById('drop-new').querySelector('strong').textContent = 'Create new Collage';
     document.getElementById('drop-new').querySelector('small').textContent =
-      `Create a new Collage from all ${count} selected image${count === 1 ? '' : 's'} with default canvas settings.`;
+      `Start fresh with ${count} selected image${count === 1 ? '' : 's'} and default canvas settings.`;
+    document.getElementById('drop-kaleidoscope-impact').textContent = kaleidoscope ? 'Keeps pattern' : 'Replaces current';
     document.getElementById('drop-kaleidoscope').querySelector('strong').textContent =
       kaleidoscope ? 'Replace current Kaleidoscope source' : 'Create new Kaleidoscope';
     document.getElementById('drop-kaleidoscope').title = kaleidoscope
@@ -915,14 +915,12 @@ class KollageeApp {
     document.getElementById('drop-kaleidoscope-detail').textContent = kaleidoscope
       ? `${count > 1 ? 'Use only the first selected image; ignore the rest. ' : ''}Keeps the current pattern and settings. Undo restores the previous source.`
       : `${count > 1 ? 'Use only the first selected image; ignore the rest.' : 'Use this image as the source.'}`;
-    document.getElementById('drop-confirm-description').textContent = kaleidoscope
-      ? 'Choose whether to create a Collage or update the current Kaleidoscope.'
-      : 'Choose a Collage option, or create a Kaleidoscope from the first image.';
+    document.getElementById('drop-confirm-description').textContent = 'Choose how to use your selection.';
     document.getElementById('drop-confirm-note').textContent = kaleidoscope
       ? 'Creating a new collage replaces this Kaleidoscope. Replacing its source keeps the pattern and can be undone.'
       : 'Creating a new collage or Kaleidoscope replaces your current work and local recovery copy. Download a project first if you want to keep it.';
     document.getElementById('drop-confirm-modal').setAttribute('aria-hidden', 'false');
-    document.getElementById('drop-cancel').focus();
+    document.getElementById('drop-confirm-title').focus();
   }
 
   closeDropConfirmation({ restoreFocus = true } = {}) {
@@ -1197,7 +1195,7 @@ class KollageeApp {
     this.sliders?.finish();
     this.resize?.onEditFinish?.();
     this.canvasTab = name;
-    if (name === 'color') this.updateColorSwatches();
+    if (name === 'spacing') this.updateColorSwatches();
     this.syncCanvasPresentation();
     this.syncSidePaneLayout();
   }
@@ -1269,7 +1267,7 @@ class KollageeApp {
     }
     const first = controls[0];
     const last = controls[controls.length - 1];
-    if (!panel.contains(document.activeElement)) {
+    if (!controls.includes(document.activeElement)) {
       event.preventDefault();
       (event.shiftKey ? last : first).focus();
     } else if (event.shiftKey && document.activeElement === first) {
@@ -1559,14 +1557,14 @@ class KollageeApp {
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
     const icons = {
-      success: '✓',
-      warning: '⚠',
-      error: '✕',
-      info: 'ℹ'
+      success: '<circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/>',
+      warning: '<path d="M10.3 4.7 2.9 17.5A1.7 1.7 0 0 0 4.4 20h15.2a1.7 1.7 0 0 0 1.5-2.5L13.7 4.7a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 3h.01"/>',
+      error: '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>',
+      info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>'
     };
 
     toast.innerHTML = `
-      <span>${icons[type] || '•'}</span>
+      <span class="toast-icon" aria-hidden="true"><svg viewBox="0 0 24 24">${icons[type] || icons.info}</svg></span>
       <span>${message}</span>
     `;
     const close = document.createElement('button');
@@ -1574,7 +1572,7 @@ class KollageeApp {
     close.className = 'toast-close';
     close.setAttribute('aria-label', 'Dismiss notification');
     close.title = 'Dismiss notification';
-    close.textContent = '×';
+    close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
     toast.appendChild(close);
 
     const entry = { toast, remaining: duration, timer: null, hovered: false, focused: false, visible: false };
@@ -2600,6 +2598,8 @@ class KollageeApp {
     hint.hidden = count >= 2 && count <= SEPARATOR_MAX_FACES;
     hint.textContent = count < 2 ? 'Add at least two images to generate an arrangement.'
       : `Random arrangement supports up to ${SEPARATOR_MAX_FACES} editable sections.`;
+    random.title = random.disabled ? hint.textContent
+      : 'Shuffle the layout. Turn on Style to also vary spacing, outline and corners.';
     const sections = this.arrangementSectionCount();
     const presets = Object.values(LAYOUTS).filter(layout => layout.count === sections);
     const geometryKey = faces => JSON.stringify(faces.map(({ owner, points }) =>
@@ -2648,7 +2648,14 @@ class KollageeApp {
       if (!this.commitActiveEdit()) return;
       this.collage.separatorEditor?.hide();
       this.collage.hideFloatingMenu();
-      this.animateCollage(() => this.withHistoryTransaction('random-arrangement', () => this.collage.randomizeArrangement()));
+      const randomizeStyling = document.getElementById('shuffle-styling').checked;
+      this.animateCollage(() => this.withHistoryTransaction('random-arrangement', () =>
+        this.collage.randomizeArrangement(Math.random, randomizeStyling)));
+      if (randomizeStyling) {
+        this.syncSpacingControls();
+        SliderControls.setValue('outer-roundness', this.collage.settings.outerRoundness);
+        SliderControls.setValue('corner-radius', this.collage.settings.cornerRadius);
+      }
       this.lastRandomArrangement = JSON.stringify(this.collage.layout.faces);
       this.updateArrangementPane();
     } catch (error) {

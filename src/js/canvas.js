@@ -1017,15 +1017,31 @@ class CollageCanvas {
     this.setLayout(layout);
   }
 
-  randomizeArrangement(random = Math.random) {
+  randomizeArrangement(random = Math.random, randomizeStyling = false) {
     const { width, height } = this.canvasElement;
-    const next = generateRandomArrangement(this.images.length, width, height, this.settings, this.layout, random);
+    const settings = { ...this.settings };
+    const draw = () => {
+      const value = random();
+      if (!Number.isFinite(value) || value < 0 || value >= 1) throw new Error('Invalid random spacing input.');
+      return value;
+    };
+    if (randomizeStyling) {
+      const sectionSize = Math.min(width, height) / Math.sqrt(this.images.length);
+      settings.borderWidth = settings.imageGap = Math.floor(draw() * (Math.min(100, Math.floor(sectionSize * 0.025)) + 1));
+      settings.linkSpacing = true;
+      settings.outerRoundness = [0, 35, 65, 100][Math.floor(draw() * 4)];
+      settings.cornerRadius = Math.floor(draw() * (Math.min(1000, Math.floor(sectionSize * 0.03)) + 1));
+    }
+    const next = generateRandomArrangement(this.images.length, width, height, settings, this.layout, random);
     const previous = this.layout;
+    const previousSettings = { ...this.settings };
     try {
       this.layout = next;
+      Object.assign(this.settings, settings);
       this.render();
     } catch (error) {
       this.layout = previous;
+      Object.assign(this.settings, previousSettings);
       this.render();
       throw error;
     }

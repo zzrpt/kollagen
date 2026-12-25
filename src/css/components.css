@@ -471,6 +471,25 @@
   overflow-wrap: anywhere;
 }
 
+.toast-icon {
+  display: grid;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+}
+
+.toast-icon svg,
+.toast-close svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .toast-close {
   flex: none;
   min-width: 44px;
@@ -480,7 +499,8 @@
   background: transparent;
   color: inherit;
   cursor: pointer;
-  font-size: 1.25rem;
+  display: grid;
+  place-items: center;
 }
 
 .toast-close:hover,

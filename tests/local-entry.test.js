@@ -203,6 +203,9 @@ test('notifications pause while hovered or focused and preserve their remaining 
   const { app, context } = createApp();
   const tick = toastClock(context);
   const toast = app.showToast('Warning', 'warning');
+  assert.match(toast.innerHTML, /class="toast-icon" aria-hidden="true"><svg/);
+  assert.doesNotMatch(toast.innerHTML, /[✓⚠✕ℹ•]/);
+  assert.match(toast.lastChild.innerHTML, /<svg viewBox="0 0 24 24"/);
   tick(2000);
   toast.listeners.mouseenter();
   toast.listeners.focusin();
@@ -689,6 +692,7 @@ test('dock tools switch in place, close when repeated, and give way to Save', ()
   app.transform = { finish() {} };
   app.resize = { start() {}, finish() {} };
   app.syncSettingsControls = () => {};
+  app.updateColorSwatches = () => {};
   app.toggleSettings('spacing');
   assert.equal(element('settings-dropdown').getAttribute('aria-hidden'), 'false');
   app.toggleSettings('shape');
@@ -706,6 +710,24 @@ test('dock tools switch in place, close when repeated, and give way to Save', ()
   app.closeSavePane();
   assert.equal(element('export-modal').getAttribute('aria-hidden'), 'true');
   assert.equal(element('editor').classList.contains('editor-pane-active'), false);
+});
+
+test('opening Spacing refreshes the border and gap color suggestions', () => {
+  const { app, context, element } = createApp();
+  app.collage = { images: [{ color: '#123456' }] };
+  context.collagePalette = images => images.map(image => image.color);
+  app.syncCanvasColor = () => {};
+  app.syncCanvasPresentation = () => {};
+  app.syncSidePaneLayout = () => {};
+
+  app.selectCanvasTab('spacing');
+  assert.match(element('color-swatches').innerHTML, /data-swatch="#123456"/);
+  app.collage.images = [{ color: '#abcdef' }];
+  app.selectCanvasTab('shape');
+  assert.doesNotMatch(element('color-swatches').innerHTML, /#abcdef/);
+  app.selectCanvasTab('spacing');
+  assert.match(element('color-swatches').innerHTML, /data-swatch="#abcdef"/);
+  assert.doesNotMatch(element('color-swatches').innerHTML, /#123456/);
 });
 
 test('landing and View appearance switches stay synchronized', () => {
@@ -840,6 +862,16 @@ test('header and dock buttons dispatch collage actions', () => {
   assert.equal(element('open-file-input').clicks, 1);
   element('header-view').click();
   assert.equal(element('view-panel').hidden, false);
+});
+
+test('dock presents Add separately before the ordered editing tools', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../src/index.html'), 'utf8');
+  const dock = html.match(/<nav class="dock"[\s\S]*?<\/nav>/)[0];
+  const buttons = [...dock.matchAll(/<button\b[^>]*>/g)].map(match => match[0]);
+  assert.deepEqual(buttons.slice(0, 5).map(button => button.match(/aria-label="([^"]+)"/)[1]),
+    ['Add', 'Size', 'Shape', 'Layout', 'Spacing']);
+  assert.match(buttons[0], /data-action="open"/);
+  assert.match(dock, /<\/button>\s*<span class="dock-divider" aria-hidden="true"><\/span>/);
 });
 
 test('history controls remain disabled during an asynchronous restore', async () => {
@@ -1170,7 +1202,7 @@ test('collage status reflects its dimensions, resolution and image count', () =>
 });
 
 test('dropped images require confirmation and expand the layout without replacing existing images', async () => {
-  const { app, element } = createApp();
+  const { app, element, document } = createApp();
   const original = { src: 'original' };
   app.currentView = 'editor';
   app.collage = {
@@ -1193,7 +1225,11 @@ test('dropped images require confirmation and expand the layout without replacin
   assert.equal(app.collage.images.length, 2);
   assert.match(element('drop-add-detail').textContent, /without empty slots/i);
   assert.equal(element('drop-confirm-title').textContent, 'Open 1 image');
+  assert.equal(document.activeElement, element('drop-confirm-title'));
   assert.equal(element('drop-confirm').disabled, false);
+  assert.equal(element('drop-new').querySelector('small').textContent,
+    'Start fresh with 1 selected image and default canvas settings.');
+  assert.equal(element('drop-kaleidoscope-impact').textContent, 'Replaces current');
   app.closeDropConfirmation();
   assert.equal(app.collage.images.length, 2);
 
@@ -1204,6 +1240,24 @@ test('dropped images require confirmation and expand the layout without replacin
   assert.equal(app.collage.images[2].src, 'added.png');
   assert.equal(app.collage.layout.id, 'asymmetric_1');
   assert.equal(element('drop-confirm-modal').getAttribute('aria-hidden'), 'true');
+});
+
+test('dialog focus trapping enters the choices from the import heading in either direction', () => {
+  const { app, element, document } = createApp();
+  const panel = element('#drop-confirm-modal .modal-content');
+  const first = element('drop-confirm');
+  const last = element('drop-cancel');
+  first.getClientRects = last.getClientRects = () => [{}];
+  panel.querySelectorAll = () => [first, last];
+  const event = { shiftKey: false, preventDefault() { this.prevented = true; } };
+  element('drop-confirm-title').focus();
+  app.trapDialogFocus(event, '#drop-confirm-modal .modal-content');
+  assert.equal(event.prevented, true);
+  assert.equal(document.activeElement, first);
+  element('drop-confirm-title').focus();
+  event.shiftKey = true;
+  app.trapDialogFocus(event, '#drop-confirm-modal .modal-content');
+  assert.equal(document.activeElement, last);
 });
 
 test('a full collage disables adding but still offers a new collage; batches above 20 are rejected', () => {
@@ -1373,7 +1427,7 @@ test('explicit Paste deduplicates formats, supports unnamed images, and reports 
   context.navigator.clipboard.read = async () => { throw new Error('Permission denied'); };
   await app.pasteFiles();
   assert.equal(imported, null);
-  assert.match(element('toast-container').lastChild.innerHTML, /Use native Paste, Open, or drop/);
+  assert.match(element('toast-container').lastChild.innerHTML, /Use native Paste, Add, or drop/);
   assert.equal(app.isReadingClipboard, false);
 });
 
@@ -2202,6 +2256,8 @@ test('Kaleidoscope Open accepts batches and replaces its source from the first s
   assert.equal(element('drop-confirm').hidden, true);
   assert.equal(element('drop-new').querySelector('strong').textContent, 'Create new Collage');
   assert.equal(element('drop-kaleidoscope').querySelector('strong').textContent, 'Replace current Kaleidoscope source');
+  assert.equal(element('drop-kaleidoscope-impact').textContent, 'Keeps pattern');
+  assert.match(element('drop-new').querySelector('small').textContent, /2 selected images/);
   assert.match(element('drop-kaleidoscope-detail').textContent, /first selected image/i);
   await element('drop-kaleidoscope').listeners.click();
   assert.equal(app.collage.images.length, 1);
@@ -2238,6 +2294,7 @@ test('active projects can switch modes from a multi-image import', async () => {
   assert.equal(element('drop-confirm').hidden, false);
   assert.equal(element('drop-new').querySelector('strong').textContent, 'Create new Collage');
   assert.equal(element('drop-kaleidoscope').querySelector('strong').textContent, 'Create new Kaleidoscope');
+  assert.equal(element('drop-kaleidoscope-impact').textContent, 'Replaces current');
   assert.match(element('drop-kaleidoscope-detail').textContent, /first selected image/i);
   await element('drop-kaleidoscope').listeners.click();
   assert.equal(app.collage.mode, 'kaleidoscope');
@@ -2326,7 +2383,8 @@ test('arrangement refresh updates the active preset without rebuilding same-coun
   assert.doesNotMatch(element('arrangement-grid').innerHTML, /aria-pressed="true"/);
 });
 
-test('random arrangement is one undo step and persists concrete geometry in projects and recovery', async () => {
+for (const randomizeStyling of [false, true]) {
+test(`random arrangement ${randomizeStyling ? 'with styling ' : ''}is one undo step and persists in projects and recovery`, async () => {
   const { app, context, element } = createHistoryApp();
   await app.recoveryReady;
   const model = vm.createContext({});
@@ -2339,10 +2397,15 @@ test('random arrangement is one undo step and persists concrete geometry in proj
   app.collage.canvasElement.width = 1200;
   app.collage.canvasElement.height = 1200;
   app.collage.hideFloatingMenu = () => {};
-  app.collage.randomizeArrangement = function () { randomize.call(this, () => 0.2); };
+  Object.assign(app.collage.settings, { outerRoundness: 0, cornerRadius: 0 });
+  app.collage.randomizeArrangement = function (random, styling) { randomize.call(this, () => 0.2, styling); };
+  element('shuffle-styling').checked = randomizeStyling;
+  app.syncSpacingControls = () => {};
+  context.SliderControls = { setValue() {} };
   app.commitActiveEdit = () => true;
   app.historyBaseline = app.getHistorySnapshot();
   const original = JSON.stringify(app.collage.layout);
+  const originalSettings = JSON.stringify(app.collage.settings);
   app.startRecoveryDocument();
   app.applyRandomArrangement();
   assert.equal(app.historyUndo.length, 1);
@@ -2353,22 +2416,32 @@ test('random arrangement is one undo step and persists concrete geometry in proj
     return Math.abs(point.x - next.x) > 1e-6 && Math.abs(point.y - next.y) > 1e-6;
   })));
   const generated = JSON.stringify(app.collage.layout);
+  const generatedSettings = JSON.stringify(app.collage.settings);
+  if (randomizeStyling) {
+    assert.notEqual(generatedSettings, originalSettings);
+    assert.equal(app.collage.settings.borderWidth, app.collage.settings.imageGap);
+    assert.equal(app.collage.settings.linkSpacing, true);
+  } else assert.equal(generatedSettings, originalSettings);
   app.collage.randomizeArrangement = () => { throw new Error('History must not regenerate'); };
   await app.undo();
   assert.equal(JSON.stringify(app.collage.layout), original);
+  assert.equal(JSON.stringify(app.collage.settings), originalSettings);
   await app.redo();
   assert.equal(JSON.stringify(app.collage.layout), generated);
+  assert.equal(JSON.stringify(app.collage.settings), generatedSettings);
   app.updateArrangementPane();
   assert.equal(element('arrangement-random-label').textContent, 'Shuffle again');
   app.saveProject();
   assert.equal(JSON.stringify(JSON.parse(await context.downloadedBlob.text()).collage.layout), generated);
   await app.flushRecovery();
   assert.equal(JSON.stringify(app.recovery.saved.project.collage.layout), generated);
+  assert.equal(JSON.stringify(app.recovery.saved.project.collage.settings), generatedSettings);
   app.collage.images = [];
   app.updateArrangementPane();
   assert.equal(element('arrangement-random').disabled, true);
   assert.match(element('arrangement-random-hint').textContent, /at least two/);
 });
+}
 
 test('all-images color scope copies absolute values and groups bulk reset, Undo and recovery', async () => {
   const { app, element } = createColorHistoryApp();

@@ -16,7 +16,7 @@ The layout picker shows one image count at a time (2–9). The editor can work w
 
 ## Editor
 
-The artwork sits in the middle with floating controls around it. The header holds home, undo/redo, View (which includes shortcuts) and Save. A dock opens one tray at a time for Layout (Pattern in Kaleidoscope), Spacing, Shape, Color and Size. On phones the open tool takes the dock's place, led by its own icon, which leaves more room for the artwork.
+The artwork sits in the middle with floating controls around it. The header holds home, undo/redo, View (which includes shortcuts) and Save. The dock separates Add from the Size, Shape, Layout (Pattern in Kaleidoscope), and Spacing tools. Spacing includes border and gap color. On phones the open tool takes the dock's place, led by its own icon, which leaves more room for the artwork.
 
 Selecting a photo shows its tools beside it: crop, adjust, replace, remove, and a More menu for merging or breaking apart sections. Dragging a photo onto another swaps them. Layout changes, swaps and undo play as movement.
 
