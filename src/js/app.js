@@ -518,6 +518,7 @@ class KollageeApp {
           this.homeConfirmationOpen || this.projectDialogOpen || this.resetGridOpen ||
           this.pendingRemovalIndex !== null || this.pendingDroppedFiles) return;
       if (!this.commitActiveEdit()) return;
+      this.closeArrangementPane(false);
       this.collage.hideFloatingMenu();
       this.collage.separatorEditor?.hide();
       if (this.collage.selectedImageIndex !== null) this.collage.selectImage(null);
@@ -2175,14 +2176,21 @@ class KollageeApp {
     const addImageInput = document.getElementById('add-image-input');
     canvasElement.addEventListener('emptycellclick', event => {
       this.pendingEmptyCell = event.detail.index;
+      this.pendingSplitLayout = null;
       addImageInput.click();
     });
     addImageInput.addEventListener('change', async () => {
       const file = addImageInput.files[0];
       const targetIndex = this.pendingEmptyCell;
+      const splitLayout = this.pendingSplitLayout;
       this.pendingEmptyCell = null;
+      this.pendingSplitLayout = null;
       addImageInput.value = '';
       if (!file) return;
+      if (splitLayout && this.collage.layout !== splitLayout) {
+        this.showToast('The arrangement changed. Select the empty section to add your image.', 'warning');
+        return;
+      }
       if (this.importBlocked()) {
         this.showToast('Finish the current import or confirmation before opening files.', 'warning');
         return;
@@ -2331,6 +2339,9 @@ class KollageeApp {
             break;
           case 'adjust':
             this.showAdjustmentPanel(imageIndex);
+            break;
+          case 'add-section':
+            this.addImageSection(imageIndex, btn.dataset.addDirection);
             break;
           case 'merge': {
             this.hideAdjustmentPanel();
@@ -2553,6 +2564,25 @@ class KollageeApp {
     if (panel) {
       panel.setAttribute('aria-hidden', 'true');
       if (syncLayout) this.syncSidePaneLayout();
+    }
+  }
+
+  addImageSection(imageIndex, direction) {
+    if (this.importBlocked()) {
+      this.showToast('Finish the current import or confirmation before opening files.', 'warning');
+      return;
+    }
+    try {
+      const targetIndex = this.collage.addEmptySection(imageIndex, direction);
+      this.hideAdjustmentPanel();
+      this.collage.hideFloatingMenu();
+      this.pendingEmptyCell = targetIndex;
+      this.pendingSplitLayout = this.collage.layout;
+      document.getElementById('add-image-input').click();
+    } catch (error) {
+      console.error('Could not split the section:', error);
+      this.showToast(error.message === 'You can import at most 20 images.'
+        ? error.message : 'Could not split this section. Try another section or arrangement.', 'error', 6000);
     }
   }
 

@@ -124,11 +124,20 @@ function roundedRectanglePath(ctx, x, y, width, height, radius) {
   }
 }
 
+function outerShapeRadii(width, height, roundness) {
+  const progress = Math.max(0, Math.min(100, roundness)) / 50;
+  const radius = Math.min(width, height) / 2;
+  if (progress <= 1) return { rx: radius * progress, ry: radius * progress };
+  return {
+    rx: radius + (width / 2 - radius) * (progress - 1),
+    ry: radius + (height / 2 - radius) * (progress - 1),
+  };
+}
+
 function outerShapeContains(width, height, roundness, x, y) {
   if (x < 0 || y < 0 || x > width || y > height) return false;
   if (!roundness) return true;
-  const rx = width * roundness / 200;
-  const ry = height * roundness / 200;
+  const { rx, ry } = outerShapeRadii(width, height, roundness);
   const cx = Math.max(rx, Math.min(width - rx, x));
   const cy = Math.max(ry, Math.min(height - ry, y));
   return ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1 + 1e-12;
@@ -139,8 +148,7 @@ function outerShapePath(ctx, width, height, roundness) {
     ctx.rect(0, 0, width, height);
     return;
   }
-  const rx = width * roundness / 200;
-  const ry = height * roundness / 200;
+  const { rx, ry } = outerShapeRadii(width, height, roundness);
   ctx.moveTo(rx, 0);
   ctx.lineTo(width - rx, 0);
   ctx.ellipse(width - rx, ry, rx, ry, 0, -Math.PI / 2, 0);
@@ -870,6 +878,53 @@ class CollageCanvas {
     this.render();
     this.onChange?.();
     return parts.length;
+  }
+
+  addEmptySection(imageIndex, direction) {
+    if (this.images.length >= 20) throw new Error('You can import at most 20 images.');
+    if (!this.images[imageIndex] || !['right', 'up'].includes(direction)) {
+      throw new Error('The selected section cannot be split.');
+    }
+    const { width, height } = this.canvasElement;
+    const mesh = separatorMeshFromLayout(this.layout, width, height);
+    const selected = mesh.faces.filter(face => face.owner === imageIndex);
+    const axis = direction === 'right' ? 'x' : 'y';
+    const values = selected.flatMap(face => face.points.map(point => point[axis]));
+    let low = Math.min(...values);
+    let high = Math.max(...values);
+    const target = selected.reduce((sum, face) => sum + separatorArea(face.points), 0) / 2;
+    const clip = (points, cut, lower) => clipArrangementPolygon(points,
+      axis === 'x' ? (lower ? -1 : 1) : 0,
+      axis === 'y' ? (lower ? -1 : 1) : 0,
+      lower ? cut : -cut);
+    let cut;
+    for (let step = 0; step < 48; step++) {
+      cut = (low + high) / 2;
+      const area = selected.reduce((sum, face) => sum + Math.abs(separatorArea(clip(face.points, cut, true))), 0);
+      if (Math.abs(area - target) < 1e-12) break;
+      if (area < target) low = cut;
+      else high = cut;
+    }
+    const emptyIndex = mesh.cells.length;
+    const faces = mesh.faces.flatMap(face => {
+      if (face.owner !== imageIndex) return [face];
+      return [true, false].map(lower => ({
+        owner: lower === (direction === 'up') ? emptyIndex : imageIndex,
+        points: clip(face.points, cut, lower),
+      })).filter(part => part.points.length >= 3 && separatorArea(part.points) > SEPARATOR_EPSILON);
+    });
+    const layout = separatorMeshLayout(faces, width, height);
+    const previous = this.layout;
+    try {
+      this.layout = layout;
+      this.render();
+    } catch (error) {
+      this.layout = previous;
+      this.render();
+      throw error;
+    }
+    this.onChange?.();
+    return emptyIndex;
   }
 
   layoutWithAddedImage() {

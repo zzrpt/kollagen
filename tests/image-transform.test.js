@@ -929,12 +929,12 @@ test('composition guides show the sixteen-section grid and exact thirds on both 
   }
 });
 
-test('outer shape interpolates elliptical corners and masks rectangular and mesh hit testing', () => {
+test('outer shape progresses through a pill to an ellipse and masks rectangular and mesh hit testing', () => {
   const { CollageCanvas: Canvas, getLayout, outerShapeContains } = createLayoutContext();
   for (const [width, height] of [[400, 400], [600, 240], [240, 600]]) {
     assert.equal(outerShapeContains(width, height, 0, 0, 0), true);
     assert.equal(outerShapeContains(width, height, 50, 0, 0), false);
-    assert.equal(outerShapeContains(width, height, 50, width / 4, 0), true);
+    assert.equal(outerShapeContains(width, height, 50, width / 2, 0), true);
     for (let angle = 0; angle < Math.PI * 2; angle += 0.1) {
       const dx = Math.cos(angle) * width / 2;
       const dy = Math.sin(angle) * height / 2;
@@ -947,6 +947,49 @@ test('outer shape interpolates elliptical corners and masks rectangular and mesh
       collage.layout = getLayout(id, width, height);
       assert.equal(collage.getImageAtPoint(1, 1), null);
       assert.notEqual(collage.getImageAtPoint(width / 2, height / 2), null);
+    }
+  }
+});
+
+test('Outline uses equal corner radii until 50%, then smoothly expands a pill into an oval', () => {
+  const { outerShapePath, outerShapeContains } = createLayoutContext();
+  for (const [width, height] of [[600, 240], [240, 600], [400, 400]]) {
+    const radius = Math.min(width, height) / 2;
+    for (const value of [0, 25, 35, 50, 75, 100]) {
+      const arcs = [];
+      let rectangle = false;
+      outerShapePath({
+        rect() { rectangle = true; }, moveTo() {}, lineTo() {}, closePath() {},
+        ellipse(cx, cy, rx, ry) { arcs.push({ cx, cy, rx, ry }); },
+      }, width, height, value);
+      if (!value) {
+        assert.equal(rectangle, true);
+        continue;
+      }
+      assert.equal(arcs.length, 4);
+      const rx = value <= 50 ? radius * value / 50 : radius + (width / 2 - radius) * (value - 50) / 50;
+      const ry = value <= 50 ? radius * value / 50 : radius + (height / 2 - radius) * (value - 50) / 50;
+      for (const arc of arcs) {
+        assert.equal(arc.rx, rx);
+        assert.equal(arc.ry, ry);
+      }
+      for (const angle of [-Math.PI / 2, -Math.PI / 4, 0]) {
+        const x = width - rx + rx * Math.cos(angle);
+        const y = ry + ry * Math.sin(angle);
+        assert.equal(outerShapeContains(width, height, value, x, y), true);
+        assert.equal(outerShapeContains(width, height, value, x + 0.001, y - 0.001), false);
+      }
+    }
+    const arcsAt = value => {
+      let radii;
+      outerShapePath({
+        moveTo() {}, lineTo() {}, closePath() {},
+        ellipse(cx, cy, rx, ry) { radii = [rx, ry]; },
+      }, width, height, value);
+      return radii;
+    };
+    for (const delta of [-0.000001, 0.000001]) {
+      assert.ok(arcsAt(50 + delta).every(value => Math.abs(value - radius) < 0.00001));
     }
   }
 });
@@ -1292,6 +1335,76 @@ test('angled sections retain image ownership through merge, split, resize and ad
   assert.equal(collage.layout.id, 'mesh');
   assert.equal(collage.images.length, 5);
   assert.equal(collage.layout.cells.length, 5);
+});
+
+test('adding beside or above preserves edited images and fills the new section, not other empty sections', async () => {
+  for (const [direction, sourcePoint, addedPoint] of [
+    ['right', [150, 200], [450, 200]],
+    ['up', [300, 300], [300, 100]],
+  ]) {
+    const collage = createSectionCollage(createLayoutContext(), 'grid_2x2');
+    collage.images.pop();
+    const images = collage.images.slice();
+    const empty = collage.addEmptySection(0, direction);
+    assert.equal(empty, 4);
+    assert.equal(collage.getImageAtPoint(...sourcePoint), 0);
+    assert.equal(collage.getImageAtPoint(...addedPoint), empty);
+    assert.equal(collage.getImageAtPoint(900, 600), 3);
+    assert.deepEqual(collage.images, images);
+    await collage.addImage('added', empty);
+    assert.equal(collage.getImageAtPoint(...addedPoint), 3);
+    assert.equal(collage.getImageAtPoint(900, 600), 4);
+    assert.equal(collage.images[3].src, 'added');
+    assert.equal(collage.images[0], images[0]);
+    assert.equal(collage.images[0].rotation, 17);
+  }
+});
+
+test('adding a section halves angled and merged sections by area and keeps other geometry', () => {
+  const context = createLayoutContext();
+  for (const direction of ['right', 'up']) {
+    const collage = createSectionCollage(context, 'grid_2x2');
+    const mesh = context.separatorMeshFromLayout(collage.layout, 1200, 800);
+    const moved = context.separatorMoveHub(mesh.faces, { x: 0.5, y: 0 }, { x: 0.2, y: 0 });
+    collage.layout = context.separatorMeshLayout(moved, 1200, 800);
+    const before = collage.layout.faces.filter(face => face.owner !== 0).map(face => JSON.stringify(face));
+    const newIndex = collage.addEmptySection(0, direction);
+    const areas = [0, newIndex].map(owner => collage.layout.faces.filter(face => face.owner === owner)
+      .reduce((sum, face) => sum + Math.abs(face.points.reduce((area, point, index, points) => {
+        const next = points[(index + 1) % points.length];
+        return area + point.x * next.y - point.y * next.x;
+      }, 0) / 2), 0));
+    assert.ok(Math.abs(areas[0] - areas[1]) < 1e-9);
+    assert.deepEqual(collage.layout.faces.filter(face => face.owner !== 0 && face.owner !== newIndex)
+      .map(face => JSON.stringify(face)), before);
+
+    const merged = createSectionCollage(context, 'grid_2x2');
+    merged.mergeImage(0, 'right');
+    const added = merged.addEmptySection(0, direction);
+    assert.equal(merged.layout.cells.length, 4);
+    assert.equal(merged.getImageAtPoint(...(direction === 'right' ? [900, 200] : [600, 100])), added);
+  }
+});
+
+test('adding a section rejects the image limit without changing the layout', () => {
+  const collage = createSectionCollage(createLayoutContext(), 'grid_4x5');
+  const layout = collage.layout;
+  assert.throws(() => collage.addEmptySection(0, 'right'), /at most 20/);
+  assert.equal(collage.layout, layout);
+  assert.equal(collage.images.length, 20);
+});
+
+test('adding a section works in each triangular preset section', () => {
+  const context = createLayoutContext();
+  for (const direction of ['right', 'up']) {
+    for (let index = 0; index < 3; index++) {
+      const collage = createSectionCollage(context, 'preset_3_blades');
+      const empty = collage.addEmptySection(index, direction);
+      assert.equal(empty, 3);
+      assert.equal(collage.layout.cells.length, 4);
+      assert.equal(collage.images.length, 3);
+    }
+  }
 });
 
 test('rectangular merges retain the initiating image across multiple neighbors and split into independent pieces', () => {

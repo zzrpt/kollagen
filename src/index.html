@@ -152,8 +152,16 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-9 0 1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M10 11v6m4-6v6"/></svg>
           <span class="image-action-label">Remove</span>
           </button>
-        <button class="photo-more" id="image-more-btn" type="button" aria-label="More photo actions" title="Merge or break apart" aria-expanded="false" aria-controls="image-more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg><span class="image-action-label">More</span></button>
+        <button class="photo-more" id="image-more-btn" type="button" aria-label="More photo actions" title="More photo actions" aria-expanded="false" aria-controls="image-more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg><span class="image-action-label">More</span></button>
         <div class="image-more" id="image-more" hidden>
+          <button class="btn-action" type="button" data-action="add-section" data-add-direction="right" title="Add a photo to the right">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16m3-8h4m-2-2v4"/></svg>
+          <span><strong>Add next to</strong><small>Split and add a photo on the right</small></span>
+          </button>
+          <button class="btn-action" type="button" data-action="add-section" data-add-direction="up" title="Add a photo above">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 12h18M10 8h4m-2-2v4"/></svg>
+          <span><strong>Add above</strong><small>Split and add a photo above</small></span>
+          </button>
           <button class="btn-action" type="button" data-action="merge" data-merge-direction="up" title="Merge up · discards neighbors" aria-label="Merge up, discarding neighboring images" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>
           <span><strong>Merge up</strong><small>Removes the photo there</small></span>

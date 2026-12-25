@@ -345,7 +345,9 @@ does not pass the touch/browser gate.
   valid changes; no Done is needed. A pointer-cancelled resize restores that drag's
   starting state, not the whole pane session.
 - Define **Shape** as a dimensionless 0%-100% slider, default 0%: sharp rectangle
-  to fully elliptical silhouette, with smooth intermediate contours. At 100% a
+  with equal horizontal/vertical corner radii through 50% (a pill), then smoothly
+  to a fully elliptical silhouette at 100%. Existing intermediate values use
+  this progression when reopened. At 100% a
   square is a mathematically circular mask and a non-square is a true ellipse,
   not a capsule. Keep Square in the existing Size preset picker, not as a second
   action in Shape; changing shape alone never

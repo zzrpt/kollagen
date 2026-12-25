@@ -175,6 +175,30 @@ function createApp({ blockStorage = false, systemDark = false, actionButtons = [
   return { app, element, systemTheme, context, document };
 }
 
+test('adding a section opens the picker for the new empty section and reports failures', () => {
+  const { app, element } = createApp();
+  const layout = { id: 'mesh' };
+  let received;
+  app.collage = {
+    layout,
+    addEmptySection(index, direction) { received = [index, direction]; return 4; },
+    hideFloatingMenu() {},
+  };
+  app.hideAdjustmentPanel = () => {};
+  app.addImageSection(2, 'up');
+  assert.deepEqual(received, [2, 'up']);
+  assert.equal(app.pendingEmptyCell, 4);
+  assert.equal(app.pendingSplitLayout, layout);
+  assert.equal(element('add-image-input').clicks, 1);
+
+  const messages = [];
+  app.showToast = message => messages.push(message);
+  app.collage.addEmptySection = () => { throw new Error('You can import at most 20 images.'); };
+  app.addImageSection(0, 'right');
+  assert.match(messages[0], /at most 20/);
+  assert.equal(element('add-image-input').clicks, 1);
+});
+
 function toastClock(context) {
   let now = 0;
   let nextId = 0;
@@ -618,6 +642,24 @@ test('clicking blank editor space deselects without interfering with controls', 
   assert.equal(app.collage.selectedImageIndex, 0);
   clickAway({ target: { closest: () => false } });
   assert.equal(app.collage.selectedImageIndex, null);
+});
+
+test('clicking or tapping outside Layout closes it without changing the arrangement', () => {
+  const { app, document, element } = createApp();
+  app.currentView = 'editor';
+  const layout = { id: 'mesh', faces: [] };
+  app.collage = {
+    layout, selectedImageIndex: null, canvasElement: element('canvas'), hideFloatingMenu() {},
+  };
+  const clickAway = document.listeners.click.find(listener => !listener.options).callback;
+  for (const pointerType of ['mouse', 'touch']) {
+    element('arrangement-panel').setAttribute('aria-hidden', 'false');
+    clickAway({ pointerType, target: { closest: () => true } });
+    assert.equal(element('arrangement-panel').getAttribute('aria-hidden'), 'false');
+    clickAway({ pointerType, target: { closest: () => false } });
+    assert.equal(element('arrangement-panel').getAttribute('aria-hidden'), 'true');
+    assert.equal(app.collage.layout, layout);
+  }
 });
 
 test('storage restrictions do not prevent editor initialization or theme changes', () => {

@@ -349,9 +349,10 @@ function drawWarpedKaleidoscope(ctx, texture, pattern, { width, height, radius, 
     const half = Math.sin(step / 2);
     corners = Math.min(corners, Math.max(0, ((Math.min(width, height) / 2 - border) * half - gap / 2) / (1 + half)));
   }
+  const { rx, ry } = outerShapeRadii(width, height, roundness);
   const view = {
     pattern, width, height, radius, step, base, gap, corners,
-    outline: { x: width * roundness / 200, y: height * roundness / 200, border },
+    outline: { x: rx, y: ry, border },
     unitX: width / output.width,
     unitY: height / output.height,
     frame: {
