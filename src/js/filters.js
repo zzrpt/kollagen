@@ -486,9 +486,9 @@ function applyPhotoFilter(canvas, filter, zoom = 1) {
 }
 
 /** The photo with its filter at full strength, or null when this device cannot draw it. */
-function filteredPhoto({ img, filter }, limit) {
+function filteredPhoto({ img, filter, liveCamera }, limit) {
   const cached = filteredPhotos.get(img);
-  if (cached?.filter === filter && cached.limit === limit) return cached.canvas;
+  if (!liveCamera && cached?.filter === filter && cached.limit === limit) return cached.canvas;
   if (!getFilterGpu()) return null;
   const longest = Math.max(img.width, img.height);
   // Small photos are enlarged so that dots and strokes stay crisp.

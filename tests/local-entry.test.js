@@ -12,7 +12,7 @@ function createApp({ blockStorage = false, systemDark = false, actionButtons = [
       elements.set(id, {
         id,
         dataset: {},
-        hidden: id === 'view-panel' || id === 'recovery-notice',
+        hidden: ['view-panel', 'recovery-notice', 'header-add-menu'].includes(id),
         value: '',
         attributes: {},
         style: {
@@ -175,12 +175,233 @@ function createApp({ blockStorage = false, systemDark = false, actionButtons = [
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/kaleidoscope-warp.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/kaleidoscope.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/filters.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/live-camera.js'), 'utf8'), context);
   const source = fs.readFileSync(path.join(__dirname, '../src/js/app.js'), 'utf8');
   vm.runInContext(`${source}\nglobalThis.KollageeApp = KollageeApp;`, context);
   const app = new context.KollageeApp();
   app.yieldImport = async () => {};
   return { app, element, systemTheme, context, document };
 }
+
+function cameraTestApp() {
+  const { app, context, document, element } = createApp();
+  app.activeImportProgress = null;
+  app.currentView = 'editor';
+  app.collage = {
+    mode: 'kaleidoscope', images: [{ src: 'original', img: { width: 400, height: 400 } }],
+    kaleidoscope: { sourceZoom: 100 }, render() { this.renders = (this.renders || 0) + 1; },
+  };
+  app.importBlocked = () => false;
+  app.closeComposePane = () => {};
+  app.showToast = (message) => { app.cameraMessage = message; };
+  context.window.requestAnimationFrame = callback => { context.nextFrame = callback; return 1; };
+  context.window.cancelAnimationFrame = () => {};
+  context.File = class File extends Blob {
+    constructor(parts, name, options) { super(parts, options); this.name = name; }
+  };
+  const makeStream = facing => {
+    const track = {
+      stopped: false, stop() { this.stopped = true; },
+      getSettings() { return { facingMode: facing }; },
+      addEventListener(name, callback) { this[name] = callback; },
+    };
+    return { track, getTracks: () => [track], getVideoTracks: () => [track] };
+  };
+  document.createElement = name => {
+    if (name === 'video') return {
+      videoWidth: 640, videoHeight: 480,
+      play: () => context.playVideo ? context.playVideo() : Promise.resolve(),
+    };
+    if (name === 'canvas') return {
+      getContext: () => ({
+        drawImage() { context.cameraDraws = (context.cameraDraws || 0) + 1; },
+        fillRect() { context.neutralDraws = (context.neutralDraws || 0) + 1; },
+      }),
+      toBlob: callback => callback(new Blob(['frame'], { type: 'image/png' })),
+    };
+    return element(`created-${name}`);
+  };
+  return { app, context, document, element, makeStream };
+}
+
+test('live camera previews transient frames and captures through source replacement', async () => {
+  const { app, context, element, makeStream } = cameraTestApp();
+  const stream = makeStream('environment');
+  context.navigator.mediaDevices = { getUserMedia: async () => stream };
+  const imported = [];
+  app.importImages = async (files, options) => { imported.push({ files, options }); return true; };
+  await app.liveCamera.start();
+  assert.equal(app.collage.liveCameraSource, app.liveCamera.video);
+  assert.equal(app.collage.images[0].src, 'original');
+  assert.equal(element('live-camera-controls').hidden, false);
+  assert.deepEqual(
+    { ...context.kaleidoscopeTextureSize(app.collage, 240) },
+    { width: 320, height: 240 },
+  );
+  app.collage.patternTexture = {};
+  context.nextFrame(100);
+  assert.equal(app.collage.patternTexture, null);
+  await app.liveCamera.capture();
+  assert.equal(imported[0].files[0].name, 'camera.png');
+  assert.equal(imported[0].options.replaceSource, true);
+  assert.equal(app.liveCamera.active, false);
+  assert.equal(stream.track.stopped, true);
+  assert.equal(app.collage.liveCameraSource, null);
+  assert.equal(element('live-camera-controls').hidden, true);
+});
+
+test('cancelling camera permission or playback stops late streams and keeps the original source', async () => {
+  const { app, context, makeStream } = cameraTestApp();
+  let grant;
+  context.navigator.mediaDevices = { getUserMedia: () => new Promise(resolve => { grant = resolve; }) };
+  const opening = app.liveCamera.start();
+  app.liveCamera.stop();
+  const lateStream = makeStream('environment');
+  grant(lateStream);
+  await opening;
+  assert.equal(lateStream.track.stopped, true);
+
+  const stream = makeStream('environment');
+  let play;
+  let playbackStarted;
+  const playbackReady = new Promise(resolve => { playbackStarted = resolve; });
+  context.navigator.mediaDevices.getUserMedia = async () => stream;
+  context.playVideo = () => new Promise(resolve => { play = resolve; playbackStarted(); });
+  const playing = app.liveCamera.start();
+  await playbackReady;
+  app.liveCamera.stop();
+  assert.equal(stream.track.stopped, true);
+  play();
+  await playing;
+  assert.equal(app.liveCamera.active, false);
+  assert.equal(app.collage.images[0].src, 'original');
+});
+
+test('camera switch releases the old stream and restores it if the other camera is unavailable', async () => {
+  const { app, context, makeStream } = cameraTestApp();
+  const first = makeStream('environment');
+  const restored = makeStream('environment');
+  const requests = [];
+  context.navigator.mediaDevices = {
+    async getUserMedia(options) {
+      requests.push(options.video.facingMode);
+      if (requests.length === 2) throw new Error('No front camera');
+      return requests.length === 1 ? first : restored;
+    },
+  };
+  await app.liveCamera.start();
+  await app.liveCamera.switchCamera();
+  assert.equal(first.track.stopped, true);
+  assert.equal(requests[1].exact, 'user');
+  assert.equal(app.liveCamera.stream, restored);
+  assert.match(app.cameraMessage, /Could not switch cameras/);
+  app.liveCamera.stop();
+});
+
+test('a stopped camera or a cancelled shutter cannot replace the original image', async () => {
+  const { app, context, document, makeStream } = cameraTestApp();
+  const stream = makeStream('user');
+  context.navigator.mediaDevices = { getUserMedia: async () => stream };
+  await app.liveCamera.start();
+  let finishBlob;
+  document.createElement = () => ({
+    getContext: () => ({ drawImage() {} }),
+    toBlob: callback => { finishBlob = callback; },
+  });
+  let imports = 0;
+  app.importImages = async () => { imports++; };
+  const capture = app.liveCamera.capture();
+  stream.track.ended();
+  finishBlob(new Blob(['frame'], { type: 'image/png' }));
+  await capture;
+  assert.equal(imports, 0);
+  assert.equal(app.liveCamera.active, false);
+  assert.equal(app.collage.images[0].src, 'original');
+  assert.match(app.cameraMessage, /camera stopped/i);
+});
+
+test('front page quick start opens a live Kaleidoscope with a neutral source, not a camera frame', async () => {
+  const { app, context, element, makeStream } = cameraTestApp();
+  app.currentView = 'landing';
+  app.collage = null;
+  const stream = makeStream('environment');
+  context.navigator.mediaDevices = { getUserMedia: async () => stream };
+  let options;
+  app.importImages = async (files, settings) => {
+    options = settings;
+    assert.equal(files[0].name, 'camera.png');
+    assert.equal(settings.shouldContinue(), true);
+    app.collage = {
+      mode: 'kaleidoscope', images: [{ src: 'neutral' }],
+      kaleidoscope: { sourceZoom: 100 }, render() {},
+    };
+    app.currentView = 'editor';
+    app.recoveryEpoch++;
+    return true;
+  };
+  assert.equal(await app.liveCamera.start('environment', false, true), true);
+  assert.equal(options.mode, 'kaleidoscope');
+  assert.equal(options.liveStart, true);
+  assert.equal(context.neutralDraws, 1);
+  assert.equal(context.cameraDraws, undefined);
+  assert.equal(app.collage.images[0].src, 'neutral');
+  assert.equal(app.collage.liveCameraSource, app.liveCamera.video);
+  assert.equal(element('live-camera-controls').hidden, false);
+  app.liveCamera.stop();
+  assert.equal(stream.track.stopped, true);
+});
+
+test('front page camera denial and cancellation do not create or replace a document', async () => {
+  const { app, context, element, makeStream } = cameraTestApp();
+  app.currentView = 'landing';
+  app.collage = null;
+  let imports = 0;
+  app.importImages = async () => { imports++; };
+  context.navigator.mediaDevices = { getUserMedia: async () => { throw new Error('Permission denied'); } };
+  await app.liveCamera.start('environment', false, true);
+  assert.equal(app.currentView, 'landing');
+  assert.equal(app.collage, null);
+  assert.match(app.cameraMessage, /permissions/);
+  assert.equal(element('landing-live').getAttribute('aria-label'), 'Start live Kaleidoscope with camera');
+
+  let finish;
+  context.navigator.mediaDevices.getUserMedia = () => new Promise(resolve => { finish = resolve; });
+  const opening = app.liveCamera.start('environment', false, true);
+  assert.equal(element('landing-live').getAttribute('aria-label'), 'Cancel camera');
+  app.liveCamera.stop();
+  const stream = makeStream('environment');
+  finish(stream);
+  await opening;
+  assert.equal(stream.track.stopped, true);
+  assert.equal(imports, 0);
+  assert.equal(app.collage, null);
+});
+
+test('front page camera initialization cannot commit after cancellation', async () => {
+  const { app, context, makeStream } = cameraTestApp();
+  app.currentView = 'landing';
+  app.collage = null;
+  const stream = makeStream('environment');
+  context.navigator.mediaDevices = { getUserMedia: async () => stream };
+  let resume;
+  let began;
+  const started = new Promise(resolve => { began = resolve; });
+  app.importImages = async (files, options) => {
+    began();
+    await new Promise(resolve => { resume = resolve; });
+    if (!options.shouldContinue()) return;
+    app.collage = { mode: 'kaleidoscope' };
+    return true;
+  };
+  const opening = app.liveCamera.start('environment', false, true);
+  await started;
+  app.liveCamera.stop();
+  resume();
+  await opening;
+  assert.equal(stream.track.stopped, true);
+  assert.equal(app.collage, null);
+  assert.equal(app.currentView, 'landing');
+});
 
 test('adding a section opens the picker for the new empty section and reports failures', () => {
   const { app, element } = createApp();
@@ -1047,7 +1268,7 @@ test('header and dock buttons dispatch collage actions', () => {
 test('top bar places the accessible Add icon between Shuffle and Save', () => {
   const html = fs.readFileSync(path.join(__dirname, '../src/index.html'), 'utf8');
   const actions = html.match(/<nav class="studio-actions"[\s\S]*?<\/nav>/)[0];
-  assert.match(actions, /data-action="shuffle"[\s\S]*?<button class="header-action icon-button header-add"[^>]*data-action="open"[^>]*aria-label="[^"]+"[^>]*><svg[\s\S]*?<\/button>\s*<button[^>]*data-action="save"/);
+  assert.match(actions, /data-action="shuffle"[\s\S]*?<button class="header-action icon-button header-add"[^>]*data-action="add-menu"[^>]*aria-label="[^"]+"[^>]*><svg[\s\S]*?<\/button>[\s\S]*?<\/div>\s*<\/div>\s*<button[^>]*data-action="save"/);
 });
 
 test('dock presents Compose separately before the ordered editing tools', () => {
@@ -2380,14 +2601,14 @@ test('mode-switch confirmation explains losses and cancellation leaves the docum
   app.commitActiveEdit = () => true;
   app.collage.images.push({ ...app.collage.images[0] });
   const before = JSON.stringify(app.getHistorySnapshot());
-  document.activeElement = element('compose-switch-mode');
+  document.activeElement = element('header-add');
   document.activeElement.isConnected = true;
   app.requestModeSwitch();
   assert.match(element('mode-switch-description').textContent, /first image.*1 other image/);
   assert.equal(element('mode-switch-modal').getAttribute('aria-hidden'), 'false');
   assert.equal(document.activeElement, element('mode-switch-cancel'));
   app.closeModeSwitch();
-  assert.equal(document.activeElement, element('compose-switch-mode'));
+  assert.equal(document.activeElement, element('header-add'));
   assert.equal(JSON.stringify(app.getHistorySnapshot()), before);
 
   app.collage.mode = 'kaleidoscope';

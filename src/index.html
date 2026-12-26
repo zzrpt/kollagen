@@ -43,6 +43,11 @@
           <div class="creation-mode" role="group" aria-label="Creation mode">
             <button type="button" data-creation-mode="collage" aria-pressed="true" title="Create a multi-image collage">Collage</button>
             <button type="button" data-creation-mode="kaleidoscope" aria-pressed="false" title="Create a single-image Kaleidoscope">Kaleidoscope</button>
+            <button type="button" id="landing-live" class="creation-mode-camera" aria-label="Start live Kaleidoscope with camera" title="Start live Kaleidoscope with camera">
+              <svg class="creation-camera-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h4l2-3h4l2 3h4v11H4z"/><circle cx="12" cy="13" r="3"/></svg>
+              <svg class="creation-camera-cancel" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+              <span class="visually-hidden" id="landing-live-status" role="status"></span>
+            </button>
           </div>
           <div class="hero-open">
             <button class="landing-browse" id="landing-open" type="button" title="Open images or one .kollageen project">
@@ -83,7 +88,14 @@
         <button class="header-action icon-button" type="button" data-action="redo" aria-label="Redo" title="Redo (Ctrl/Cmd+Shift+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 5 5-5 5"/><path d="M20 10h-9a7 7 0 0 0-7 7"/></svg></button>
         <button class="icon-button" id="view-btn" type="button" aria-label="View" title="Appearance, grid, help and recovery" aria-expanded="false" aria-controls="view-panel" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
         <button class="header-action icon-button" type="button" data-action="shuffle" aria-label="Shuffle" title="Shuffle layout and style"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3M17 14l4 4-4 4M3 18h3c2 0 4-3 6-6s4-6 6-6h3M17 2l4 4-4 4"/></svg></button>
-        <button class="header-action icon-button header-add" type="button" data-action="open" aria-label="Add images or open project" title="Add images or open a project"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        <div class="header-add-wrap" id="header-add-wrap">
+          <button class="header-action icon-button header-add" id="header-add" type="button" data-action="add-menu" aria-label="Add and switch modes" aria-expanded="false" aria-haspopup="dialog" aria-controls="header-add-menu" title="Open, switch mode, or use the camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+          <div class="header-add-menu" id="header-add-menu" role="dialog" aria-label="Add and switch modes" hidden>
+            <button type="button" id="header-add-open" title="Open images or an editable project"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 17 5-5 3 3 3-3 5 5"/></svg><span>Open images or project</span></button>
+            <button type="button" id="header-add-switch" title="Switch between Collage and Kaleidoscope"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4"/></svg><span id="header-add-switch-label">Switch to Kaleidoscope</span></button>
+            <button type="button" id="header-add-live" aria-pressed="false" title="Use a live camera as the Kaleidoscope source" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h4l2-3h4l2 3h4v11H4z"/><circle cx="12" cy="13" r="3"/></svg><span id="header-add-live-label">Live camera</span></button>
+          </div>
+        </div>
         <button class="header-action studio-save" type="button" data-action="save" title="Download an editable project or PNG/JPEG image">Save</button>
       </nav>
     </header>
@@ -112,6 +124,11 @@
           <button type="button" class="separator-handle separator-center" aria-label="Move separator" title="Drag to move the separator; use arrow keys for precision"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="6" r="1.5"/><circle cx="16" cy="6" r="1.5"/><circle cx="8" cy="12" r="1.5"/><circle cx="16" cy="12" r="1.5"/><circle cx="8" cy="18" r="1.5"/><circle cx="16" cy="18" r="1.5"/></svg></button>
         </div>
         <div class="canvas-overlay" id="canvas-overlay"></div>
+        <div class="live-camera-controls" id="live-camera-controls" role="group" aria-label="Live camera controls" hidden>
+          <button type="button" class="live-camera-exit" id="live-camera-exit" aria-label="Stop live camera" title="Stop live camera"><span aria-hidden="true"></span> Live <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+          <button type="button" class="live-camera-shutter" id="live-camera-shutter" aria-label="Take photo" title="Take photo"><span aria-hidden="true"></span></button>
+          <button type="button" class="live-camera-switch" id="live-camera-switch" aria-label="Switch camera" title="Switch front or rear camera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg></button>
+        </div>
         <div class="image-swap-outline image-swap-source" id="image-swap-source" aria-hidden="true" hidden></div>
         <div class="image-swap-outline image-swap-target" id="image-swap-target" aria-hidden="true" hidden></div>
         <canvas class="image-swap-preview" id="image-swap-preview" aria-hidden="true" hidden></canvas>
@@ -354,8 +371,7 @@
     <section class="tray" id="compose-panel" aria-hidden="true" role="dialog" aria-label="Compose">
       <div class="panel-header">
         <div class="inspector-tabs" role="tablist" aria-label="Compose controls">
-          <button id="compose-tab-add" type="button" role="tab" data-compose-tab="add" aria-controls="compose-add" aria-selected="true" title="Add images or open a project">Add</button>
-          <button id="compose-tab-layout" type="button" role="tab" data-compose-tab="layout" aria-controls="compose-layout" aria-selected="false" tabindex="-1" title="Shuffle or reset layout and style">Arrange</button>
+          <button id="compose-tab-layout" type="button" role="tab" data-compose-tab="layout" aria-controls="compose-layout" aria-selected="true" title="Shuffle or reset layout and style">Arrange</button>
           <button id="compose-tab-filter" type="button" role="tab" data-compose-tab="filter" aria-controls="compose-filter" aria-selected="false" tabindex="-1" title="Apply a filter to all images">Filter</button>
           <button id="compose-tab-color" type="button" role="tab" data-compose-tab="color" aria-controls="compose-color" aria-selected="false" tabindex="-1" title="Adjust color for all images">Color</button>
         </div>
@@ -365,11 +381,7 @@
         <button class="btn btn-icon tray-close" id="compose-close" type="button" aria-label="Close Compose" title="Close Compose"><svg class="tray-close-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg><svg class="tray-tool-icon" viewBox="0 0 24 24" aria-hidden="true"></svg><svg class="tray-back-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
       </div>
       <div class="panel-content">
-        <div id="compose-add" role="tabpanel" aria-labelledby="compose-tab-add">
-          <button class="btn btn-secondary" id="compose-open" type="button" title="Open images or an editable project">Open images or project</button>
-          <button class="btn btn-secondary" id="compose-switch-mode" type="button" title="Switch between Collage and Kaleidoscope">Switch to Kaleidoscope</button>
-        </div>
-        <div id="compose-layout" role="tabpanel" aria-labelledby="compose-tab-layout" hidden>
+        <div id="compose-layout" role="tabpanel" aria-labelledby="compose-tab-layout">
           <button class="btn btn-secondary arrangement-random" id="arrangement-random" type="button" aria-describedby="arrangement-random-hint" title="Shuffle the selected categories"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3M17 14l4 4-4 4M3 18h3c2 0 4-3 6-6s4-6 6-6h3M17 2l4 4-4 4"/></svg><span id="arrangement-random-label">Shuffle</span></button>
           <label class="grid-toggle" for="shuffle-layout"><span>Layout</span><input type="checkbox" id="shuffle-layout" role="switch" checked><span class="switch-track" aria-hidden="true"></span></label>
           <label class="grid-toggle" for="shuffle-styling"><span>Style</span><input type="checkbox" id="shuffle-styling" role="switch" checked><span class="switch-track" aria-hidden="true"></span></label>
@@ -669,7 +681,7 @@
             <div class="help-explanation-body"><ul>
               <li><strong>Collage:</strong> several photos in one composition. Choose a layout, crop each photo, and style the spacing and outline.</li>
               <li><strong>Kaleidoscope:</strong> a repeating, mirrored pattern made from one photo. Explore symmetry, twirl, color and source framing.</li>
-              <li><strong>Your options:</strong> start with photos or a template. Import choices let you add to an existing collage or start a new artwork. Editing stays in your browser.</li>
+              <li><strong>Your options:</strong> start with photos, a template, or the live camera. Import choices let you add to an existing collage or start a new artwork. Editing stays in your browser.</li>
             </ul></div>
           </details>
         </div>
@@ -677,7 +689,7 @@
           <li><span class="help-step" aria-hidden="true">01</span><div><h3>Add your photos</h3><p>Open photos, paste them, or drop them anywhere.</p><div class="help-links">
             <button type="button" data-help-action="add" title="Close Help and open the image picker">Add photos <span aria-hidden="true">→</span></button>
             <details class="help-explanation" name="help-stages"><summary aria-label="Explain adding photos">Explain</summary><div class="help-explanation-body"><ul>
-              <li><strong>Open:</strong> use Compose → Add to pick photos, drag files onto the editor, or paste copied images.</li>
+              <li><strong>Open:</strong> use the top bar's Add menu to pick photos, drag files onto the editor, or paste copied images.</li>
               <li><strong>Keep working:</strong> choose Add to current Collage. Existing photos and edits stay; empty sections fill first.</li>
               <li><strong>Start fresh:</strong> choose Create new Collage. This replaces your work, so save a project first if you want to keep it.</li>
             </ul></div></details>
@@ -708,12 +720,14 @@
           </div></div></li>
         </ol>
         <ol id="help-pattern-guide" class="help-journey" hidden>
-          <li><span class="help-step" aria-hidden="true">01</span><div><h3>Choose your source</h3><p>One photo becomes the source for the whole pattern.</p><div class="help-links">
+          <li><span class="help-step" aria-hidden="true">01</span><div><h3>Choose your source</h3><p>Use a photo or the live camera for the whole pattern.</p><div class="help-links">
             <button type="button" data-help-action="add" title="Close Help and open the source image picker">Open photo <span aria-hidden="true">→</span></button>
             <details class="help-explanation" name="help-stages"><summary aria-label="Explain choosing a kaleidoscope source">Explain</summary><div class="help-explanation-body"><ul>
               <li><strong>Start:</strong> open, drop or paste a photo, then choose Create new Kaleidoscope. If you select several, only the first becomes the source.</li>
+              <li><strong>Live camera:</strong> choose the camera icon on the start page or Add → Live camera in a Kaleidoscope. Allow camera access; HTTPS or localhost is required. Use the shutter to keep a photo, or switch between available cameras.</li>
+              <li><strong>Stop live:</strong> choose Live ×, press Escape, or tap outside the artwork. The previous source returns; a camera start without a photo returns to a neutral source. Live video is not saved in projects or recovery; capture a photo to keep it.</li>
               <li><strong>Replace:</strong> in a Kaleidoscope, choose Replace current Kaleidoscope source to keep the pattern and settings. Undo restores the previous source.</li>
-              <li><strong>Switch modes:</strong> Compose → Add → Switch to Collage repeats the source in a grid, retaining segment rotation and mirroring. Pattern effects reset and framing may change; Undo restores the Kaleidoscope.</li>
+              <li><strong>Switch modes:</strong> Add → Switch to Collage repeats the source in a grid, retaining segment rotation and mirroring. Pattern effects reset and framing may change; Undo restores the Kaleidoscope.</li>
             </ul></div></details>
           </div></div></li>
           <li><span class="help-step" aria-hidden="true">02</span><div><h3>Find your pattern</h3><p>Try symmetry and twirl, or press R to Shuffle.</p><div class="help-links">
@@ -753,6 +767,7 @@
           <li class="collage-shortcut"><span>Remove photo</span><span class="keys"><kbd>Delete</kbd></span></li>
           <li class="collage-shortcut"><span>Photo tools</span><span class="keys"><kbd>Enter</kbd></span></li>
           <li class="pattern-shortcut"><span>Shuffle pattern</span><span class="keys"><kbd>R</kbd></span></li>
+          <li class="pattern-shortcut"><span>Stop live camera</span><span class="keys"><kbd>Esc</kbd></span></li>
           <li><span id="shortcuts-arrows">Select or nudge</span><span class="keys"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd></span></li>
           <li><span>Close or cancel</span><span class="keys"><kbd>Esc</kbd></span></li>
         </ul></section>
@@ -814,6 +829,7 @@
   <script src="js/recovery.js" defer></script>
   <script src="js/landing.js" defer></script>
   <script src="js/studio.js" defer></script>
+  <script src="js/live-camera.js" defer></script>
   <script src="js/app.js" defer></script>
 </body>
 </html>

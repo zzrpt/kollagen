@@ -39,7 +39,7 @@ function validateKaleidoscope(value) {
 }
 
 function kaleidoscopeTextureSize(collage, radius, zoom = collage.kaleidoscope.sourceZoom) {
-  const image = collage.images[0];
+  const image = collage.liveCameraSource ? { img: collage.liveCameraSource } : collage.images[0];
   const density = Math.min(1, radius * zoom / 100 / Math.min(image.img.width, image.img.height));
   return {
     width: Math.max(1, Math.ceil(image.img.width * density)),
@@ -48,7 +48,9 @@ function kaleidoscopeTextureSize(collage, radius, zoom = collage.kaleidoscope.so
 }
 
 function kaleidoscopeTexture(collage, radius) {
-  const image = collage.images[0];
+  const image = collage.liveCameraSource
+    ? { ...collage.images[0], img: collage.liveCameraSource, liveCamera: true }
+    : collage.images[0];
   const { width, height } = kaleidoscopeTextureSize(collage, radius);
   const key = [width, height, image.brightness, image.contrast, image.saturation, image.filter, image.filterAmount, collage.settings.borderColor].join(':');
   if (collage.patternTexture?.image === image.img && collage.patternTexture.key === key) return collage.patternTexture;

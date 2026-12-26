@@ -96,6 +96,81 @@
   border-color: var(--ink-soft);
 }
 
+.header-add-wrap {
+  position: relative;
+}
+
+.header-add[aria-expanded="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.header-add-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  display: grid;
+  gap: 2px;
+  width: min(272px, calc(100vw - 24px));
+  padding: 8px;
+  border: 1px solid var(--ink-line);
+  border-radius: 20px;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: var(--panel-shadow);
+  transform-origin: top right;
+  animation: card-open 250ms var(--settle);
+}
+
+.header-add-menu[hidden],
+.header-add-menu button[hidden] {
+  display: none;
+}
+
+.header-add-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  text-align: left;
+}
+
+.header-add-menu button:hover:not(:disabled),
+.header-add-menu button:focus-visible {
+  background: var(--ink-wash);
+}
+
+.header-add-menu button:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+.header-add-menu svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 480px) {
+  .header-add-menu {
+    position: fixed;
+    top: var(--bar-space);
+    right: max(8px, env(safe-area-inset-right));
+  }
+}
+
 .studio-save,
 #editor .btn-primary {
   min-height: 44px;
@@ -332,13 +407,84 @@ body:not([data-mode="kaleidoscope"]) .shortcut-group .pattern-shortcut {
   border: 0;
 }
 
-#compose-add,
 #compose-layout {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 16px;
   min-height: 64px;
+}
+
+.live-camera-controls {
+  --camera-glass: rgba(248, 249, 252, .68);
+  --camera-ink: #171a22;
+  --camera-accent: rgba(18, 24, 38, .12);
+  position: absolute;
+  z-index: 90;
+  left: 50%;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 14px;
+  border: 1px solid rgba(128, 128, 128, .28);
+  border-radius: 999px;
+  background: var(--camera-glass);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, .2);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+  color: var(--camera-ink);
+  touch-action: manipulation;
+}
+
+body[data-theme="dark"] .live-camera-controls {
+  --camera-glass: rgba(15, 20, 32, .62);
+  --camera-ink: #fff;
+  --camera-accent: rgba(255, 255, 255, .18);
+}
+
+.live-camera-controls[hidden] { display: none; }
+.live-camera-controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+.live-camera-controls button:focus-visible { outline: 3px solid var(--camera-ink); outline-offset: 3px; }
+.live-camera-controls button:disabled { opacity: .5; cursor: wait; }
+.live-camera-exit {
+  gap: 7px;
+  padding: 10px;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+.live-camera-exit span { width: 7px; height: 7px; border-radius: 50%; background: #ff5968; }
+.live-camera-exit svg { width: 14px; height: 14px; }
+.live-camera-controls svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.live-camera-shutter {
+  width: 66px;
+  height: 66px;
+  padding: 4px;
+  border: 2px solid currentColor !important;
+  border-radius: 50%;
+  background: transparent;
+}
+.live-camera-shutter span { width: 100%; height: 100%; border-radius: 50%; background: currentColor; }
+.live-camera-shutter:active span { transform: scale(.88); }
+.live-camera-switch { width: 44px; height: 44px; border-radius: 50%; background: var(--camera-accent); }
+.live-camera-switch svg { width: 24px; height: 24px; }
+
+@media (max-width: 768px) {
+  #editor:not(.editor-pane-active) .live-camera-controls {
+    bottom: calc(82px + env(safe-area-inset-bottom));
+  }
 }
 
 #compose-layout .arrangement-random svg {
@@ -2762,21 +2908,6 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
   .tray .panel-content {
     order: 0;
     padding: 8px 12px 0;
-  }
-
-  #compose-add {
-    flex-wrap: nowrap;
-    gap: 8px;
-  }
-
-  #compose-add .btn {
-    flex: 1 1 0;
-    min-width: 0;
-    min-height: 48px;
-    height: auto;
-    padding: 8px;
-    line-height: 1.2;
-    white-space: normal;
   }
 
   .tray .inspector-tabs {

@@ -63,6 +63,7 @@ class KollageeApp {
     this.saveFormat = 'jpeg';
     this.saveResolution = 'screen';
     this.toasts = [];
+    this.liveCamera = new LiveCamera(this);
     this.init();
   }
 
@@ -200,6 +201,7 @@ class KollageeApp {
       this.closeView();
       return;
     }
+    this.closeAddMenu(false);
     this.viewTrigger = trigger;
     document.getElementById('view-panel').hidden = false;
     trigger.setAttribute('aria-expanded', 'true');
@@ -220,6 +222,39 @@ class KollageeApp {
    * Setup all event listeners
    */
   setupEventListeners() {
+    window.addEventListener('keydown', event => {
+      this.liveCameraEscapeEvent = null;
+      if (event.key === 'Escape' && this.liveCamera.active) {
+        this.liveCameraEscapeEvent = event;
+        this.liveCamera.stop();
+      }
+    }, true);
+    window.addEventListener('pointerdown', event => {
+      this.liveCameraOutsideTap = null;
+      if (!this.liveCamera.active || this.currentView !== 'editor' ||
+          this.collage?.mode !== 'kaleidoscope' || event.isPrimary === false ||
+          (event.pointerType === 'mouse' && event.button !== 0)) return;
+      const canvas = this.collage.canvasElement;
+      if (![canvas, canvas.parentElement, document.getElementById('editor-main')].includes(event.target) ||
+          this.collage.containsCanvasPoint(event)) return;
+      this.liveCameraOutsideTap = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    }, true);
+    window.addEventListener('pointermove', event => {
+      const tap = this.liveCameraOutsideTap;
+      if (tap?.id === event.pointerId && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 10) {
+        this.liveCameraOutsideTap = null;
+      }
+    }, true);
+    window.addEventListener('pointerup', event => {
+      const tap = this.liveCameraOutsideTap;
+      if (tap?.id !== event.pointerId) return;
+      this.liveCameraOutsideTap = null;
+      if (this.liveCamera.active && this.currentView === 'editor' &&
+          this.collage?.mode === 'kaleidoscope' &&
+          Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= 10 &&
+          !this.collage.containsCanvasPoint(event)) this.liveCamera.stop();
+    }, true);
+    window.addEventListener('pointercancel', () => { this.liveCameraOutsideTap = null; }, true);
     document.getElementById('import-progress-cancel').addEventListener('click', () => this.cancelRecoveryRestore());
     for (const type of ['keydown', 'paste', 'dragover', 'drop', 'pointerdown', 'click']) {
       document.addEventListener(type, event => {
@@ -267,6 +302,7 @@ class KollageeApp {
       event.returnValue = '';
     });
     window.addEventListener('pagehide', () => {
+      this.liveCamera.stop();
       this.recoveryRelease = this.recovery?.release().catch(error => {
         console.warn('Could not release local recovery ownership:', error);
       });
@@ -403,8 +439,27 @@ class KollageeApp {
     document.getElementById('arrangement-reset')?.addEventListener('click', () => this.requestResetGrid());
     document.getElementById('arrangement-random')?.addEventListener('click', () => this.applyRandomArrangement());
     document.getElementById('compose-close')?.addEventListener('click', () => this.closeComposePane());
-    document.getElementById('compose-open')?.addEventListener('click', () => this.openFiles());
-    document.getElementById('compose-switch-mode')?.addEventListener('click', () => this.requestModeSwitch());
+    document.getElementById('header-add-open')?.addEventListener('click', () => {
+      this.closeAddMenu(true);
+      this.openFiles();
+    });
+    document.getElementById('header-add-switch')?.addEventListener('click', () => {
+      this.closeAddMenu(true);
+      this.requestModeSwitch();
+    });
+    document.getElementById('header-add-live')?.addEventListener('click', () => {
+      this.closeAddMenu(true);
+      if (this.liveCamera.active) this.liveCamera.stop();
+      else if (this.commitActiveEdit()) this.liveCamera.start();
+    });
+    document.addEventListener('pointerdown', event => {
+      if (!document.getElementById('header-add-menu').hidden &&
+          !document.getElementById('header-add-wrap').contains(event.target)) this.closeAddMenu(false);
+    }, true);
+    document.addEventListener('focusin', event => {
+      if (!document.getElementById('header-add-menu').hidden &&
+          !document.getElementById('header-add-wrap').contains(event.target)) this.closeAddMenu(false);
+    });
     document.getElementById('mode-switch-cancel')?.addEventListener('click', () => this.closeModeSwitch());
     document.getElementById('mode-switch-confirm')?.addEventListener('click', () => this.confirmModeSwitch());
     document.getElementById('shuffle-reset')?.addEventListener('click', () => this.resetShuffle());
@@ -511,6 +566,8 @@ class KollageeApp {
     // Close menus on Escape
     document.addEventListener('keydown', (e) => {
       this.viewDismissPending = false;
+      const stoppedLiveCamera = this.liveCameraEscapeEvent === e;
+      this.liveCameraEscapeEvent = null;
       if (e.key === 'Escape') {
         if (this.recoveryAction) {
           e.preventDefault();
@@ -532,6 +589,11 @@ class KollageeApp {
           this.closeRemoveConfirmation();
         } else if (this.pendingDroppedFiles) {
           if (!this.isAddingDroppedFiles) this.closeDropConfirmation();
+        } else if (!document.getElementById('header-add-menu').hidden) {
+          e.preventDefault();
+          this.closeAddMenu(true);
+        } else if (stoppedLiveCamera) {
+          e.preventDefault();
         } else if (this.immersive && !this.hasActiveEdit() &&
                    document.getElementById('floating-menu')?.getAttribute('aria-hidden') !== 'false') {
           e.preventDefault();
@@ -742,6 +804,7 @@ class KollageeApp {
    * Navigate to editor view
    */
   goToEditor(entryPoint, data) {
+    if (this.liveCamera.fromLanding && !this.liveCamera.initializingDocument) this.liveCamera.stop();
     if (entryPoint !== 'recovery') this.recoveryEpoch++;
     document.body.setAttribute('data-view', 'editor');
     document.getElementById('landing').setAttribute('aria-hidden', 'true');
@@ -781,7 +844,8 @@ class KollageeApp {
     this.collage.setLayout(layout);
   }
 
-  async importImages(files, { createNew = false, mode: requestedMode = null, replaceSource = false, targetIndex = null } = {}) {
+  async importImages(files, { createNew = false, mode: requestedMode = null, replaceSource = false, targetIndex = null,
+    liveStart = false, shouldContinue = null } = {}) {
     const original = this.collage;
     const version = original?.projectVersion;
     const view = this.currentView;
@@ -798,6 +862,7 @@ class KollageeApp {
         CollageCanvas.createImageData(await this.readFileAsDataUrl(file)));
       this.updateImportProgress('Rendering your artwork');
       await this.yieldImport();
+      if (shouldContinue && !shouldContinue()) return;
       if (this.collage !== original || this.collage?.projectVersion !== version || this.currentView !== view) {
         this.showToast('The document changed while loading images. Open them again.', 'warning');
         return;
@@ -838,9 +903,12 @@ class KollageeApp {
         this.collage.addPreparedImages(images, targetIndex);
       }
       if (this.currentView === 'landing') this.goToEditor('images-open');
-      if (kaleidoscope) this.showToast(replacingSource ? 'Source replaced' : 'Kaleidoscope created', 'success');
-      else this.showToast(`${createNew ? 'Created a new collage with' : 'Added'} ${images.length} image${images.length === 1 ? '' : 's'}`, 'success');
-      if (view === 'landing' && (kaleidoscope || images.length > 1)) this.showArrangementPane();
+      if (!liveStart) {
+        if (kaleidoscope) this.showToast(replacingSource ? 'Source replaced' : 'Kaleidoscope created', 'success');
+        else this.showToast(`${createNew ? 'Created a new collage with' : 'Added'} ${images.length} image${images.length === 1 ? '' : 's'}`, 'success');
+      }
+      if (!liveStart && view === 'landing' && (kaleidoscope || images.length > 1)) this.showArrangementPane();
+      return true;
     } catch (error) {
       console.error('Could not import images:', error);
       this.showToast('Could not open all selected images. No images were added; your current collage was kept.', 'error', 6000);
@@ -1131,6 +1199,7 @@ class KollageeApp {
    */
   goToLanding() {
     if (!this.commitActiveEdit()) return;
+    this.liveCamera.stop();
     if (this.immersive) this.exitImmersive();
     this.closeAllMenus({ focusCanvas: false });
     this.recoveryEpoch++;
@@ -1399,6 +1468,7 @@ class KollageeApp {
   }
 
   closeSidePanes() {
+    this.closeAddMenu(false);
     this.closeView(false);
     this.closeSettingsPane({ syncLayout: false });
     this.closeSavePane(false, { syncLayout: false });
@@ -1434,6 +1504,7 @@ class KollageeApp {
    * Close all menus and panels
    */
   closeAllMenus({ focusCanvas = true } = {}) {
+    this.closeAddMenu(false);
     this.sliders?.finish();
     this.closeView(false);
     const settingsOpen = document.getElementById('settings-dropdown')?.getAttribute('aria-hidden') === 'false';
@@ -2717,6 +2788,9 @@ class KollageeApp {
       case 'open':
         this.openFiles();
         break;
+      case 'add-menu':
+        this.toggleAddMenu();
+        break;
       case 'compose':
         if (document.getElementById('compose-panel').getAttribute('aria-hidden') === 'false') this.closeComposePane();
         else this.showComposePane();
@@ -2765,7 +2839,7 @@ class KollageeApp {
     document.getElementById('arrangement-close').focus({ preventScroll: true });
   }
 
-  showComposePane(tab = this.composeTab || 'add') {
+  showComposePane(tab = this.composeTab || 'layout') {
     if (!this.collage || !this.commitActiveEdit()) return;
     this.closeSidePanes();
     this.collage.separatorEditor?.hide();
@@ -2775,13 +2849,40 @@ class KollageeApp {
     document.getElementById('compose-close').focus({ preventScroll: true });
   }
 
+  toggleAddMenu() {
+    const menu = document.getElementById('header-add-menu');
+    if (!menu.hidden) {
+      this.closeAddMenu(true);
+      return;
+    }
+    if (this.importBlocked() || this.restoringHistory) {
+      this.showToast('Finish the current operation before opening this menu.', 'warning');
+      return;
+    }
+    this.closeView(false);
+    this.syncModeSwitchControl();
+    menu.hidden = false;
+    document.getElementById('header-add').setAttribute('aria-expanded', 'true');
+    document.getElementById('header-add-open').focus({ preventScroll: true });
+  }
+
+  closeAddMenu(restoreFocus = false) {
+    const menu = document.getElementById('header-add-menu');
+    if (menu.hidden) return;
+    menu.hidden = true;
+    const trigger = document.getElementById('header-add');
+    trigger.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) trigger.focus({ preventScroll: true });
+  }
+
   syncModeSwitchControl() {
-    const button = document.getElementById('compose-switch-mode');
     const kaleidoscope = this.collage?.mode === 'kaleidoscope';
     const target = kaleidoscope ? 'Collage' : 'Kaleidoscope';
-    button.textContent = `Switch to ${target}`;
-    button.disabled = !this.collage?.images.length;
-    button.title = button.disabled ? 'Add an image before switching modes' : `Switch to ${target}`;
+    const headerButton = document.getElementById('header-add-switch');
+    document.getElementById('header-add-switch-label').textContent = `Switch to ${target}`;
+    headerButton.disabled = !this.collage?.images.length;
+    headerButton.title = headerButton.disabled ? 'Add an image before switching modes' : `Switch to ${target}`;
+    this.liveCamera.sync();
   }
 
   requestModeSwitch() {
@@ -3457,6 +3558,8 @@ class KollageeApp {
     } finally {
       this.applyingProject = false;
     }
+    if (this.liveCamera.active && !this.liveCamera.initializingDocument && (this.collage.mode !== 'kaleidoscope' ||
+        previous.images[0]?.src !== this.collage.images[0]?.src)) this.liveCamera.stop();
     this.collage.onChange?.();
     this.syncSettingsControls();
     this.syncColorScopeControls();

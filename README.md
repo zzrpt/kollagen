@@ -18,6 +18,7 @@ On the landing page:
 
 - Choose **Open images**, drop, or paste image files to make a collage. Imports accept up to 20 images.
 - Under **Or start with a layout**, pick an image count (2–9), then choose a layout to open an empty collage, then select an empty section to add an image.
+- Choose the **camera icon** beside Collage and Kaleidoscope to start live with your camera, without opening an image first. Camera permission and HTTPS or localhost are required. Until you take a photo, stopping the camera reveals a neutral starting source; no camera frame is saved automatically.
 - The same picker, drop, or paste accepts one `.kollageen` file to continue an editable project.
 - Safari-renamed `.kollageen.json` / `.kollagen.json` files and other `.json` downloads can also be opened; their contents must still be a valid Kollageen project.
 
@@ -33,9 +34,9 @@ The image confirmation appears before any file reading or decoding, for both Dro
 
 Native Paste accepts actual files supplied by the browser and leaves text-field paste alone. There is no separate Paste button on the landing page or in the editor menu. Clipboard file support varies by browser/OS, especially for `.kollageen` and local-file pages; the file picker and drop remain available without clipboard permission or a server.
 
-The editor keeps the artwork in the middle. The top bar's **Add** icon opens images or a project. The dock's **Compose** tool groups **Add**, **Arrange**, **Filter**, and **Color**. Add opens the same picker; the remaining dock tools are **Size**, **Shape**, **Layout**, and **Spacing**. One tool opens at a time; choose it again to close it. The artwork eases up to make room.
+The editor keeps the artwork in the middle. The top bar's **Add** icon offers Open, Switch mode, and, in Kaleidoscope, Live camera. The dock's **Compose** tool groups **Arrange**, **Filter**, and **Color**; the remaining dock tools are **Size**, **Shape**, **Layout**, and **Spacing**. One tool opens at a time; choose it again to close it. The artwork eases up to make room.
 
-**Compose → Add → Switch mode** converts the current artwork after confirmation. Collage to Kaleidoscope uses the first image, resets its framing, and removes the other images from the current artwork. Kaleidoscope to Collage repeats the original source once per segment in a full grid with balanced rows, preserving each segment's rotation and mirroring as editable image transforms. Photos fill their cells without permanently cropping the originals. Twirl, shift, shrink, rings and source wrapping are reset; zoom and pan transfer as closely as filled-cell framing allows. Color, Filter and canvas settings stay editable. The conversion is one Undo step; Undo restores the original artwork and images. Collages at or above the 20-image import limit cannot accept additional images until their count is reduced.
+**Add → Switch mode** converts the current artwork after confirmation. Collage to Kaleidoscope uses the first image, resets its framing, and removes the other images from the current artwork. Kaleidoscope to Collage repeats the original source once per segment in a full grid with balanced rows, preserving each segment's rotation and mirroring as editable image transforms. Photos fill their cells without permanently cropping the originals. Twirl, shift, shrink, rings and source wrapping are reset; zoom and pan transfer as closely as filled-cell framing allows. Color, Filter and canvas settings stay editable. The conversion is one Undo step; Undo restores the original artwork and images. Collages at or above the 20-image import limit cannot accept additional images until their count is reduced.
 
 Click or tap a photo to show its tools beside it:
 
@@ -93,6 +94,29 @@ pattern, framing, colors and Canvas settings, and can be undone.
 and alternate-mirroring choice unchanged.
 Projects saved with source zoom below 25% open at 25%, with a notification.
 
+### Live camera
+
+Start from the landing page's **camera icon**, or open **Add → Live camera**
+in an existing Kaleidoscope. Allow camera access when prompted; HTTPS or
+localhost is required. The camera icon or **Cancel camera** cancels a pending
+request. If the requested front or rear camera is unavailable, the app reports
+the problem and tries to restore the previous camera.
+
+The live feed follows the current pattern, framing, colors and filters. Continue
+editing as usual; the translucent camera controls remain over the artwork:
+
+- **Shutter** captures a frame as the editable source and stops the camera. The
+  pattern and settings remain, and Undo restores the previous source.
+- **Switch camera** changes between the rear and front camera when available.
+- **Live ×**, Escape, or a tap outside the artwork stops the camera and returns
+  to the previous source. Dragging outside still navigates the canvas. The
+  camera also stops when leaving or reloading the page.
+
+The landing-page shortcut starts with a neutral source, shown if live mode is
+stopped before taking a photo. Live video is not saved in projects or recovery:
+capture a photo to keep it as the editable source. PNG/JPEG exports made during
+live mode use the current camera frame.
+
 Frame the source directly on the artwork: drag to move, scroll or pinch to zoom,
 twist to rotate, or use arrow keys to move. All wedges update live, with no crop
 toolbar. Each gesture follows its starting wedge, including mirrored wedges and
@@ -112,7 +136,7 @@ changing the requested values.
 
 Pattern edits use the same resets, Undo/Redo, local recovery and Save workflow.
 Editable projects store one original source and nondestructive pattern parameters;
-PNG/JPEG use the resolution chosen in Save. Switch modes from Compose or start
+PNG/JPEG use the resolution chosen in Save. Switch modes from the Add menu or start
 again from home; opening a project restores its own mode.
 
 ## Canvas and export

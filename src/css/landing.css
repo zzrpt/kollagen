@@ -82,7 +82,7 @@
 .creation-mode {
   position: relative;
   display: inline-grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 48px;
   padding: 4px;
   border-radius: 99px;
   background: var(--ink-wash);
@@ -91,7 +91,7 @@
 .creation-mode::before {
   position: absolute;
   inset: 4px auto 4px 4px;
-  width: calc(50% - 4px);
+  width: calc((100% - 56px) / 2);
   border-radius: 99px;
   background: var(--surface);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
@@ -118,6 +118,52 @@
 .creation-mode button:hover,
 .creation-mode button[aria-pressed="true"] {
   color: var(--ink);
+}
+
+.creation-mode .creation-mode-camera {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--ink);
+}
+
+.creation-mode-camera::before {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .14), inset 0 0 0 1px var(--ink-line);
+  content: '';
+  transform: translate(-50%, -50%);
+  transition: transform 250ms var(--settle), box-shadow 250ms;
+}
+
+.creation-mode-camera:hover::before {
+  transform: translate(-50%, -50%) scale(1.06);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .16), inset 0 0 0 1px var(--ink-line);
+}
+
+.creation-mode-camera svg {
+  position: relative;
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.creation-mode-camera .creation-camera-cancel,
+.creation-mode-camera[data-opening="true"] .creation-camera-icon {
+  display: none;
+}
+
+.creation-mode-camera[data-opening="true"] .creation-camera-cancel {
+  display: block;
 }
 
 .hero-open {
@@ -495,6 +541,11 @@
 
   .creation-mode {
     display: grid;
+  }
+
+  .creation-mode button {
+    padding-inline: 4px;
+    font-size: clamp(.875rem, 3.8vw, 1.0625rem);
   }
 
   .hero-open {
