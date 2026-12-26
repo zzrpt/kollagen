@@ -882,7 +882,7 @@ class KollageeApp {
           } : defaultKaleidoscope() } : {}),
           settings: replacingSource ? { ...this.collage.settings }
             : { ...defaultCollageSettings(), ...(kaleidoscope ? {
-              imageGap: 0, linkSpacing: true,
+              borderWidth: 0, imageGap: 0, linkSpacing: true,
             } : {}) },
           layoutId: kaleidoscope ? 'grid_1x1' : getLayoutIdForImageCount(images.length),
           images: kaleidoscope ? [source] : images,

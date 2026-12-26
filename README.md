@@ -67,8 +67,8 @@ Click or tap blank space outside the Layout menu to close it while keeping your 
 ## Create a Kaleidoscope
 
 Choose **Kaleidoscope** at entry, then Open, drop or paste one image. A new pattern
-starts on a 1200 × 1200 canvas with eight mirrored segments, a 15 px border, and
-zero wedge gap/corners. Existing projects keep their saved dimensions.
+starts on a 1200 × 1200 canvas with eight mirrored segments and zero border,
+wedge gap and corners. Existing projects keep their saved dimensions and spacing.
 
 **Pattern** offers a 2–32 segment slider, alternate mirroring and pattern rotation.
 With an odd segment count, one join cannot mirror its neighbor; an even count

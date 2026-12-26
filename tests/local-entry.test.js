@@ -2552,6 +2552,37 @@ function createHistoryApp(options) {
   return fixture;
 }
 
+test('new image and live Kaleidoscopes start without border or gap, and source replacement keeps spacing', async () => {
+  for (const liveStart of [false, true]) {
+    const { app, context } = createHistoryApp();
+    await app.recoveryReady;
+    app.currentView = 'landing';
+    app.collage.projectVersion = 0;
+    app.collage.hideFloatingMenu = () => {};
+    app.transform.finish = () => true;
+    app.patternControls = { sync() {} };
+    app.showSourceFramingHint = () => {};
+    app.showArrangementPane = () => {};
+    app.readFileAsDataUrl = async file => file.name;
+    context.CollageCanvas.createImageData = async src => ({
+      src, img: {}, flip: { x: 1, y: 1 },
+    });
+
+    assert.equal(await app.importImages([{ name: 'source' }], {
+      createNew: true, mode: 'kaleidoscope', liveStart,
+    }), true);
+    assert.equal(app.collage.settings.borderWidth, 0);
+    assert.equal(app.collage.settings.imageGap, 0);
+    assert.equal(app.collage.settings.linkSpacing, true);
+
+    app.collage.settings.borderWidth = 20;
+    app.collage.settings.imageGap = 30;
+    assert.equal(await app.importImages([{ name: 'replacement' }], { replaceSource: true }), true);
+    assert.equal(app.collage.settings.borderWidth, 20);
+    assert.equal(app.collage.settings.imageGap, 30);
+  }
+});
+
 test('a live-start placeholder is not preserved, but a captured or imported source is', async () => {
   for (const [action, previousRecovery] of [['stop', false], ['stop', true], ['capture', false], ['replace', false]]) {
     const { app, context, element } = createHistoryApp();
