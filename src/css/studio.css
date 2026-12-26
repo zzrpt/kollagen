@@ -2745,6 +2745,21 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
     padding: 8px 12px 0;
   }
 
+  #compose-add {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  #compose-add .btn {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 48px;
+    height: auto;
+    padding: 8px;
+    line-height: 1.2;
+    white-space: normal;
+  }
+
   .tray .inspector-tabs {
     flex: 1;
     order: 2;
