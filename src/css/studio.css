@@ -87,12 +87,16 @@
 
 .header-shuffle {
   margin-right: 8px;
+}
+
+.header-shuffle,
+.header-add {
   border: 1px solid var(--ink-line);
   background: var(--ink-wash);
   border-radius: 50%;
 }
 
-.header-shuffle:hover:not(:disabled) {
+:is(.header-shuffle, .header-add):hover:not(:disabled) {
   background: var(--paper);
   border-color: var(--ink-soft);
 }
@@ -2587,6 +2591,30 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
 }
 
 /* Short landscape screens */
+@media (max-width: 400px) {
+  .studio-bar {
+    padding-right: max(8px, env(safe-area-inset-right));
+    padding-left: max(8px, env(safe-area-inset-left));
+  }
+
+  .studio-actions {
+    gap: 0;
+  }
+
+  .studio-actions .icon-button {
+    width: 40px;
+  }
+
+  .header-shuffle {
+    margin-right: 2px;
+  }
+
+  .studio-save {
+    margin-left: 2px;
+    padding: 0 12px;
+  }
+}
+
 @media (max-height: 500px) {
   #editor {
     --bar-space: 48px;

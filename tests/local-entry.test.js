@@ -1032,14 +1032,22 @@ test('unreadable local recovery is explicit and dismissible without falling back
 });
 
 test('header and dock buttons dispatch collage actions', () => {
-  const { app, element } = createApp({ actionButtons: ['dock-open', 'header-view'] });
-  element('dock-open').dataset = { action: 'open' };
+  const { app, element } = createApp({ actionButtons: ['header-open', 'header-view'] });
+  element('header-open').dataset = { action: 'open' };
   element('header-view').dataset = { action: 'view' };
   app.setupEditorListeners();
-  element('dock-open').click();
+  app.currentView = 'editor';
+  element('header-open').click();
   assert.equal(element('open-file-input').clicks, 1);
+  assert.equal(element('open-file-input').multiple, true);
   element('header-view').click();
   assert.equal(element('view-panel').hidden, false);
+});
+
+test('top bar places the accessible Add icon between Shuffle and Save', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../src/index.html'), 'utf8');
+  const actions = html.match(/<nav class="studio-actions"[\s\S]*?<\/nav>/)[0];
+  assert.match(actions, /data-action="shuffle"[\s\S]*?<button class="header-action icon-button header-add"[^>]*data-action="open"[^>]*aria-label="[^"]+"[^>]*><svg[\s\S]*?<\/button>\s*<button[^>]*data-action="save"/);
 });
 
 test('dock presents Compose separately before the ordered editing tools', () => {
