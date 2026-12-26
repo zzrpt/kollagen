@@ -481,9 +481,9 @@ body[data-theme="dark"] .live-camera-controls {
 .live-camera-switch { width: 44px; height: 44px; border-radius: 50%; background: var(--camera-accent); }
 .live-camera-switch svg { width: 24px; height: 24px; }
 
-@media (max-width: 768px) {
-  #editor:not(.editor-pane-active) .live-camera-controls {
-    bottom: calc(82px + env(safe-area-inset-bottom));
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
+  #editor:has(#header-add-live[aria-pressed="true"]) .workspace-zoom {
+    display: none;
   }
 }
 

@@ -103,9 +103,10 @@ request. If the requested front or rear camera is unavailable, the app reports
 the problem and tries to restore the previous camera.
 
 The live feed follows the current pattern, framing, colors and filters. Source
-zoom resets to 100% and source rotation to 0° when live mode starts; switching
+zoom resets to 100% and source rotation to 25° when live mode starts; switching
 cameras preserves them.
-Continue editing as usual; the translucent camera controls remain over the artwork:
+Continue editing as usual; the translucent camera controls remain over the artwork.
+On mobile, canvas view controls are hidden while the camera is active:
 
 - **Shutter** captures a frame as the editable source and stops the camera. The
   pattern and settings remain, and Undo restores the previous source.

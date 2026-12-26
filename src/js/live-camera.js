@@ -170,9 +170,9 @@ class LiveCamera {
       collage.liveCameraSource = video;
       collage.patternTexture = null;
       this.beginLiveShuffle();
-      if (!continuingLive && (collage.kaleidoscope.sourceZoom !== 100 || collage.kaleidoscope.sourceRotation !== 0)) {
+      if (!continuingLive && (collage.kaleidoscope.sourceZoom !== 100 || collage.kaleidoscope.sourceRotation !== 25)) {
         this.app.patternControls.finish();
-        this.app.patternControls.edit({ sourceZoom: 100, sourceRotation: 0 }, true);
+        this.app.patternControls.edit({ sourceZoom: 100, sourceRotation: 25 }, true);
       }
       stream.getVideoTracks()[0]?.addEventListener('ended', () => {
         if (this.stream !== stream) return;
