@@ -1980,6 +1980,27 @@ test('project imports share concurrent source decodes but keep independent secti
   assert.equal(yields, 2, 'Preparation should yield per original, not per repeated section');
 });
 
+test('project preparation reuses currently decoded sources without decoding again', async () => {
+  const { app, context } = createApp();
+  const src = 'data:image/png;base64,YQ==';
+  const decodedImage = { ready: true };
+  app.collage = { images: [{ src, img: decodedImage }] };
+  app.decodedImageCache.clear();
+  let decodeCount = 0;
+  context.CollageCanvas.createImageData = async () => {
+    decodeCount++;
+    throw new Error('Already-decoded sources should be reused');
+  };
+
+  const prepared = await app.prepareProject({
+    settings: context.defaultCollageSettings(),
+    layout: { id: 'grid_1x1' },
+    images: [{ src }],
+  });
+  assert.equal(decodeCount, 0);
+  assert.equal(prepared.images[0].img, decodedImage);
+});
+
 test('prepared images await explicit decoding and propagate decode errors', async () => {
   let image;
   let finish;
@@ -1994,6 +2015,7 @@ test('prepared images await explicit decoding and propagate decode errors', asyn
     globalThis.CollageCanvas = CollageCanvas;`, context);
   let ready = false;
   const pending = context.CollageCanvas.createImageData('data:image/png;base64,YQ==');
+  assert.equal(image.decoding, 'async');
   pending.then(() => { ready = true; });
   image.onload();
   await new Promise(setImmediate);
@@ -2004,6 +2026,40 @@ test('prepared images await explicit decoding and propagate decode errors', asyn
   image.onload();
   finish.reject(new Error('Decode failed'));
   await assert.rejects(broken, /Decode failed/);
+});
+
+test('image replacement decodes before committing and does not replace a changed target', async () => {
+  const context = {};
+  vm.createContext(context);
+  vm.runInContext(`${fs.readFileSync(path.join(__dirname, '../src/js/canvas.js'), 'utf8')}
+    globalThis.CollageCanvas = CollageCanvas;`, context);
+  const collage = Object.create(context.CollageCanvas.prototype);
+  const original = { src: 'old', rotation: 20, flip: { x: -1, y: 1 }, zoom: 120 };
+  collage.projectVersion = 1;
+  collage.images = [original];
+  collage.render = () => { collage.renderCount = (collage.renderCount || 0) + 1; };
+  collage.onChange = () => { collage.changeCount = (collage.changeCount || 0) + 1; };
+  context.CollageCanvas.createImageData = async src => ({ src, img: { decoded: true } });
+
+  assert.equal(await collage.replaceImage(0, 'new'), true);
+  assert.equal(collage.images[0].src, 'new');
+  assert.equal(collage.images[0].rotation, 20);
+  assert.deepEqual({ ...collage.images[0].flip }, { x: -1, y: 1 });
+  assert.equal(collage.renderCount, 1);
+  assert.equal(collage.changeCount, 1);
+
+  let finish;
+  context.CollageCanvas.createImageData = () => new Promise(resolve => { finish = resolve; });
+  const pending = collage.replaceImage(0, 'late');
+  const replacement = { src: 'other' };
+  collage.images[0] = replacement;
+  finish({ src: 'late', img: {} });
+  assert.equal(await pending, false);
+  assert.equal(collage.images[0], replacement);
+
+  context.CollageCanvas.createImageData = async src => ({ src, img: {} });
+  assert.equal(await collage.replaceImage(0, 'cancelled', () => false), false);
+  assert.equal(collage.images[0], replacement);
 });
 
 test('editable project downloads include images and edits', async () => {

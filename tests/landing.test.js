@@ -99,4 +99,5 @@ test('start layout cards identify the layout they open', () => {
   const markup = run("landingLayoutMarkup(LAYOUTS.preset_4_feature, 2)");
   assert.match(markup, /data-layout="preset_4_feature"/);
   assert.equal(markup.match(/class="photo-tile"/g).length, 4);
+  assert.equal(markup.match(/loading="lazy" decoding="async"/g).length, 4);
 });

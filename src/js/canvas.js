@@ -650,6 +650,7 @@ class CollageCanvas {
   static createImageData(imageUrl) {
     return new Promise((resolve, reject) => {
       const img = new Image();
+      img.decoding = 'async';
       img.onload = async () => {
         try {
           // Finish decoding before the first canvas draw can block on it.
@@ -1556,40 +1557,34 @@ class CollageCanvas {
     this.setImageFilter(imageIndex, { filter, filterAmount });
   }
 
-  replaceImage(imageIndex, imageUrl) {
-    if (imageIndex >= this.images.length) return Promise.resolve(false);
+  async replaceImage(imageIndex, imageUrl, isCurrent = () => true) {
+    if (imageIndex < 0 || imageIndex >= this.images.length) return false;
     const projectVersion = this.projectVersion;
-
-    return new Promise((resolve) => {
-      const img = new Image();
-      img.onload = () => {
-        if (this.projectVersion !== projectVersion) {
-          resolve(false);
-          return;
-        }
-        const previous = this.images[imageIndex];
-        this.images[imageIndex] = {
-          src: imageUrl,
-          img,
-          rotation: previous?.rotation || 0,
-          flip: previous?.flip ? { ...previous.flip } : { x: 1, y: 1 },
-          zoom: previous?.zoom || 100,
-          panX: previous?.panX ?? 0,
-          panY: previous?.panY ?? 0,
-          brightness: previous?.brightness || 0,
-          contrast: previous?.contrast || 0,
-          saturation: previous?.saturation || 0,
-          opacity: previous?.opacity ?? 100,
-          ...(this.colorScope?.allImages ? this.colorScope.values : {}),
-          ...imageFilterValues(previous),
-        };
-        this.render();
-        this.onChange?.();
-        resolve(true);
-      };
-      img.onerror = () => resolve(false);
-      img.src = imageUrl;
-    });
+    const previous = this.images[imageIndex];
+    let loaded;
+    try {
+      loaded = await CollageCanvas.createImageData(imageUrl);
+    } catch {
+      return false;
+    }
+    if (this.projectVersion !== projectVersion || this.images[imageIndex] !== previous || !isCurrent()) return false;
+    this.images[imageIndex] = {
+      ...loaded,
+      rotation: previous?.rotation || 0,
+      flip: previous?.flip ? { ...previous.flip } : { x: 1, y: 1 },
+      zoom: previous?.zoom || 100,
+      panX: previous?.panX ?? 0,
+      panY: previous?.panY ?? 0,
+      brightness: previous?.brightness || 0,
+      contrast: previous?.contrast || 0,
+      saturation: previous?.saturation || 0,
+      opacity: previous?.opacity ?? 100,
+      ...(this.colorScope?.allImages ? this.colorScope.values : {}),
+      ...imageFilterValues(previous),
+    };
+    this.render();
+    this.onChange?.();
+    return true;
   }
 
   /**

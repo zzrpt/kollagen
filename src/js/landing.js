@@ -55,7 +55,7 @@ function landingTiles(layoutId, gap) {
 function landingLayoutMarkup(layout, index) {
   const tiles = landingTiles(layout.id, 0.03).map((tile, position) => {
     const scene = LANDING_SCENES[(position + index) % LANDING_SCENES.length];
-    return `<span class="photo-tile" style="left:${tile.left};top:${tile.top};width:${tile.width};height:${tile.height};clip-path:${tile.clipPath}"><img src="assets/landing/${scene}.webp" alt="" draggable="false"></span>`;
+    return `<span class="photo-tile" style="left:${tile.left};top:${tile.top};width:${tile.width};height:${tile.height};clip-path:${tile.clipPath}"><img src="assets/landing/${scene}.webp" alt="" loading="lazy" decoding="async" draggable="false"></span>`;
   }).join('');
   return `<button class="start-layout" type="button" data-layout="${layout.id}" title="${layout.description}" style="--index:${index}">
     <span class="start-layout-print" aria-hidden="true">${tiles}</span>

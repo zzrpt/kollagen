@@ -2740,27 +2740,31 @@ class KollageeApp {
    * Replace image in collage
    */
   replaceImage(imageIndex) {
-    const projectVersion = this.collage.projectVersion;
+    const collage = this.collage;
+    const projectVersion = collage.projectVersion;
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = 'image/*';
-    input.onchange = (e) => {
+    input.onchange = async (e) => {
       const file = e.target.files[0];
-      if (file) {
-        const reader = new FileReader();
-        reader.onload = async (event) => {
-          if (this.collage.projectVersion !== projectVersion) return;
-          const imageUrl = event.target.result;
-          const replaced = await this.collage.replaceImage(imageIndex, imageUrl);
-          if (this.collage.projectVersion !== projectVersion) return;
-          this.showToast(replaced ? 'Image replaced' : 'Could not replace image', replaced ? 'success' : 'error');
-        };
-        reader.onerror = () => {
-          if (this.collage.projectVersion !== projectVersion) return;
-          console.error('Could not read replacement image:', reader.error);
-          this.showToast('Could not read the selected image.', 'error');
-        };
-        reader.readAsDataURL(file);
+      if (!file) return;
+      let replacementActive = true;
+      try {
+        const imageUrl = await this.withImportTimeout(
+          this.readFileAsDataUrl(file), 'Timed out reading the image. Try choosing it again.');
+        if (this.collage !== collage || collage.projectVersion !== projectVersion) return;
+        const replaced = await this.withImportTimeout(
+          collage.replaceImage(imageIndex, imageUrl, () =>
+            replacementActive && this.collage === collage && collage.projectVersion === projectVersion),
+          'Timed out loading the image. Try choosing it again.');
+        if (this.collage !== collage || collage.projectVersion !== projectVersion) return;
+        this.showToast(replaced ? 'Image replaced' : 'Could not replace image', replaced ? 'success' : 'error');
+      } catch (error) {
+        if (this.collage !== collage || collage.projectVersion !== projectVersion) return;
+        console.error('Could not replace image:', error);
+        this.showToast('Could not read or load the selected image.', 'error');
+      } finally {
+        replacementActive = false;
       }
     };
     input.click();
@@ -2813,7 +2817,7 @@ class KollageeApp {
   layoutCardMarkup(layout, pressed) {
     const tiles = landingTiles(layout.id, 0.05).map((tile, index) => {
       const image = this.collage.images[index];
-      return `<span class="photo-tile${image ? '' : ' is-empty'}" style="left:${tile.left};top:${tile.top};width:${tile.width};height:${tile.height};clip-path:${tile.clipPath}">${image ? `<img src="${photoThumbnail(image)}" alt="">` : ''}</span>`;
+      return `<span class="photo-tile${image ? '' : ' is-empty'}" style="left:${tile.left};top:${tile.top};width:${tile.width};height:${tile.height};clip-path:${tile.clipPath}">${image ? `<img src="${photoThumbnail(image)}" alt="" loading="lazy" decoding="async">` : ''}</span>`;
     }).join('');
     return `<button class="layout-item" type="button" data-layout="${layout.id}" title="${layout.name}" aria-label="${layout.name} layout" aria-pressed="${pressed}">
       <span class="layout-print" aria-hidden="true">${tiles}</span>
@@ -3490,12 +3494,17 @@ class KollageeApp {
       };
     });
     const sources = [...new Set(stagedImages.map(image => image.src))];
-    const uncachedSources = sources.filter(src => !this.decodedImageCache.has(src));
+    const currentSources = new Map((this.collage?.images || [])
+      .filter(image => image?.src && image?.img)
+      .map(({ src, img }) => [src, { src, img }]));
+    const uncachedSources = sources.filter(src =>
+      !this.decodedImageCache.has(src) && !currentSources.has(src));
     const decoded = uncachedSources.length
       ? await this.prepareImportImages(uncachedSources, src => CollageCanvas.createImageData(src))
       : [];
     uncachedSources.forEach((src, index) => this.decodedImageCache.set(src, decoded[index]));
-    const decodedImages = new Map(sources.map(src => [src, this.decodedImageCache.get(src)]));
+    const decodedImages = new Map(sources.map(src =>
+      [src, this.decodedImageCache.get(src) || currentSources.get(src)]));
     const images = stagedImages.map(image => ({ ...decodedImages.get(image.src), ...image }));
     if (mode === 'collage' && images.length) {
       const first = images[0];
