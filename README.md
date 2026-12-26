@@ -18,7 +18,7 @@ On the landing page:
 
 - Choose **Open images**, drop, or paste image files to make a collage. Imports accept up to 20 images.
 - Under **Or start with a layout**, pick an image count (2–9), then choose a layout to open an empty collage, then select an empty section to add an image.
-- Choose the **camera icon** beside Collage and Kaleidoscope to start live with your camera, without opening an image first. Camera permission and HTTPS or localhost are required. Until you take a photo, stopping the camera reveals a neutral starting source; no camera frame is saved automatically.
+- Choose the **camera icon** beside Collage and Kaleidoscope to start live with your camera, without opening an image first. Camera permission and HTTPS or localhost are required. Stopping before taking a photo returns to the start page without preserving the neutral temporary source; no camera frame is saved automatically.
 - The same picker, drop, or paste accepts one `.kollageen` file to continue an editable project.
 - Safari-renamed `.kollageen.json` / `.kollagen.json` files and other `.json` downloads can also be opened; their contents must still be a valid Kollageen project.
 
@@ -91,8 +91,8 @@ keys move the focused framing preview; Shift makes larger adjustments. Reflected
 source wrapping prevents empty sampling
 areas when reframing. Source replacement asks for confirmation, retains the
 other pattern settings, colors and Canvas settings, and can be undone. New and
-replacement sources start with 8 segments, horizontal pan -50%, vertical pan
-50%, source zoom 50% and source rotation 60°.
+replacement sources start with 8 segments, horizontal pan -35%, vertical pan
+65%, source zoom 50% and source rotation 60°.
 **Reset framing** resets source pan, zoom and rotation, leaving the Pattern flips
 and alternate-mirroring choice unchanged.
 Projects saved with source zoom below 25% open at 25%, with a notification.

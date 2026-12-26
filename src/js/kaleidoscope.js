@@ -6,7 +6,7 @@ function defaultKaleidoscope() {
 }
 
 function defaultKaleidoscopeStart() {
-  return { segments: 8, sourceRotation: 60, sourceZoom: 50, panX: -0.5, panY: 0.5 };
+  return { segments: 8, sourceRotation: 60, sourceZoom: 50, panX: -0.35, panY: 0.65 };
 }
 
 function defaultKaleidoscopeWarp() {

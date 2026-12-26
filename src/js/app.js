@@ -890,6 +890,7 @@ class KollageeApp {
         if (replacingSource) {
           this.withHistoryTransaction('source-replacement', () => this.applyPreparedProject(project));
         } else this.applyPreparedProject(project);
+        if (!replacingSource) this.recoveryPlaceholderSource = liveStart ? images[0].src : null;
         this.collage.projectVersion++;
         this.historyVersion++;
         if (!replacingSource) {
@@ -3388,6 +3389,7 @@ class KollageeApp {
       this.hideAdjustmentPanel();
       this.collage.hideFloatingMenu();
       this.applyPreparedProject(this.preparedProject);
+      this.recoveryPlaceholderSource = null;
       if (this.currentView === 'landing') this.goToEditor('project-open');
       else this.startRecoveryDocument();
       this.closeProjectConfirmation();
@@ -3606,7 +3608,8 @@ class KollageeApp {
   }
 
   queueRecovery(snapshot = this.getCommittedDocumentSnapshot()) {
-    if (!this.recoveryDocumentActive || !snapshot) return;
+    if (!this.recoveryDocumentActive || !snapshot ||
+        (this.recoveryPlaceholderSource && snapshot.images.some(image => image.src === this.recoveryPlaceholderSource))) return;
     this.recoveryPending = {
       project: this.projectEnvelope(snapshot),
       documentId: this.recoveryDocumentId,

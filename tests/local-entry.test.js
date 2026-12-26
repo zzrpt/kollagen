@@ -2552,6 +2552,67 @@ function createHistoryApp(options) {
   return fixture;
 }
 
+test('a live-start placeholder is not preserved, but a captured or imported source is', async () => {
+  for (const [action, previousRecovery] of [['stop', false], ['stop', true], ['capture', false], ['replace', false]]) {
+    const { app, context, element } = createHistoryApp();
+    await app.recoveryReady;
+    if (previousRecovery) {
+      app.collage.images[0].src = 'previous';
+      app.startRecoveryDocument();
+      await app.flushRecovery();
+      app.recoveryDocumentActive = false;
+    }
+    const previous = app.recovery.saved;
+    app.currentView = 'landing';
+    app.collage.projectVersion = 0;
+    app.collage.canvasElement = element('canvas');
+    app.collage.hideFloatingMenu = () => {};
+    app.collage.setCanvasSize = settings => { app.collage.settings = settings; };
+    app.collage.clearImages = () => { app.collage.images = []; };
+    app.collage.setLayout = layout => { app.collage.layout = layout; };
+    app.transform.finish = () => true;
+    app.patternControls = { sync() {} };
+    app.showSourceFramingHint = () => {};
+    app.syncModeControls = () => {};
+    app.commitActiveEdit = () => true;
+    app.closeAllMenus = () => {};
+    app.readFileAsDataUrl = async file => file.name;
+    context.CollageCanvas.createImageData = async src => ({
+      src, img: {}, flip: { x: 1, y: 1 },
+    });
+
+    await app.importImages([{ name: 'neutral' }], {
+      createNew: true, mode: 'kaleidoscope', liveStart: true,
+    });
+    app.liveCamera.placeholderSource = { collage: app.collage, src: 'neutral' };
+    app.liveCamera.stream = { getTracks: () => [{ stop() {} }] };
+    app.collage.kaleidoscope.segments = 12;
+    app.recordHistoryChange();
+    await app.flushRecovery();
+    assert.equal(app.recovery.saved, previous);
+    assert.ok(!app.recoveryPending);
+
+    if (action !== 'stop') {
+      if (action === 'capture') {
+        app.liveCamera.sourceFile = async () => ({ name: 'photo' });
+        await app.liveCamera.capture();
+      } else {
+        await app.importImages([{ name: 'photo' }], { replaceSource: true });
+      }
+      await app.flushRecovery();
+      assert.equal(app.recovery.saved.project.collage.images[0].src, 'photo');
+      await app.undo();
+      await app.flushRecovery();
+      assert.equal(app.recovery.saved.project.collage.images[0].src, 'photo');
+    } else {
+      app.liveCamera.stop();
+      assert.equal(app.currentView, 'landing');
+      await app.flushRecovery();
+      assert.equal(app.recovery.saved, previous);
+    }
+  }
+});
+
 function createColorHistoryApp() {
   const fixture = createHistoryApp();
   const model = {};
