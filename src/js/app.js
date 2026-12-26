@@ -3174,8 +3174,10 @@ class KollageeApp {
           const previous = this.collage.kaleidoscope;
           try {
             if (kaleidoscope && randomizeLayout) {
-              const { img } = this.collage.images[0];
-              this.collage.kaleidoscope = randomKaleidoscope(previous, img, kaleidoscopeSampler(img));
+              const live = !!this.collage.liveCameraSource;
+              const img = this.collage.liveCameraSource || this.collage.images[0].img;
+              this.collage.kaleidoscope = randomKaleidoscope(
+                previous, img, kaleidoscopeSampler(img, live), Math.random, { live });
             }
             this.collage.randomizeArrangement(Math.random, randomizeStyling, randomizeLayout && !kaleidoscope);
           } catch (error) {

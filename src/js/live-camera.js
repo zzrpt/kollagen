@@ -8,6 +8,7 @@ class LiveCamera {
     this.opening = false;
     this.capturing = false;
     this.fromLanding = false;
+    this.shuffleBeforeLive = null;
     document.getElementById('landing-live').addEventListener('click', () => {
       if (this.fromLanding && this.active) this.stop();
       else this.start('environment', false, true);
@@ -54,7 +55,25 @@ class LiveCamera {
     this.video = null;
   }
 
-  stop() {
+  beginLiveShuffle() {
+    if (this.shuffleBeforeLive) return;
+    const layout = document.getElementById('shuffle-layout');
+    const style = document.getElementById('shuffle-styling');
+    this.shuffleBeforeLive = { layout: layout.checked, style: style.checked };
+    style.checked = false;
+    if (!layout.checked) layout.checked = true;
+    if (this.app.collage?.layout) this.app.updateArrangementPane();
+  }
+
+  restoreShuffle() {
+    if (!this.shuffleBeforeLive) return;
+    document.getElementById('shuffle-layout').checked = this.shuffleBeforeLive.layout;
+    document.getElementById('shuffle-styling').checked = this.shuffleBeforeLive.style;
+    this.shuffleBeforeLive = null;
+    if (this.app.collage?.layout) this.app.updateArrangementPane();
+  }
+
+  stop({ preserveShuffle = false } = {}) {
     ++this.generation;
     if (this.frame != null) window.cancelAnimationFrame(this.frame);
     this.frame = null;
@@ -63,6 +82,7 @@ class LiveCamera {
     this.capturing = false;
     this.fromLanding = false;
     this.releaseStream();
+    if (!preserveShuffle) this.restoreShuffle();
     this.sync();
     if (this.app.currentView === 'editor' && this.app.collage?.mode === 'kaleidoscope') {
       this.app.collage.render();
@@ -80,6 +100,7 @@ class LiveCamera {
       return;
     }
     const generation = ++this.generation;
+    const continuingLive = !!this.shuffleBeforeLive;
     const original = this.app.collage;
     const version = original?.projectVersion;
     const epoch = this.app.recoveryEpoch;
@@ -148,6 +169,11 @@ class LiveCamera {
       this.fromLanding = false;
       collage.liveCameraSource = video;
       collage.patternTexture = null;
+      this.beginLiveShuffle();
+      if (!continuingLive && (collage.kaleidoscope.sourceZoom !== 100 || collage.kaleidoscope.sourceRotation !== 0)) {
+        this.app.patternControls.finish();
+        this.app.patternControls.edit({ sourceZoom: 100, sourceRotation: 0 }, true);
+      }
       stream.getVideoTracks()[0]?.addEventListener('ended', () => {
         if (this.stream !== stream) return;
         this.stop();
@@ -164,6 +190,7 @@ class LiveCamera {
       this.releaseStream();
       this.opening = false;
       this.fromLanding = false;
+      if (!continuingLive) this.restoreShuffle();
       this.sync();
       console.error('Could not start camera:', error);
       this.app.showToast(exact
@@ -215,9 +242,10 @@ class LiveCamera {
     if (!this.stream || this.opening || this.capturing) return;
     const previous = this.facing;
     const next = previous === 'user' ? 'environment' : 'user';
-    this.stop();
-    const started = await this.start(next, true);
-    if (started === false && !this.active) await this.start(previous);
+    this.stop({ preserveShuffle: true });
+    let started = await this.start(next, true);
+    if (started === false && !this.active) started = await this.start(previous);
+    if (!started && !this.active) this.restoreShuffle();
   }
 
   async capture() {

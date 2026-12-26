@@ -102,8 +102,10 @@ localhost is required. The camera icon or **Cancel camera** cancels a pending
 request. If the requested front or rear camera is unavailable, the app reports
 the problem and tries to restore the previous camera.
 
-The live feed follows the current pattern, framing, colors and filters. Continue
-editing as usual; the translucent camera controls remain over the artwork:
+The live feed follows the current pattern, framing, colors and filters. Source
+zoom resets to 100% and source rotation to 0° when live mode starts; switching
+cameras preserves them.
+Continue editing as usual; the translucent camera controls remain over the artwork:
 
 - **Shutter** captures a frame as the editable source and stops the camera. The
   pattern and settings remain, and Undo restores the previous source.
@@ -111,6 +113,10 @@ editing as usual; the translucent camera controls remain over the artwork:
 - **Live ×**, Escape, or a tap outside the artwork stops the camera and returns
   to the previous source. Dragging outside still navigates the canvas. The
   camera also stops when leaving or reloading the page.
+
+In live mode, Shuffle chooses source zoom between 25% and 100%. Style shuffling
+starts off but can be enabled in **Compose → Arrange**; the previous shuffle
+choices return when live mode ends.
 
 The landing-page shortcut starts with a neutral source, shown if live mode is
 stopped before taking a photo. Live video is not saved in projects or recovery:

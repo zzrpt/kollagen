@@ -144,16 +144,17 @@ function drawKaleidoscopeSource(ctx, texture, radius, pattern) {
 const patternDetailSamples = new WeakMap();
 
 /** Reads the source photo's color at a fraction of its size, reflecting past the edges like the pattern does. */
-function kaleidoscopeSampler(image) {
+function kaleidoscopeSampler(image, dynamic = false) {
   const size = 48;
-  if (!patternDetailSamples.has(image)) {
+  let data = dynamic ? null : patternDetailSamples.get(image);
+  if (!data) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = size;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(image, 0, 0, size, size);
-    patternDetailSamples.set(image, ctx.getImageData(0, 0, size, size).data);
+    data = ctx.getImageData(0, 0, size, size).data;
+    if (!dynamic) patternDetailSamples.set(image, data);
   }
-  const data = patternDetailSamples.get(image);
   const cell = value => {
     const wrapped = ((value % 2) + 2) % 2;
     return Math.min(size - 1, Math.floor((wrapped > 1 ? 2 - wrapped : wrapped) * size));
@@ -188,7 +189,7 @@ function kaleidoscopeDetail(pattern, image, sample) {
  * A random pattern within ranges that keep wedges legible: joins stay mirrored most of the time, strong
  * twirls need few segments, and the framing favors a lively part of the photo over flat areas.
  */
-function randomKaleidoscope(previous, image, sample, random = Math.random) {
+function randomKaleidoscope(previous, image, sample, random = Math.random, { live = false } = {}) {
   const pick = values => values[Math.floor(random() * values.length)];
   const between = (min, max) => Math.round(min + random() * (max - min));
   const sign = () => (random() < 0.5 ? -1 : 1);
@@ -219,7 +220,7 @@ function randomKaleidoscope(previous, image, sample, random = Math.random) {
       ...pattern,
       flipX: random() < 0.5, flipY: random() < 0.5,
       sourceRotation: between(-180, 180),
-      sourceZoom: Math.round(70 * Math.pow(3, random())),
+      sourceZoom: live ? Math.round(25 * Math.pow(4, random())) : Math.round(70 * Math.pow(3, random())),
       panX: between(-50, 50) / 100, panY: between(-50, 50) / 100,
     };
     const detail = kaleidoscopeDetail(candidate, image, sample);
