@@ -69,6 +69,13 @@ function createApp({ blockStorage = false, systemDark = false, actionButtons = [
           return button;
         });
       }
+      if (selector === '[data-spacing-tab]') {
+        return ['measures', 'color'].map(name => {
+          const button = element(`spacing-tab-${name}`);
+          button.dataset.spacingTab = name;
+          return button;
+        });
+      }
       return selector === '.header-action[data-action]' ? actionButtons.map(element) : [];
     },
     createElement() { return element(`created-${elements.size}`); },
@@ -673,7 +680,7 @@ test('storage restrictions do not prevent editor initialization or theme changes
   assert.equal(element('editor').getAttribute('aria-hidden'), 'false');
 });
 
-test('opening Adjust synchronizes the selected image and retains its Transform or Color tab', () => {
+test('opening Adjust synchronizes the selected image transform', () => {
   const { app, element, document } = createApp();
   const images = [
     { brightness: 10, contrast: 20, saturation: -5, opacity: 70, zoom: 150, rotation: 30, flip: { x: -1, y: 1 } },
@@ -692,37 +699,19 @@ test('opening Adjust synchronizes the selected image and retains its Transform o
   app.showAdjustmentPanel(1);
   assert.equal(app.collage.selectedImageIndex, 1);
   assert.equal(synced, images[1]);
-  assert.equal(element('adj-brightness').value, -15);
-  assert.equal(element('adj-saturation').nextElementSibling.textContent, '25');
-  assert.equal(element('adj-opacity').nextElementSibling.textContent, '100%');
   assert.equal(element('adjustment-panel').getAttribute('aria-hidden'), 'false');
   assert.equal(element('image-transform-controls').hidden, false);
-  assert.equal(element('adjustment-color-home').hidden, true);
   assert.equal(element('crop-reset').hidden, false);
   assert.equal(element('reset-adjustments').hidden, true);
   assert.equal(document.activeElement, element('adjustment-tab-transform'));
-  let finished = 0;
-  app.sliders = { finish() { finished++; } };
-  app.selectAdjustmentTab('color', true);
-  assert.equal(finished, 1);
-  assert.equal(element('image-transform-controls').hidden, true);
-  assert.equal(element('adjustment-color-home').hidden, false);
-  assert.equal(element('crop-reset').hidden, true);
-  assert.equal(element('reset-adjustments').hidden, false);
-  assert.equal(element('adjustment-tab-transform').getAttribute('aria-selected'), 'false');
-  assert.equal(element('adjustment-tab-transform').tabIndex, -1);
-  assert.equal(element('adjustment-tab-color').getAttribute('aria-selected'), 'true');
-  assert.equal(element('adjustment-tab-color').tabIndex, 0);
-  assert.equal(document.activeElement, element('adjustment-tab-color'));
   assert.equal(images[1].zoom, 90);
   assert.equal(images[1].brightness, -15);
   app.hideAdjustmentPanel();
   assert.equal(element('adjustment-panel').getAttribute('aria-hidden'), 'true');
   app.showAdjustmentPanel(0);
-  assert.equal(app.adjustmentTab, 'color');
-  assert.equal(element('adj-brightness').value, 10);
-  assert.equal(element('image-transform-controls').hidden, true);
-  assert.equal(document.activeElement, element('adjustment-tab-color'));
+  assert.equal(app.adjustmentTab, 'transform');
+  assert.equal(element('image-transform-controls').hidden, false);
+  assert.equal(document.activeElement, element('adjustment-tab-transform'));
 });
 
 test('dock tools switch in place, close when repeated, and give way to Save', () => {
@@ -928,6 +917,7 @@ test('Help links open the intended tools and highlight destinations without chan
   app.startCrop = index => visits.push(`crop-${index}`);
   app.showAdjustmentPanel = index => visits.push(`adjust-${index}`);
   app.selectAdjustmentTab = name => visits.push(name);
+  app.showComposePane = name => visits.push(`compose-${name}`);
   app.openFiles = () => visits.push('add');
   for (const [action, target] of [
     ['size', 'canvas-preset'], ['spacing', 'border-width'], ['shape', 'outer-roundness'],
@@ -942,7 +932,7 @@ test('Help links open the intended tools and highlight destinations without chan
   }
   app.showShortcutsModal();
   app.navigateHelp('add');
-  assert.deepEqual(visits, ['size', 'spacing', 'shape', 'layout', 'crop-0', 'adjust-0', 'color', 'jpeg', 'project', 'add']);
+  assert.deepEqual(visits, ['size', 'spacing', 'shape', 'layout', 'crop-0', 'adjust-0', 'transform', 'jpeg', 'project', 'add']);
   app.collage.mode = 'kaleidoscope';
   app.patternControls = { selectTab(name, focus) { visits.push(`${name}-${focus}`); } };
   app.showShortcutsModal();
@@ -950,7 +940,7 @@ test('Help links open the intended tools and highlight destinations without chan
   assert.equal(visits.at(-1), 'source-true');
   app.showShortcutsModal();
   app.navigateHelp('color');
-  assert.equal(visits.at(-1), 'color-true');
+  assert.equal(visits.at(-1), 'compose-color');
   app.showShortcutsModal();
   app.navigateHelp('view');
   assert.equal(element('view-panel').hidden, false);
@@ -1054,13 +1044,13 @@ test('header and dock buttons dispatch collage actions', () => {
   assert.equal(element('view-panel').hidden, false);
 });
 
-test('dock presents Add separately before the ordered editing tools', () => {
+test('dock presents Compose separately before the ordered editing tools', () => {
   const html = fs.readFileSync(path.join(__dirname, '../src/index.html'), 'utf8');
   const dock = html.match(/<nav class="dock"[\s\S]*?<\/nav>/)[0];
   const buttons = [...dock.matchAll(/<button\b[^>]*>/g)].map(match => match[0]);
   assert.deepEqual(buttons.slice(0, 5).map(button => button.match(/aria-label="([^"]+)"/)[1]),
-    ['Add', 'Size', 'Shape', 'Layout', 'Spacing']);
-  assert.match(buttons[0], /data-action="open"/);
+    ['Compose', 'Size', 'Shape', 'Layout', 'Spacing']);
+  assert.match(buttons[0], /data-action="compose"/);
   assert.match(dock, /<\/button>\s*<span class="dock-divider" aria-hidden="true"><\/span>/);
 });
 
@@ -2071,6 +2061,25 @@ test('a canvas allocation failure rolls back the previously open collage', () =>
   assert.equal(app.collage.selectedImageIndex, 0);
 });
 
+test('spacing tabs switch panels and support keyboard navigation', () => {
+  const { app, element, document } = createApp();
+  app.syncSidePaneLayout = () => {};
+  app.setupEditorListeners();
+  const measures = element('spacing-tab-measures');
+  const color = element('spacing-tab-color');
+  color.click();
+  assert.equal(element('spacing-measures').hidden, true);
+  assert.equal(element('spacing-color').hidden, false);
+  assert.equal(color.getAttribute('aria-selected'), 'true');
+  assert.equal(measures.tabIndex, -1);
+  let prevented = false;
+  color.listeners.keydown({ key: 'ArrowRight', preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(document.activeElement, measures);
+  assert.equal(element('spacing-measures').hidden, false);
+  assert.equal(element('spacing-color').hidden, true);
+});
+
 test('spacing controls stay synchronized when linked and work independently when unlinked', () => {
   const { app, element } = createApp();
   const canvasContext = {};
@@ -2263,6 +2272,159 @@ function createColorHistoryApp() {
   app.setupEditorListeners();
   return fixture;
 }
+
+test('mode-switch grid fills the canvas with one balanced cell per segment', () => {
+  const { context } = createApp();
+  const model = vm.createContext({});
+  for (const name of ['grid', 'layouts', 'separator-geometry']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, `../src/js/${name}.js`), 'utf8'), model);
+  }
+  context.separatorMeshLayout = vm.runInContext('separatorMeshLayout', model);
+  for (let count = 2; count <= 32; count++) {
+    const grid = context.modeSwitchGrid(count, 1200, 800);
+    assert.equal(grid.layout.cells.length, count);
+    assert.equal(grid.layout.faces.length, count);
+    const rowCounts = Array.from({ length: grid.rows }, (_, row) =>
+      grid.layout.cells.filter(cell => Math.abs(cell.y - row * 800 / grid.rows) < 1e-6).length);
+    assert.equal(rowCounts.reduce((sum, value) => sum + value, 0), count);
+    assert.ok(Math.max(...rowCounts) - Math.min(...rowCounts) <= 1);
+    assert.ok(Math.abs(grid.layout.cells.reduce((sum, cell) => sum + cell.width * cell.height, 0) - 1200 * 800) < 1e-6);
+  }
+  const seven = context.modeSwitchGrid(7, 1200, 800);
+  assert.equal(seven.rows, 2);
+  assert.equal(seven.layout.cells.filter(cell => cell.y === 0).length, 3);
+});
+
+test('mode-switch confirmation explains losses and cancellation leaves the document intact', async () => {
+  const { app, element, document } = createHistoryApp();
+  await app.recoveryReady;
+  app.commitActiveEdit = () => true;
+  app.collage.images.push({ ...app.collage.images[0] });
+  const before = JSON.stringify(app.getHistorySnapshot());
+  document.activeElement = element('compose-switch-mode');
+  document.activeElement.isConnected = true;
+  app.requestModeSwitch();
+  assert.match(element('mode-switch-description').textContent, /first image.*1 other image/);
+  assert.equal(element('mode-switch-modal').getAttribute('aria-hidden'), 'false');
+  assert.equal(document.activeElement, element('mode-switch-cancel'));
+  app.closeModeSwitch();
+  assert.equal(document.activeElement, element('compose-switch-mode'));
+  assert.equal(JSON.stringify(app.getHistorySnapshot()), before);
+
+  app.collage.mode = 'kaleidoscope';
+  app.collage.kaleidoscope = { ...app.collage.kaleidoscope, segments: 7 };
+  app.requestModeSwitch();
+  assert.match(element('mode-switch-description').textContent, /repeated 7 times in a full grid/);
+  assert.match(element('mode-switch-description').textContent, /without permanently cropping the photo/);
+  assert.match(element('mode-switch-description').textContent, /Twirl, shift, shrink, rings and source wrapping will reset/);
+  assert.match(element('mode-switch-description').textContent, /zoom and pan may be limited/);
+});
+
+test('pattern conversion preserves source, per-wedge orientation and editable color and filter', () => {
+  const { app, context } = createApp();
+  const model = vm.createContext({});
+  for (const name of ['grid', 'layouts', 'separator-geometry', 'canvas']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, `../src/js/${name}.js`), 'utf8'), model);
+  }
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/js/transform.js'), 'utf8'), model);
+  context.separatorMeshLayout = vm.runInContext('separatorMeshLayout', model);
+  app.transform = { normalizeAngle: vm.runInContext('ImageTransformEditor.prototype.normalizeAngle', model) };
+  const source = {
+    img: { width: 900, height: 600 }, src: 'original', brightness: 20, contrast: -5, saturation: 10, opacity: 60,
+    filter: 'halftone', filterAmount: 35,
+  };
+  const collage = {
+    canvasElement: { width: 1200, height: 900 },
+    kaleidoscope: { ...context.defaultKaleidoscope(), segments: 7, rotation: 23, sourceRotation: 40,
+      sourceZoom: 25, panX: 0.2, panY: -0.1, flipX: true, twirl: 90, rings: 5 },
+    images: [source], settings: { borderWidth: 15 },
+    getImageGeometry: vm.runInContext('CollageCanvas.prototype.getImageGeometry', model),
+  };
+  const project = app.preparePatternCollage(collage);
+  assert.equal(source.brightness, 20);
+  assert.equal(source.filter, 'halftone');
+  assert.equal(project.layout.cells.length, 7);
+  assert.equal(project.images.length, 7);
+  assert.ok(project.images.every(image =>
+    image.src === source.src && image.img === source.img && image !== source && image.zoom === 100 &&
+    image.brightness === 20 && image.opacity === 60 && image.filter === 'halftone' && image.filterAmount === 35));
+  const matrix = (rotation, x, y) => {
+    const angle = rotation * Math.PI / 180;
+    return [Math.cos(angle) * x, Math.sin(angle) * x, -Math.sin(angle) * y, Math.cos(angle) * y];
+  };
+  const multiply = (a, b) => [
+    a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1],
+    a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3],
+  ];
+  project.images.forEach((image, index) => {
+    const reflected = index % 2 === 1;
+    const angle = 23 - 90 + (index + (reflected ? 1 : 0)) * 360 / 7;
+    const expected = multiply(matrix(angle, 1, reflected ? -1 : 1), matrix(40, -1, 1));
+    const actual = matrix(image.rotation, image.flip.x, image.flip.y);
+    actual.forEach((value, part) => assert.ok(Math.abs(value - expected[part]) < 1e-10));
+    const bounded = collage.getImageGeometry(image, project.layout.cells[index]);
+    assert.ok(Math.abs(bounded.panX - image.panX) < 1e-10);
+    assert.ok(Math.abs(bounded.panY - image.panY) < 1e-10);
+    const cell = project.layout.cells[index];
+    const angleRadians = image.rotation * Math.PI / 180;
+    assert.ok(bounded.width + 1e-8 >= Math.abs(Math.cos(angleRadians)) * cell.width + Math.abs(Math.sin(angleRadians)) * cell.height);
+    assert.ok(bounded.height + 1e-8 >= Math.abs(Math.sin(angleRadians)) * cell.width + Math.abs(Math.cos(angleRadians)) * cell.height);
+  });
+  assert.equal(project.colorScope.allImages, true);
+  assert.equal(project.filterAll, true);
+  collage.kaleidoscope = { ...collage.kaleidoscope, mirror: false, flipY: true, sourceZoom: 300, panX: 0.1, panY: 0.05 };
+  const unmirrored = app.preparePatternCollage(collage);
+  assert.ok(unmirrored.images.every(image => image.zoom === 300 && image.flip.x === -1 && image.flip.y === -1));
+  assert.ok(unmirrored.images.some(image => Math.abs(image.panX) + Math.abs(image.panY) > 0.001));
+});
+
+test('switching a collage uses its first image and can be undone and redone', async () => {
+  const { app, element } = createHistoryApp();
+  await app.recoveryReady;
+  app.collage.images[0].src = 'first';
+  app.collage.images.push({ ...app.collage.images[0], src: 'second' });
+  app.collage.mode = 'collage';
+  app.collage.projectVersion = 2;
+  app.collage.canvasElement = element('canvas');
+  app.historyBaseline = app.getHistorySnapshot();
+  app.modeSwitchOpen = true;
+  app.beginImportProgress = () => ({});
+  app.endImportProgress = () => {};
+  app.closeSidePanes = () => {};
+  app.showToast = () => {};
+  await app.confirmModeSwitch();
+  assert.equal(app.collage.mode, 'kaleidoscope');
+  assert.equal(app.collage.images.length, 1);
+  assert.equal(app.collage.images[0].src, 'first');
+  assert.equal(app.collage.images[0].zoom, 100);
+  assert.equal(app.collage.images[0].brightness, 30);
+  assert.equal(app.historyUndo.length, 1);
+  await app.undo();
+  assert.equal(app.collage.mode, 'collage');
+  assert.deepEqual(app.collage.images.map(image => image.src), ['first', 'second']);
+  await app.redo();
+  assert.equal(app.collage.mode, 'kaleidoscope');
+  assert.equal(app.collage.images.length, 1);
+});
+
+test('a failed mode conversion leaves the current artwork and history intact', async () => {
+  const { app, context } = createHistoryApp();
+  await app.recoveryReady;
+  app.collage.mode = 'kaleidoscope';
+  app.collage.kaleidoscope = context.defaultKaleidoscope();
+  app.collage.projectVersion = 2;
+  app.modeSwitchOpen = true;
+  app.beginImportProgress = () => ({});
+  app.endImportProgress = () => {};
+  app.preparePatternCollage = () => { throw new Error('Layout failed'); };
+  const messages = [];
+  app.showToast = message => messages.push(message);
+  const before = JSON.stringify(app.getHistorySnapshot());
+  await app.confirmModeSwitch();
+  assert.equal(JSON.stringify(app.getHistorySnapshot()), before);
+  assert.equal(app.historyUndo.length, 0);
+  assert.match(messages[0], /previous artwork was kept/);
+});
 
 test('Kaleidoscope projects validate a single source and complete bounded pattern parameters', async () => {
   const { app, context } = createApp();
@@ -2515,6 +2677,7 @@ test('arrangement initialization follows the recovered image count and recognize
     app.commitActiveEdit = () => true;
     app.syncSidePaneLayout = () => {};
     app.collage.hideFloatingMenu = () => {};
+    element('shuffle-layout').checked = true;
     app.showArrangementPane();
     assert.equal(element('arrangement-grid').dataset.empty, 'true');
     app.closeArrangementPane(false);
@@ -2590,6 +2753,7 @@ test(`random arrangement ${randomizeStyling ? 'with styling ' : ''}is one undo s
   Object.assign(app.collage.settings, { outerRoundness: 0, cornerRadius: 0 });
   app.collage.randomizeArrangement = function (random, styling) { randomize.call(this, () => 0.2, styling); };
   element('shuffle-styling').checked = randomizeStyling;
+  element('shuffle-layout').checked = true;
   app.syncSpacingControls = () => {};
   context.SliderControls = { setValue() {} };
   app.commitActiveEdit = () => true;
@@ -2629,7 +2793,7 @@ test(`random arrangement ${randomizeStyling ? 'with styling ' : ''}is one undo s
   app.collage.images = [];
   app.updateArrangementPane();
   assert.equal(element('arrangement-random').disabled, true);
-  assert.match(element('arrangement-random-hint').textContent, /at least two/);
+  assert.match(element('arrangement-random-hint').textContent, /Add images/);
 });
 }
 
@@ -2696,11 +2860,19 @@ test('cancelled bulk sliders restore canonical values; disabling color scope kee
   assert.equal(element('reset-adjustments').getAttribute('aria-label'), 'Reset color adjustments for this image');
 });
 
-test('color scope projects validate canonical consistency and legacy projects default to independent colors', async () => {
+test('color scope projects validate consistency and normalize legacy colors', async () => {
   const { app, context } = createApp();
   const project = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/v1-rectangular.kollageen'), 'utf8')).collage;
   const legacy = await app.prepareProject(project);
-  assert.equal(legacy.colorScope.allImages, false);
+  assert.equal(legacy.colorScope.allImages, true);
+  assert.ok(legacy.images.every(image =>
+    ['brightness', 'contrast', 'saturation', 'opacity'].every(property =>
+      image[property] === legacy.images[0][property])));
+  const different = await app.prepareProject({
+    ...project,
+    images: project.images.map((image, index) => ({ ...image, brightness: index ? 20 : -20 })),
+  });
+  assert.ok(different.images.every(image => image.brightness === 0));
   const values = Object.fromEntries(['brightness', 'contrast', 'saturation', 'opacity']
     .map(property => [property, legacy.images[0][property]]));
   const global = {
@@ -2728,6 +2900,34 @@ test('color scope projects validate canonical consistency and legacy projects de
   }), /do not match/);
   const migrated = app.projectDocument({ format: 'kollageen-project', version: 1, collage: global });
   assert.equal(migrated.colorScope.allImages, false);
+});
+
+test('Compose reset restores kaleidoscope pattern and shuffleable style as one undo step', async () => {
+  const { app, context } = createHistoryApp();
+  await app.recoveryReady;
+  app.commitActiveEdit = () => true;
+  app.updateArrangementPane = () => {};
+  app.collage.mode = 'kaleidoscope';
+  app.collage.kaleidoscope = { ...context.defaultKaleidoscope(), segments: 12, twirl: 90 };
+  Object.assign(app.collage.settings, {
+    borderWidth: 3, imageGap: 3, linkSpacing: true, outerRoundness: 65, cornerRadius: 12,
+  });
+  context.defaultCollageSettings = () => ({
+    borderWidth: 15, imageGap: 15, linkSpacing: true, outerRoundness: 0, cornerRadius: 0,
+  });
+  app.historyBaseline = app.getHistorySnapshot();
+  app.resetShuffle();
+  assert.equal(app.historyUndo.length, 1);
+  assert.equal(app.collage.kaleidoscope.segments, 8);
+  assert.equal(app.collage.kaleidoscope.twirl, 0);
+  assert.equal(app.collage.settings.borderWidth, 15);
+  assert.equal(app.collage.settings.imageGap, 0);
+  assert.equal(app.collage.settings.linkSpacing, true);
+  assert.equal(app.collage.settings.cornerRadius, 0);
+  assert.equal(app.collage.images[0].brightness, 30);
+  await app.undo();
+  assert.equal(app.collage.kaleidoscope.segments, 12);
+  assert.equal(app.collage.settings.cornerRadius, 12);
 });
 
 test('opening images or a project from landing starts local recovery without selecting a layout', async () => {
@@ -3313,7 +3513,8 @@ test('filters round-trip through projects, reject unknown looks and share scope 
   assert.equal(shared.filterAll, true);
   assert.deepEqual([shared.images[1].filter, shared.images[1].filterAmount], ['halftone', 40]);
   const mixed = await prepare(project([image, { src: image.src }]));
-  assert.equal(mixed.filterAll, undefined);
+  assert.equal(mixed.filterAll, true);
+  assert.equal('filter' in mixed.images[0], false);
   assert.equal('filter' in mixed.images[1], false);
   await assert.rejects(prepare(project([{ ...image, filter: 'constructor' }])), /image filter/);
   await assert.rejects(prepare(project([{ ...image, filterAmount: 101 }])), /image filter/);

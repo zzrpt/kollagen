@@ -82,21 +82,19 @@
         <button class="header-action icon-button" type="button" data-action="undo" aria-label="Undo" title="Undo (Ctrl/Cmd+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 4 10l5 5"/><path d="M4 10h9a7 7 0 0 1 7 7"/></svg></button>
         <button class="header-action icon-button" type="button" data-action="redo" aria-label="Redo" title="Redo (Ctrl/Cmd+Shift+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 5 5-5 5"/><path d="M20 10h-9a7 7 0 0 0-7 7"/></svg></button>
         <button class="icon-button" id="view-btn" type="button" aria-label="View" title="Appearance, grid, help and recovery" aria-expanded="false" aria-controls="view-panel" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        <button class="header-action icon-button header-shuffle" type="button" data-action="shuffle" aria-label="Shuffle" title="Shuffle layout and style"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3M17 14l4 4-4 4M3 18h3c2 0 4-3 6-6s4-6 6-6h3M17 2l4 4-4 4"/></svg></button>
         <button class="header-action studio-save" type="button" data-action="save" title="Download an editable project or PNG/JPEG image">Save</button>
       </nav>
     </header>
 
     <nav class="dock" id="dock" aria-label="Collage tools">
-      <button class="header-action dock-button" type="button" data-action="open" aria-label="Add" title="Add images, start a new collage, or open a .kollageen project"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M12 8v8M8 12h8"/></svg><span>Add</span></button>
+      <button class="header-action dock-button" id="dock-compose" type="button" data-action="compose" aria-label="Compose" aria-expanded="false" aria-controls="compose-panel" title="Compose your artwork"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 17.5 10.5-10.5 2.5 2.5L6.5 20 4 17.5Z"/><path d="m11.5 10 2.5 2.5M18.5 2.5v4m-2-2h4M5.5 5v3M4 6.5h3M19 15v3m-1.5-1.5h3"/></svg><span>Compose</span></button>
       <span class="dock-divider" aria-hidden="true"></span>
       <button class="dock-button" type="button" data-canvas-tab="size" aria-label="Size" title="Canvas size and proportions" aria-expanded="false" aria-controls="settings-dropdown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 15v5h-5M4 4l6.5 6.500M20 20l-6.5-6.5"/></svg><span>Size</span></button>
       <button class="dock-button" type="button" data-canvas-tab="shape" aria-label="Shape" title="Outer shape and image corners" aria-expanded="false" aria-controls="settings-dropdown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V13A9 9 0 0 1 13 4h7"/><path d="M4 4h.01M8 4h.01M4 8h.01"/></svg><span>Shape</span></button>
       <button class="header-action dock-button" id="dock-layout" type="button" data-action="apply-arrangement" aria-label="Layout" title="Choose an image layout" aria-expanded="false" aria-controls="arrangement-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M11 3.500v17M11 12h9.5"/></svg><span class="header-action-label">Layout</span></button>
       <button class="dock-button" type="button" data-canvas-tab="spacing" aria-label="Spacing" title="Border, gap, and color" aria-expanded="false" aria-controls="settings-dropdown"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Spacing</span></button>
-      <span class="dock-divider pattern-shuffle-divider" aria-hidden="true"></span>
-      <button class="dock-button pattern-shuffle" type="button" aria-label="Shuffle pattern" aria-keyshortcuts="R" title="Try a random pattern: symmetry, twirl and source framing (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3M17 14l4 4-4 4M3 18h3c2 0 4-3 6-6s4-6 6-6h3M17 2l4 4-4 4"/></svg><span>Shuffle</span></button>
     </nav>
-    <button class="pattern-shuffle pattern-shuffle-float" type="button" aria-label="Shuffle pattern" aria-keyshortcuts="R" title="Try a random pattern: symmetry, twirl and source framing (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3M17 14l4 4-4 4M3 18h3c2 0 4-3 6-6s4-6 6-6h3M17 2l4 4-4 4"/></svg><span>Shuffle</span></button>
 
     <!-- Main Canvas Area -->
     <main class="editor-main" id="editor-main" role="main">
@@ -224,7 +222,11 @@
         </div>
 
         <div class="tray-row spacing-pane" role="group" aria-label="Border and spacing" data-canvas-pane="spacing" hidden>
-          <div class="spacing-measures">
+          <div class="inspector-tabs" role="tablist" aria-label="Spacing controls">
+            <button type="button" id="spacing-tab-measures" role="tab" data-spacing-tab="measures" aria-controls="spacing-measures" aria-selected="true" title="Adjust border and gap widths">Border &amp; gap</button>
+            <button type="button" id="spacing-tab-color" role="tab" data-spacing-tab="color" aria-controls="spacing-color" aria-selected="false" tabindex="-1" title="Choose the border and gap color">Color</button>
+          </div>
+          <div class="spacing-measures" id="spacing-measures" role="tabpanel" aria-labelledby="spacing-tab-measures">
             <div class="settings-row">
               <label for="border-width">Border</label>
               <div class="slider-group">
@@ -246,8 +248,7 @@
               <span class="switch-track" aria-hidden="true"></span>
             </label>
           </div>
-          <div class="spacing-color" role="group" aria-labelledby="spacing-color-label">
-            <span id="spacing-color-label" class="spacing-color-label">Border &amp; gap color</span>
+          <div class="spacing-color" id="spacing-color" role="tabpanel" aria-labelledby="spacing-tab-color" hidden>
             <div class="spacing-color-options">
               <div class="color-swatches" id="color-swatches" role="group" aria-label="Suggested colors"></div>
               <div class="canvas-color-controls">
@@ -307,8 +308,6 @@
           <button type="button" id="pattern-tab-symmetry" role="tab" data-pattern-tab="symmetry" aria-controls="pattern-symmetry" aria-selected="true" title="Pattern symmetry and rotation">Symmetry</button>
           <button type="button" id="pattern-tab-twirl" role="tab" data-pattern-tab="twirl" aria-controls="pattern-twirl" aria-selected="false" tabindex="-1" title="Twirl, shift and shrink the pattern">Twirl</button>
           <button type="button" id="pattern-tab-source" role="tab" data-pattern-tab="source" aria-controls="source-framing" aria-selected="false" tabindex="-1" title="Source pan, zoom and rotation">Source</button>
-          <button type="button" id="pattern-tab-color" role="tab" data-pattern-tab="color" aria-controls="pattern-color" aria-selected="false" tabindex="-1" title="Adjust source color">Color</button>
-          <button type="button" id="pattern-tab-filter" role="tab" data-pattern-tab="filter" aria-controls="pattern-filter" aria-selected="false" tabindex="-1" title="Give the source an artistic look">Filter</button>
         </div>
         <div id="pattern-reset-actions">
           <button type="button" class="btn btn-icon" id="symmetry-reset" aria-label="Reset symmetry" title="Reset segments, rotation and mirroring"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg></button>
@@ -320,22 +319,9 @@
       <div class="panel-content">
         <div id="collage-arrangements">
         <div class="arrangement-actions" role="group" aria-label="Arrangement actions">
-          <div class="shuffle-control" role="group" aria-label="Shuffle layout and optional styling">
-          <button class="btn btn-secondary arrangement-random" id="arrangement-random" type="button" aria-label="Random arrangement" aria-describedby="arrangement-random-hint" title="Generate a new layout without changing image order or edits">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3M17 14l4 4-4 4M3 18h3c2 0 4-3 6-6s4-6 6-6h3M17 2l4 4-4 4"/></svg>
-            <span id="arrangement-random-label">Shuffle</span>
-          </button>
-          <label class="grid-toggle shuffle-styling" for="shuffle-styling" title="Also shuffle spacing, outline and corners. Border and gap stay equal.">
-            <span>Style</span>
-            <input type="checkbox" id="shuffle-styling" role="switch" aria-label="Shuffle styling" aria-describedby="shuffle-styling-hint">
-            <span class="switch-track" aria-hidden="true"></span>
-          </label>
-          </div>
           <button class="btn btn-secondary arrangement-reset" id="arrangement-reset" type="button" title="Restore the default image arrangement"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18M3 12h18"/></svg><span>Reset</span></button>
-          <span id="shuffle-styling-hint" class="visually-hidden">When on, Shuffle also randomizes equal border and gap widths, the outline and corner rounding. When off, styling is kept.</span>
         </div>
         <p class="visually-hidden" id="arrangement-description">Choose a layout for your images. Your images and edits stay the same.</p>
-        <p class="visually-hidden" id="arrangement-random-hint"></p>
         <div class="arrangement-grid" id="arrangement-grid"></div>
         </div>
         <div id="pattern-controls" hidden>
@@ -360,10 +346,37 @@
               <button type="button" class="crop-action" id="source-replace" aria-label="Replace source" title="Replace the source image while keeping this pattern"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m4 17 5-5 3 3 3-3 5 5"/></svg><span class="action-label">Replace</span></button>
             </div>
           </div>
-          <div id="pattern-color" role="tabpanel" aria-labelledby="pattern-tab-color"></div>
-          <div id="pattern-filter" role="tabpanel" aria-labelledby="pattern-tab-filter"></div>
           <span id="rotation-snap-hint" class="visually-hidden">Dragging snaps near 15-degree increments. Use arrow keys or enter an exact angle in the adjacent field.</span>
         </div>
+      </div>
+    </section>
+
+    <section class="tray" id="compose-panel" aria-hidden="true" role="dialog" aria-label="Compose">
+      <div class="panel-header">
+        <div class="inspector-tabs" role="tablist" aria-label="Compose controls">
+          <button id="compose-tab-add" type="button" role="tab" data-compose-tab="add" aria-controls="compose-add" aria-selected="true" title="Add images or open a project">Add</button>
+          <button id="compose-tab-layout" type="button" role="tab" data-compose-tab="layout" aria-controls="compose-layout" aria-selected="false" tabindex="-1" title="Shuffle or reset layout and style">Arrange</button>
+          <button id="compose-tab-filter" type="button" role="tab" data-compose-tab="filter" aria-controls="compose-filter" aria-selected="false" tabindex="-1" title="Apply a filter to all images">Filter</button>
+          <button id="compose-tab-color" type="button" role="tab" data-compose-tab="color" aria-controls="compose-color" aria-selected="false" tabindex="-1" title="Adjust color for all images">Color</button>
+        </div>
+        <div id="compose-reset-actions">
+          <button type="button" class="btn btn-icon" id="shuffle-reset" aria-label="Reset arrangement" title="Reset layout and style to their defaults" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg></button>
+        </div>
+        <button class="btn btn-icon tray-close" id="compose-close" type="button" aria-label="Close Compose" title="Close Compose"><svg class="tray-close-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg><svg class="tray-tool-icon" viewBox="0 0 24 24" aria-hidden="true"></svg><svg class="tray-back-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
+      </div>
+      <div class="panel-content">
+        <div id="compose-add" role="tabpanel" aria-labelledby="compose-tab-add">
+          <button class="btn btn-secondary" id="compose-open" type="button" title="Open images or an editable project">Open images or project</button>
+          <button class="btn btn-secondary" id="compose-switch-mode" type="button" title="Switch between Collage and Kaleidoscope">Switch to Kaleidoscope</button>
+        </div>
+        <div id="compose-layout" role="tabpanel" aria-labelledby="compose-tab-layout" hidden>
+          <button class="btn btn-secondary arrangement-random" id="arrangement-random" type="button" aria-describedby="arrangement-random-hint" title="Shuffle the selected categories"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3M17 14l4 4-4 4M3 18h3c2 0 4-3 6-6s4-6 6-6h3M17 2l4 4-4 4"/></svg><span id="arrangement-random-label">Shuffle</span></button>
+          <label class="grid-toggle" for="shuffle-layout"><span>Layout</span><input type="checkbox" id="shuffle-layout" role="switch" checked><span class="switch-track" aria-hidden="true"></span></label>
+          <label class="grid-toggle" for="shuffle-styling"><span>Style</span><input type="checkbox" id="shuffle-styling" role="switch" checked><span class="switch-track" aria-hidden="true"></span></label>
+          <p class="visually-hidden" id="arrangement-random-hint"></p>
+        </div>
+        <div id="compose-filter" role="tabpanel" aria-labelledby="compose-tab-filter" hidden><p class="compose-scope">All images</p></div>
+        <div id="compose-color" role="tabpanel" aria-labelledby="compose-tab-color" hidden><p class="compose-scope">All images</p></div>
       </div>
     </section>
 
@@ -373,8 +386,6 @@
         <h3 id="adjustment-title" class="visually-hidden">Adjust & transform</h3>
         <div id="adjustment-tabs" class="inspector-tabs" role="tablist" aria-label="Image adjustments">
           <button id="adjustment-tab-transform" type="button" role="tab" data-adjustment-tab="transform" aria-controls="image-transform-controls" aria-selected="true" title="Transform image">Transform</button>
-          <button id="adjustment-tab-color" type="button" role="tab" data-adjustment-tab="color" aria-controls="adjustment-color-home" aria-selected="false" tabindex="-1" title="Adjust image colors">Color</button>
-          <button id="adjustment-tab-filter" type="button" role="tab" data-adjustment-tab="filter" aria-controls="adjustment-filter-home" aria-selected="false" tabindex="-1" title="Give the image an artistic look">Filter</button>
         </div>
         <div id="adjustment-reset-actions">
           <button type="button" class="btn btn-icon" id="crop-reset" aria-label="Reset transform" title="Reset transform"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg></button>
@@ -403,12 +414,12 @@
         </div>
         <div id="adjustment-color-home" role="tabpanel" aria-labelledby="adjustment-tab-color" hidden>
         <div id="adjustment-color">
-        <label class="grid-toggle color-scope-control" for="color-all-images">
+        <label class="grid-toggle color-scope-control" for="color-all-images" hidden>
           <span>Applied to all images</span>
           <input type="checkbox" id="color-all-images" role="switch" aria-describedby="color-scope-hint" title="Apply this image's colors to every image; Undo restores differing values">
           <span class="switch-track" aria-hidden="true"></span>
         </label>
-        <p class="color-scope-hint" id="color-scope-hint"></p>
+        <p class="color-scope-hint" id="color-scope-hint" hidden></p>
         <div class="settings-row">
           <label for="adj-brightness">Brightness</label>
           <div class="slider-group">
@@ -453,7 +464,7 @@
           </div>
           <p id="filter-unsupported" hidden>Filters need WebGL 2, which this browser or device does not offer.</p>
           <div class="settings-row"><label for="adj-filter">Amount</label><div class="slider-group"><input type="range" id="adj-filter" class="slider"><span class="slider-value"></span></div></div>
-          <label class="grid-toggle color-scope-control" for="filter-all-images" title="Use this image's filter for every image, including images you add; Undo restores differing filters">
+          <label class="grid-toggle color-scope-control" for="filter-all-images" title="Use this image's filter for every image, including images you add; Undo restores differing filters" hidden>
             <span>Applied to all images</span>
             <input type="checkbox" id="filter-all-images" role="switch">
             <span class="switch-track" aria-hidden="true"></span>
@@ -573,6 +584,16 @@
       </div>
     </div>
   </div>
+  <div class="modal drop-confirmation" id="mode-switch-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="mode-switch-title" aria-describedby="mode-switch-description">
+    <div class="modal-content">
+      <div class="modal-header"><h2 id="mode-switch-title">Switch mode?</h2></div>
+      <div class="modal-body"><p id="mode-switch-description"></p></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="mode-switch-cancel" type="button" title="Keep the current mode">Cancel</button>
+        <button class="btn btn-primary" id="mode-switch-confirm" type="button" title="Switch modes">Switch mode</button>
+      </div>
+    </div>
+  </div>
   <div class="modal drop-confirmation" id="remove-confirm-modal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="remove-confirm-title" aria-describedby="remove-confirm-description">
     <div class="modal-content">
       <div class="modal-header"><h2 id="remove-confirm-title">Reset the arrangement?</h2></div>
@@ -657,7 +678,7 @@
           <li><span class="help-step" aria-hidden="true">01</span><div><h3>Add your photos</h3><p>Open photos, paste them, or drop them anywhere.</p><div class="help-links">
             <button type="button" data-help-action="add" title="Close Help and open the image picker">Add photos <span aria-hidden="true">→</span></button>
             <details class="help-explanation" name="help-stages"><summary aria-label="Explain adding photos">Explain</summary><div class="help-explanation-body"><ul>
-              <li><strong>Open:</strong> use Add to pick photos, drag files onto the editor, or paste copied images.</li>
+              <li><strong>Open:</strong> use Compose → Add to pick photos, drag files onto the editor, or paste copied images.</li>
               <li><strong>Keep working:</strong> choose Add to current Collage. Existing photos and edits stay; empty sections fill first.</li>
               <li><strong>Start fresh:</strong> choose Create new Collage. This replaces your work, so save a project first if you want to keep it.</li>
             </ul></div></details>
@@ -665,7 +686,7 @@
           <li><span class="help-step" aria-hidden="true">02</span><div><h3>Build the composition</h3><p>Choose a layout or Shuffle. Drag dividers to refine it.</p><div class="help-links">
             <button type="button" data-help-action="layout" title="Close Help and open Layout">Layout <span aria-hidden="true">→</span></button><button type="button" data-help-action="size" title="Close Help and open canvas size">Size <span aria-hidden="true">→</span></button>
             <details class="help-explanation" name="help-stages"><summary aria-label="Explain composing a collage">Explain</summary><div class="help-explanation-body"><ul>
-              <li><strong>Arrange:</strong> open Layout for presets or Shuffle. Turn on Style to also vary equal border and gap widths, outline and corners.</li>
+              <li><strong>Arrange:</strong> open Layout for presets or Compose → Arrange to shuffle layout and style. Style varies equal border and gap widths, outline and corners.</li>
               <li><strong>Refine:</strong> hover or tap a divider, then drag its handles. View → Snap to grid controls alignment.</li>
               <li><strong>Frame:</strong> Size changes proportions; Shape changes the outer outline and photo corners.</li>
             </ul></div></details>
@@ -674,7 +695,7 @@
             <button id="help-crop" type="button" data-help-action="crop" title="Select a photo, then open Crop">Crop <span aria-hidden="true">→</span></button><button id="help-adjust" type="button" data-help-action="adjust" title="Select a photo, then open its adjustments">Adjust <span aria-hidden="true">→</span></button><button type="button" data-help-action="spacing" title="Close Help and open border and gap controls">Spacing <span aria-hidden="true">→</span></button>
             <details class="help-explanation" name="help-stages"><summary aria-label="Explain editing photos">Explain</summary><div class="help-explanation-body"><ul>
               <li><strong>Crop:</strong> double-click or double-tap a photo, or select it and use Crop. Drag to reposition, scroll or pinch to zoom; Done keeps the crop.</li>
-              <li><strong>Adjust:</strong> select a photo and use Adjust for color, filters, rotation and flips. Spacing controls borders and gaps.</li>
+              <li><strong>Adjust:</strong> select a photo and use Adjust for rotation and flips. Compose applies Color and Filter to all images. Spacing controls borders and gaps.</li>
               <li><strong>Swap:</strong> drag one photo onto another. On touch, hold before dragging. Undo reverses edits.</li>
             </ul></div></details>
           </div></div></li>
@@ -693,7 +714,7 @@
             <details class="help-explanation" name="help-stages"><summary aria-label="Explain choosing a kaleidoscope source">Explain</summary><div class="help-explanation-body"><ul>
               <li><strong>Start:</strong> open, drop or paste a photo, then choose Create new Kaleidoscope. If you select several, only the first becomes the source.</li>
               <li><strong>Replace:</strong> in a Kaleidoscope, choose Replace current Kaleidoscope source to keep the pattern and settings. Undo restores the previous source.</li>
-              <li><strong>Switch modes:</strong> Create new Collage starts a separate composition and replaces the current artwork; save a project first to keep it.</li>
+              <li><strong>Switch modes:</strong> Compose → Add → Switch to Collage repeats the source in a grid, retaining segment rotation and mirroring. Pattern effects reset and framing may change; Undo restores the Kaleidoscope.</li>
             </ul></div></details>
           </div></div></li>
           <li><span class="help-step" aria-hidden="true">02</span><div><h3>Find your pattern</h3><p>Try symmetry and twirl, or press R to Shuffle.</p><div class="help-links">
@@ -701,14 +722,14 @@
             <details class="help-explanation" name="help-stages"><summary aria-label="Explain building a kaleidoscope pattern">Explain</summary><div class="help-explanation-body"><ul>
               <li><strong>Symmetry:</strong> open Pattern to change segments, rotation and mirroring.</li>
               <li><strong>Twirl:</strong> use the Twirl tab to bend, shift and shrink the repeating pattern.</li>
-              <li><strong>Explore:</strong> Shuffle or R tries a new combination. Undo returns to the previous result; Size sets the canvas proportions.</li>
+              <li><strong>Explore:</strong> Compose → Arrange shuffles the pattern and optional style; R also shuffles. Undo returns to the previous result; Size sets the canvas proportions.</li>
             </ul></div></details>
           </div></div></li>
           <li><span class="help-step" aria-hidden="true">03</span><div><h3>Refine the details</h3><p>Drag the artwork to frame the source. Add color or a look.</p><div class="help-links">
             <button id="help-source" type="button" data-help-action="source" title="Close Help and open source framing">Source <span aria-hidden="true">→</span></button><button id="help-color" type="button" data-help-action="color" title="Close Help and open source color">Color <span aria-hidden="true">→</span></button><button type="button" data-help-action="shape" title="Close Help and open outline and corner controls">Shape <span aria-hidden="true">→</span></button>
             <details class="help-explanation" name="help-stages"><summary aria-label="Explain refining a kaleidoscope">Explain</summary><div class="help-explanation-body"><ul>
               <li><strong>Frame:</strong> in Edit mode, drag on the artwork to move the source, scroll or pinch to zoom, and twist to rotate. Source has precise controls.</li>
-              <li><strong>Finish:</strong> Color and Filter change the source's look; Shape changes the outer outline and corners.</li>
+              <li><strong>Finish:</strong> Compose → Color and Filter change the source's look; Shape changes the outer outline and corners.</li>
               <li><strong>Navigate:</strong> switch to View mode to pan and zoom the canvas without changing the source.</li>
             </ul></div></details>
           </div></div></li>

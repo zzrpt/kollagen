@@ -30,12 +30,14 @@ The image confirmation appears before any file reading or decoding, for both Dro
 
 Native Paste accepts actual files supplied by the browser and leaves text-field paste alone. There is no separate Paste button on the landing page or in the editor menu. Clipboard file support varies by browser/OS, especially for `.kollageen` and local-file pages; the file picker and drop remain available without clipboard permission or a server.
 
-The editor keeps the artwork in the middle. The dock's **Add** button opens images or a project; the remaining tools are **Size**, **Shape**, **Layout**, and **Spacing**. One tool opens at a time; choose it again to close it. The artwork eases up to make room.
+The editor keeps the artwork in the middle. The dock's **Compose** tool groups **Add**, **Arrange**, **Filter**, and **Color**. Add opens images or a project; the remaining dock tools are **Size**, **Shape**, **Layout**, and **Spacing**. One tool opens at a time; choose it again to close it. The artwork eases up to make room.
+
+**Compose → Add → Switch mode** converts the current artwork after confirmation. Collage to Kaleidoscope uses the first image, resets its framing, and removes the other images from the current artwork. Kaleidoscope to Collage repeats the original source once per segment in a full grid with balanced rows, preserving each segment's rotation and mirroring as editable image transforms. Photos fill their cells without permanently cropping the originals. Twirl, shift, shrink, rings and source wrapping are reset; zoom and pan transfer as closely as filled-cell framing allows. Color, Filter and canvas settings stay editable. The conversion is one Undo step; Undo restores the original artwork and images. Collages at or above the 20-image import limit cannot accept additional images until their count is reduced.
 
 Click or tap a photo to show its tools beside it:
 
 - **Crop** reframes the image inside its section. Drag to pan, scroll or pinch to zoom, and use a two-finger twist to rotate. **Done** keeps the changes; **Cancel** or **Esc** discards them.
-- **Adjust and transform** has three tabs: **Transform** for zoom, rotation and flips, **Color** for brightness, contrast, saturation, opacity and Applied to all images, and **Filter** for artistic looks. The reset icon at the end of the tab row resets only the active tab; its tooltip identifies the scope, including all images when enabled for Color or Filter. Individual slider resets remain available. The last selected tab is retained during the session, including when selecting another image. Changes apply immediately; switching tabs, closing the tray, clicking outside, or pressing **Esc** retains completed edits.
+- **Adjust and transform** controls zoom, rotation and flips for the selected image. **Compose → Color** adjusts brightness, contrast, saturation and opacity for all images, and **Compose → Filter** applies an artistic look to all images. These settings also apply to images added later. Each tab's reset icon restores its defaults; individual slider resets remain available. Existing projects with differing per-image colors or filters normalize the differing settings to defaults when opened.
 - **Replace** changes the selected image; **Remove** deletes it.
 - **More → Add next to / Add above** splits the selected section equally and opens an image picker for the new right-hand or upper section. Cancelling leaves an empty section you can fill later. The split and image import are separate undo steps, and the 20-image import limit applies.
 - **More → Merge** combines the selected section with adjoining sections in a chosen direction and removes the neighboring images. **Break apart** divides a multi-part section and duplicates its image into the resulting sections.
@@ -54,7 +56,7 @@ linked border/gap changes and the four-color Reset are grouped. Escape cancels a
 in-progress slider edit without closing its panel. Crop still requires Done/Cancel.
 Download options do not enter collage history.
 
-Use **Layout** to choose a preset, shown with your own photos; it opens automatically after you start a collage from several images. The same templates as on the start page are offered for 2–9 images, and sections still waiting for a photo appear as blank placeholders. An outline marks the current preset. Photos glide to their new places on layout changes, swaps, undo and redo, unless reduced motion is requested. **Shuffle** mixes exact-count starbursts, one large hero image with a grid in the remaining space, and aligned random layouts with occasional 10-15 degree dividers. All keep the outer boundary fixed; cramped styles fall back to usable aligned layouts. Image order and edits stay unchanged. The compact **Style** switch is off by default: enabling it also randomizes spacing, outline and corner rounding, always keeping border and gap identical and linked. Each generation, including styling, is one Undo step, and projects/local recovery retain the exact result. Random generation also supports more than 20 images after break apart, up to the editor's 400-section geometry limit. It rejects cramped results under the current shape, border, gaps and rounded corners with a clear message; the previous layout and settings remain intact. **Reset** restores the default arrangement after confirmation.
+Use **Layout** to choose a preset, shown with your own photos; it opens automatically after you start a collage from several images. The same templates as on the start page are offered for 2–9 images, and sections still waiting for a photo appear as blank placeholders. An outline marks the current preset. Photos glide to their new places on layout changes, swaps, undo and redo, unless reduced motion is requested. **Compose → Arrange → Shuffle** mixes exact-count starbursts, one large hero image with a grid in the remaining space, and aligned random layouts with occasional 10-15 degree dividers. All keep the outer boundary fixed; cramped styles fall back to usable aligned layouts. Image order and edits stay unchanged. Choose **Layout**, **Style**, or both: Style randomizes spacing, outline and corner rounding, keeping border and gap identical and linked. Each generation is one Undo step, and projects/local recovery retain the exact result. Random generation also supports more than 20 images after break apart, up to the editor's 400-section geometry limit. It rejects cramped layouts with a clear message; the previous layout and settings remain intact. Layout's **Reset** restores the default grid after confirmation; Compose's **Reset** restores the default layout and shuffleable style settings.
 
 Click or tap blank space outside the Layout menu to close it while keeping your chosen arrangement.
 
@@ -67,10 +69,10 @@ zero wedge gap/corners. Existing projects keep their saved dimensions.
 **Pattern** offers a 2–32 segment slider, alternate mirroring and pattern rotation.
 With an odd segment count, one join cannot mirror its neighbor; an even count
 mirrors every join.
-**Shuffle** (or **R**) tries a random combination of symmetry, twirl, rings and source framing.
-It sits at the end of the dock, or beside the artwork on small screens. Results stay within
-legible ranges and favor lively parts of the photo. Colors and Canvas settings stay unchanged,
-and each press is one Undo step.
+**Compose → Arrange → Shuffle** (or **R**) can randomize the pattern's symmetry, twirl,
+rings and source framing, its Style, or both. Results stay within legible ranges and favor
+lively parts of the photo. Colors stay unchanged, and each press is one Undo step.
+**Reset** restores the default pattern and shuffleable style settings.
 **Twirl** bends and splits the pattern. **Twirl** winds the wedges into a spiral, up to
 360° either way. **Shift** and **Shrink** work on concentric rings: Shift turns each ring by a
 share of a segment relative to the one outside it, and Shrink repeats the pattern in
@@ -99,20 +101,20 @@ Pattern and source rotation gently snap near multiples of 15° when dragging.
 Use the adjacent editable angle field or the slider's arrow keys for any whole
 degree from −180° to 180°. Press Enter or leave the field to apply an exact value.
 
-**Symmetry / Twirl / Source / Color / Filter** are separate tabs. The live artwork remains visible. **Color** adjusts the single
-source without irrelevant collage transforms or an all-images switch. **Canvas**
+**Symmetry / Twirl / Source** are separate Pattern tabs. **Compose → Color / Filter** adjust the single
+source. The live artwork remains visible. **Canvas**
 retains size, outer shape, border, shared gap color, wedge gap and wedge corners.
 Large gap/corner requests are visually limited to keep wedges meaningful, without
 changing the requested values.
 
 Pattern edits use the same resets, Undo/Redo, local recovery and Save workflow.
 Editable projects store one original source and nondestructive pattern parameters;
-PNG/JPEG use the resolution chosen in Save. Return home deliberately to start a
-different mode; opening a project restores its own mode.
+PNG/JPEG use the resolution chosen in Save. Switch modes from Compose or start
+again from home; opening a project restores its own mode.
 
 ## Canvas and export
 
-**Size** offers visual proportions (Square, Story, Wide, A4, A4 wide), exact Width/Height with an aspect lock, **Swap width and height**, and the current dimensions. Resize handles appear on the artwork while Size is open. **Spacing** holds the outer **Border**, image **Gap** and **Link**, which keeps them equal, along with their shared color: neutral swatches, colors picked from your photos, a custom color, and Transparent.
+**Size** offers visual proportions (Square, Story, Wide, A4, A4 wide), exact Width/Height with an aspect lock, **Swap width and height**, and the current dimensions. Resize handles appear on the artwork while Size is open. **Spacing → Border & gap** holds the outer **Border**, image **Gap** and **Link**, which keeps them equal. **Spacing → Color** offers their shared color: neutral swatches, colors picked from your photos, a custom color, and Transparent.
 
 **Shape** contains only the outer **Outline** slider and independent image **Corners**. Outline rounds equal-radius corners from a sharp rectangle (0%) to a pill (50%), then smoothly expands into a true ellipse (100%), without moving or changing the images. Existing projects with intermediate Outline values use this updated progression when reopened. For a circle, choose Square under Size; the outline reaches a circle at 50% and remains circular through 100%. The border follows the silhouette inside the canvas; tiny canvases show an effective-width limit without discarding the requested width. Transparent corners display a checkerboard. Hidden divider portions appear there as dashed editor-only guides: hover or tap them to reveal the normal handles. With the canvas focused, Tab opens those handles; Page Up/Down on a handle selects another hidden divider. These guides never appear in downloads or change saved geometry.
 

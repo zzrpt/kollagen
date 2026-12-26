@@ -73,6 +73,18 @@ test('global colors affect only colors and are inherited by added and replaced i
   assert.equal(collage.colorScope.values.opacity, 0);
 });
 
+test('global filter is inherited by images added after applying it', () => {
+  const collage = Object.create(CollageCanvas.prototype);
+  Object.assign(collage, {
+    images: [{ src: 'first', filter: 'halftone', filterAmount: 35 }],
+    layout: { id: 'grid_1x1', cells: [{}] }, settings: {},
+    canvasElement: { width: 1200, height: 800 }, filterAll: true, render() {},
+  });
+  collage.addPreparedImages([{ src: 'second' }]);
+  assert.equal(collage.images[1].filter, 'halftone');
+  assert.equal(collage.images[1].filterAmount, 35);
+});
+
 function createEditor() {
   const image = {
     img: { width: 400, height: 200 },

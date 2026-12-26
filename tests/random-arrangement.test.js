@@ -164,6 +164,19 @@ test('the styling switch varies outline and corners, keeps widths equal and roll
   assert.ok(spacings.size > 4);
 });
 
+test('style-only shuffle preserves the existing layout', () => {
+  const layout = { id: 'existing' };
+  const collage = Object.assign(Object.create(api.CollageCanvas.prototype), {
+    images: [{}, {}], layout,
+    settings: { borderWidth: 15, imageGap: 15, linkSpacing: true, outerRoundness: 0, cornerRadius: 0 },
+    canvasElement: { width: 1200, height: 1200 }, render() {},
+  });
+  collage.randomizeArrangement(seeded(123), true, false);
+  assert.equal(collage.layout, layout);
+  assert.notEqual(collage.settings.outerRoundness, 0);
+  assert.equal(collage.settings.imageGap, collage.settings.borderWidth);
+});
+
 test('regeneration differs and concrete geometry survives serialization without a random seed', () => {
   const random = seeded(41);
   const settings = { outerRoundness: 100, borderWidth: 15, imageGap: 15, cornerRadius: 0 };

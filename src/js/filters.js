@@ -563,10 +563,7 @@ class FilterControls {
   }
 
   get index() {
-    const { collage } = this.app;
-    if (collage?.mode === 'kaleidoscope') return 0;
-    // Undo clears the selection but leaves the tray open; it keeps working on the same photo.
-    return collage?.selectedImageIndex ?? this.lastIndex ?? null;
+    return this.app.collage?.images.length ? 0 : null;
   }
 
   get image() {

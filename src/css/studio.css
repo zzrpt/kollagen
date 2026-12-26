@@ -85,6 +85,18 @@
   gap: 2px;
 }
 
+.header-shuffle {
+  margin-right: 8px;
+  border: 1px solid var(--ink-line);
+  background: var(--ink-wash);
+  border-radius: 50%;
+}
+
+.header-shuffle:hover:not(:disabled) {
+  background: var(--paper);
+  border-color: var(--ink-soft);
+}
+
 .studio-save,
 #editor .btn-primary {
   min-height: 44px;
@@ -237,24 +249,8 @@
   background: var(--ink-line);
 }
 
-/* Changes every Pattern tab at once, so it sits beside the tools instead of inside one */
-body:not([data-mode="kaleidoscope"]) :is(.pattern-shuffle, .pattern-shuffle-divider),
-body:not([data-mode="kaleidoscope"]) .shortcut-group .pattern-shortcut,
-.pattern-shuffle-float {
+body:not([data-mode="kaleidoscope"]) .shortcut-group .pattern-shortcut {
   display: none;
-}
-
-.dock .pattern-shuffle {
-  background: var(--ink-wash);
-}
-
-.pattern-shuffle svg {
-  transition: transform 500ms var(--settle);
-}
-
-.pattern-shuffle:active svg {
-  transform: rotate(180deg);
-  transition-duration: 0ms;
 }
 
 /* Trays */
@@ -329,11 +325,37 @@ body:not([data-mode="kaleidoscope"]) .shortcut-group .pattern-shortcut,
 }
 
 .tray #adjustment-reset-actions,
-.tray #pattern-reset-actions {
+.tray #pattern-reset-actions,
+.tray #compose-reset-actions {
   order: 8;
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+#compose-add,
+#compose-layout {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  min-height: 64px;
+}
+
+#compose-layout .arrangement-random svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.compose-scope {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
 }
 
 #source-framing h4,
@@ -647,62 +669,6 @@ body:not([data-mode="kaleidoscope"]) .tray #pattern-reset-actions,
   margin: 0;
 }
 
-.shuffle-control {
-  display: flex;
-  align-items: center;
-  border-radius: 14px;
-  background: var(--ink-wash);
-}
-
-.tray .shuffle-control .arrangement-random {
-  flex: 1;
-  min-height: 44px;
-  border-radius: 14px 0 0 14px;
-  background: none;
-}
-
-.tray .shuffle-styling {
-  position: relative;
-  flex: none;
-  flex-direction: row;
-  justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  margin: 0;
-  padding: 0 10px;
-  border-radius: 0 14px 14px 0;
-  color: var(--ink-soft);
-  font-family: var(--font-sans);
-  font-size: 0.75rem;
-  line-height: 1;
-}
-
-.shuffle-styling .switch-track {
-  width: 30px;
-  height: 18px;
-}
-
-.shuffle-styling .switch-track::after {
-  width: 12px;
-  height: 12px;
-}
-
-.shuffle-styling input:checked + .switch-track::after {
-  transform: translateX(12px);
-}
-
-.shuffle-styling input {
-  z-index: 1;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-}
-
-.shuffle-styling:hover {
-  background: var(--ink-line);
-}
-
 .shuffle-styling:has(input:focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
@@ -731,8 +697,15 @@ body:not([data-mode="kaleidoscope"]) .tray #pattern-reset-actions,
 }
 
 #editor .arrangement-actions .arrangement-reset {
+  display: flex;
+  flex-direction: column;
   justify-content: center;
-  border-radius: 14px;
+  gap: 8px;
+  width: 84px;
+  height: 84px;
+  padding: 0;
+  border-radius: 2px;
+  background: var(--ink-wash);
   color: var(--ink-soft);
   font-size: 0.75rem;
 }
@@ -958,12 +931,52 @@ body:not([data-mode="kaleidoscope"]) .tray #pattern-reset-actions,
   font-weight: 500;
 }
 
+@media (min-width: 769px) and (min-height: 501px) {
+  #settings-dropdown:has([data-canvas-pane="size"]:not([hidden])) {
+    align-items: flex-start;
+    width: max-content;
+    max-width: calc(100vw - 24px);
+  }
+
+  .tray [data-canvas-pane="size"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px 20px;
+    width: min(440px, calc(100vw - 112px));
+  }
+
+  [data-canvas-pane="size"] .ratio-tiles {
+    grid-column: 1 / -1;
+  }
+
+  #resize-size-form .resize-fields {
+    flex: 1;
+  }
+
+  [data-canvas-pane="size"] .canvas-facts {
+    align-self: end;
+  }
+
+  #settings-dropdown:has([data-canvas-pane="spacing"]:not([hidden])) {
+    width: max-content;
+    max-width: calc(100vw - 24px);
+  }
+}
+
 .tray .spacing-pane {
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-  width: min(660px, calc(100vw - 100px));
+  align-items: center;
+  gap: 16px;
+  width: min(760px, calc(100vw - 100px));
+}
+
+.tray .spacing-pane .inspector-tabs {
+  margin-right: 0;
+}
+
+.spacing-measures,
+.spacing-color {
+  flex: 1;
 }
 
 .spacing-measures,
@@ -976,15 +989,6 @@ body:not([data-mode="kaleidoscope"]) .tray #pattern-reset-actions,
 
 .spacing-color {
   min-width: 0;
-  padding-top: 12px;
-  border-top: 1px solid var(--border-color);
-}
-
-.spacing-color-label {
-  display: block;
-  margin-bottom: 6px;
-  color: var(--ink-soft);
-  font-size: 0.8125rem;
 }
 
 .spacing-color-options {
@@ -2369,7 +2373,7 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
   }
 
   .tray .spacing-pane {
-    width: 100%;
+    width: min(760px, 100%);
   }
 
   .tray .inspector-tabs {
@@ -2459,6 +2463,11 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
 
   .layout-print {
     width: 72px;
+  }
+
+  #editor .arrangement-actions .arrangement-reset {
+    width: 72px;
+    height: 72px;
   }
 
   .workspace-zoom {
@@ -2609,62 +2618,6 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
   }
 }
 
-/* The extra button must not push the dock into the zoom controls */
-@media (min-width: 769px) and (max-width: 1100px) {
-  body[data-mode="kaleidoscope"] .dock-button {
-    min-width: 57px;
-    padding: 0 4px;
-  }
-
-  body[data-mode="kaleidoscope"] .dock-divider {
-    margin: 0 3px;
-  }
-}
-
-/* Compact screens: Shuffle floats beside the artwork, because an open tool covers the dock */
-@media (max-width: 768px), (max-height: 500px) {
-  .dock :is(.pattern-shuffle, .pattern-shuffle-divider) {
-    display: none;
-  }
-
-  body[data-mode="kaleidoscope"] .pattern-shuffle-float {
-    position: absolute;
-    z-index: 70;
-    bottom: calc(var(--dock-space) - 4px + env(safe-area-inset-bottom));
-    left: 12px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 44px;
-    padding: 0 16px 0 13px;
-    border: 0;
-    border-radius: 99px;
-    background: var(--panel);
-    box-shadow: var(--panel-shadow);
-    color: var(--ink);
-    font-family: var(--font-display);
-    font-size: 1rem;
-  }
-
-  .pattern-shuffle-float svg {
-    width: 20px;
-    height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  #editor.editor-pane-active .pattern-shuffle-float {
-    bottom: calc(var(--tray-height, 0px) + 18px + env(safe-area-inset-bottom));
-  }
-
-  #editor.immersive .pattern-shuffle-float {
-    display: none;
-  }
-}
-
 /* Phones: an open tool takes the dock's place, led by its own icon */
 .action-label,
 .tray-tool-icon,
@@ -2781,7 +2734,8 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
   }
 
   .tray #adjustment-reset-actions,
-  .tray #pattern-reset-actions {
+  .tray #pattern-reset-actions,
+  .tray #compose-reset-actions {
     order: 3;
   }
 
@@ -2830,18 +2784,21 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
   }
 
   .tray .spacing-pane {
+    flex-direction: column;
+    align-items: stretch;
     width: 100%;
     gap: 8px;
     padding: 8px 0;
   }
 
+  .spacing-pane .inspector-tabs {
+    flex: none;
+    order: 2;
+  }
+
   .spacing-measures,
   .spacing-color-options {
     gap: 10px;
-  }
-
-  .spacing-color {
-    padding-top: 8px;
   }
 
   .tray .settings-row,
@@ -3021,6 +2978,12 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
 
 /* Very narrow phones: smaller tab labels; double-tapping a slider still resets it */
 @media (max-width: 379px) {
+  #compose-panel .inspector-tabs button {
+    min-width: 0;
+    padding-inline: 2px;
+    font-size: 0.75rem;
+  }
+
   /* Five pattern tabs and a reset need the room of the close button's arrow */
   body[data-mode="kaleidoscope"] #arrangement-close {
     width: 44px;

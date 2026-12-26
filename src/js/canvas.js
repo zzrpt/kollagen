@@ -384,8 +384,8 @@ class CollageCanvas {
     this.images = [];
     this.mode = 'collage';
     this.kaleidoscope = null;
-    this.colorScope = defaultColorScope();
-    this.filterAll = false;
+    this.colorScope = { ...defaultColorScope(), allImages: true };
+    this.filterAll = true;
     this.layout = null;
     this.settings = defaultCollageSettings();
     this.showGrid = false;
@@ -1073,7 +1073,7 @@ class CollageCanvas {
     this.setLayout(layout);
   }
 
-  randomizeArrangement(random = Math.random, randomizeStyling = false) {
+  randomizeArrangement(random = Math.random, randomizeStyling = false, randomizeLayout = true) {
     const { width, height } = this.canvasElement;
     const settings = { ...this.settings };
     const draw = () => {
@@ -1088,7 +1088,9 @@ class CollageCanvas {
       settings.outerRoundness = [0, 35, 65, 100][Math.floor(draw() * 4)];
       settings.cornerRadius = Math.floor(draw() * (Math.min(1000, Math.floor(sectionSize * 0.03)) + 1));
     }
-    const next = generateRandomArrangement(this.images.length, width, height, settings, this.layout, random);
+    const next = randomizeLayout
+      ? generateRandomArrangement(this.images.length, width, height, settings, this.layout, random)
+      : this.layout;
     const previous = this.layout;
     const previousSettings = { ...this.settings };
     try {

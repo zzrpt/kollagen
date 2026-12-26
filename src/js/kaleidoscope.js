@@ -247,13 +247,12 @@ class KaleidoscopeControls {
     document.getElementById('twirl-reset').addEventListener('click', () => this.edit(defaultKaleidoscopeWarp(), true));
     document.getElementById('source-reset').addEventListener('click', () => this.edit({ sourceRotation: 0, sourceZoom: 100, panX: 0, panY: 0 }, true));
     document.getElementById('source-replace').addEventListener('click', () => app.openFiles());
-    document.querySelectorAll('.pattern-shuffle').forEach(button => button.addEventListener('click', () => this.shuffle()));
     document.querySelectorAll('[data-pattern-tab]').forEach(button => {
       button.addEventListener('click', () => this.selectTab(button.dataset.patternTab));
       button.addEventListener('keydown', event => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
-        const views = ['symmetry', 'twirl', 'source', 'color', 'filter'];
+        const views = ['symmetry', 'twirl', 'source'];
         const current = Math.max(0, views.indexOf(this.view));
         const view = event.key === 'Home' ? views[0] : event.key === 'End' ? views[views.length - 1]
           : views[(current + (event.key === 'ArrowRight' ? 1 : views.length - 1)) % views.length];
@@ -370,19 +369,6 @@ class KaleidoscopeControls {
       this.app.sliders?.finish(true);
       this.app.showToast('Could not render this pattern. Your previous pattern was kept. Try a smaller canvas.', 'error', 6000);
     }
-  }
-
-  /** Replace symmetry, twirl and framing with a random combination, as one Undo step. */
-  shuffle() {
-    const { collage } = this.app;
-    if (collage?.mode !== 'kaleidoscope' || !collage.images.length || !this.app.commitActiveEdit()) return;
-    this.finish();
-    this.app.dismissSourceFramingHint();
-    const { img } = collage.images[0];
-    const pattern = randomKaleidoscope(collage.kaleidoscope, img, kaleidoscopeSampler(img));
-    const change = () => this.edit(pattern, true);
-    if (this.app.glide) this.app.glide.dissolve(change);
-    else change();
   }
 
   flush() {

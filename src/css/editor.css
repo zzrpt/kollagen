@@ -2982,12 +2982,14 @@ body[data-mode="kaleidoscope"] #floating-menu {
   padding: 6px 10px;
 }
 
-#adjustment-reset-actions {
+#adjustment-reset-actions,
+#compose-reset-actions {
   display: flex;
   flex: none;
 }
 
 #adjustment-reset-actions .btn,
+#compose-reset-actions .btn,
 #pattern-color #reset-adjustments {
   width: 44px;
   height: 44px;
