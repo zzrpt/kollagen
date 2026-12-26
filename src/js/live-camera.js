@@ -9,6 +9,7 @@ class LiveCamera {
     this.capturing = false;
     this.fromLanding = false;
     this.shuffleBeforeLive = null;
+    this.placeholderSource = null;
     document.getElementById('landing-live').addEventListener('click', () => {
       if (this.fromLanding && this.active) this.stop();
       else this.start('environment', false, true);
@@ -73,7 +74,12 @@ class LiveCamera {
     if (this.app.collage?.layout) this.app.updateArrangementPane();
   }
 
-  stop({ preserveShuffle = false } = {}) {
+  stop({ preserveShuffle = false, returnToLanding = true } = {}) {
+    const placeholder = this.placeholderSource;
+    const shouldReturn = !preserveShuffle && returnToLanding && placeholder &&
+      this.app.currentView === 'editor' && this.app.collage === placeholder.collage &&
+      this.app.collage.mode === 'kaleidoscope' && this.app.collage.images[0]?.src === placeholder.src;
+    if (!preserveShuffle) this.placeholderSource = null;
     ++this.generation;
     if (this.frame != null) window.cancelAnimationFrame(this.frame);
     this.frame = null;
@@ -84,6 +90,10 @@ class LiveCamera {
     this.releaseStream();
     if (!preserveShuffle) this.restoreShuffle();
     this.sync();
+    if (shouldReturn) {
+      this.app.goToLanding();
+      return;
+    }
     if (this.app.currentView === 'editor' && this.app.collage?.mode === 'kaleidoscope') {
       this.app.collage.render();
       this.app.patternControls?.sync();
@@ -161,6 +171,7 @@ class LiveCamera {
           if (ended) this.app.showToast('The camera stopped. Start live mode again to reconnect.', 'warning', 6000);
           return;
         }
+        this.placeholderSource = { collage: this.app.collage, src: this.app.collage.images[0].src };
       }
       const collage = this.app.collage;
       if (stream.getVideoTracks()[0]?.readyState === 'ended') throw new Error('Camera stopped before it was ready.');
@@ -188,11 +199,7 @@ class LiveCamera {
     } catch (error) {
       if (generation !== this.generation) return;
       if (stream && this.stream !== stream) stream.getTracks().forEach(track => track.stop());
-      this.releaseStream();
-      this.opening = false;
-      this.fromLanding = false;
-      if (!continuingLive) this.restoreShuffle();
-      this.sync();
+      this.stop({ preserveShuffle: continuingLive });
       console.error('Could not start camera:', error);
       this.app.showToast(exact
         ? 'Could not switch cameras. Check that the other camera is available.'
@@ -246,7 +253,7 @@ class LiveCamera {
     this.stop({ preserveShuffle: true });
     let started = await this.start(next, true);
     if (started === false && !this.active) started = await this.start(previous);
-    if (!started && !this.active) this.restoreShuffle();
+    if (!started && !this.active) this.stop();
   }
 
   async capture() {
@@ -259,7 +266,10 @@ class LiveCamera {
       const file = await this.sourceFile(video);
       if (generation !== this.generation) return;
       const imported = await this.app.importImages([file], { replaceSource: true });
-      if (imported && generation === this.generation) this.stop();
+      if (imported && generation === this.generation) {
+        this.placeholderSource = null;
+        this.stop();
+      }
     } catch (error) {
       console.error('Could not capture photo:', error);
       this.app.showToast('Could not take the photo. Your original source was kept.', 'error', 6000);

@@ -115,15 +115,16 @@ On mobile, canvas view controls are hidden while the camera is active:
   new source uses the defaults above, and Undo restores the previous source.
 - **Switch camera** changes between the rear and front camera when available.
 - **Live ×**, Escape, or a tap outside the artwork stops the camera and returns
-  to the previous source. Dragging outside still navigates the canvas. The
-  camera also stops when leaving or reloading the page.
+  to the previous source, or to the start page if there was no source. Dragging
+  outside still navigates the canvas. The camera also stops when leaving or
+  reloading the page.
 
 In live mode, Shuffle chooses source zoom between 25% and 100%. Style shuffling
 is off by default but can be enabled in **Compose → Arrange**; the previous shuffle
 choices return when live mode ends.
 
-The landing-page shortcut starts with a neutral source, shown if live mode is
-stopped before taking a photo. Live video is not saved in projects or recovery:
+The landing-page shortcut uses a temporary neutral source until a photo is
+captured. Live video is not saved in projects or recovery:
 capture a photo to keep it as the editable source. PNG/JPEG exports made during
 live mode use the current camera frame.
 

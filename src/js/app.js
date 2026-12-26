@@ -1201,7 +1201,7 @@ class KollageeApp {
    */
   goToLanding() {
     if (!this.commitActiveEdit()) return;
-    this.liveCamera.stop();
+    this.liveCamera.stop({ returnToLanding: false });
     if (this.immersive) this.exitImmersive();
     this.closeAllMenus({ focusCanvas: false });
     this.recoveryEpoch++;
