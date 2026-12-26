@@ -522,7 +522,10 @@
           <input type="text" id="export-filename" class="select" title="Exact download filename, including the extension" required>
         </div>
         </details>
-        <button class="btn btn-primary" id="export-download" title="Start the selected download">Download JPG</button>
+        <div class="save-actions">
+          <button class="btn btn-primary" id="export-download" title="Start the selected download">Download JPG</button>
+          <button class="btn btn-secondary" id="export-copy" aria-label="Copy image to clipboard as PNG" title="Copy the selected image to the clipboard as PNG">Copy</button>
+        </div>
         </div>
       </div>
     </section>
@@ -718,7 +721,7 @@
           <li><span class="help-step" aria-hidden="true">04</span><div><h3>Save &amp; keep editing</h3><p>Download an image to share, or a project to edit later.</p><div class="help-links">
             <button type="button" data-help-action="save-image" title="Close Help and open image download options">Save image <span aria-hidden="true">→</span></button><button type="button" data-help-action="save-project" title="Close Help and open editable project download options">Save project <span aria-hidden="true">→</span></button>
             <details class="help-explanation" name="help-stages"><summary aria-label="Explain saving a collage">Explain</summary><div class="help-explanation-body"><ul>
-              <li><strong>Share:</strong> open Save, choose JPG or PNG, then Download. PNG can keep transparency; JPG uses a solid background.</li>
+              <li><strong>Share:</strong> open Save, choose JPG or PNG, then Download or Copy. Copy puts a PNG image on the clipboard; PNG keeps transparency, while JPG uses a solid background.</li>
               <li><strong>Edit later:</strong> choose Project to save a .kollageen file with photos and edits. Open or drop that file to resume.</li>
               <li><strong>Recovery:</strong> the browser keeps a local copy, but it is not a downloaded backup. Check View → Automatic recovery.</li>
             </ul></div></details>
@@ -754,7 +757,7 @@
           <li><span class="help-step" aria-hidden="true">04</span><div><h3>Save &amp; keep exploring</h3><p>Share an image, or save a project with its source and edits.</p><div class="help-links">
             <button type="button" data-help-action="save-image" title="Close Help and open image download options">Save image <span aria-hidden="true">→</span></button><button type="button" data-help-action="save-project" title="Close Help and open editable project download options">Save project <span aria-hidden="true">→</span></button>
             <details class="help-explanation" name="help-stages"><summary aria-label="Explain saving a kaleidoscope">Explain</summary><div class="help-explanation-body"><ul>
-              <li><strong>Share:</strong> choose JPG or PNG in Save, then Download the finished pattern.</li>
+              <li><strong>Share:</strong> choose JPG or PNG in Save, then Download or Copy the finished pattern. Copy puts a PNG image on the clipboard.</li>
               <li><strong>Edit later:</strong> choose Project to keep the source, pattern and edits in a .kollageen file. Open or drop it to resume.</li>
               <li><strong>Keep a backup:</strong> automatic recovery is browser-local. Download a project before replacing your artwork or clearing browser data.</li>
             </ul></div></details>

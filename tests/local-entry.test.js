@@ -2210,16 +2210,78 @@ test('Save defaults to JPG and format buttons preview the border background with
   assert.equal(element('save-preview').hidden, false);
   assert.equal(mattes.at(-1), '#123456');
   assert.equal(element('export-download').textContent, 'Download JPG');
+  assert.equal(element('export-copy').hidden, false);
   element('save-format-png').click();
   assert.equal(mattes.at(-1), null);
   assert.equal(element('export-download').textContent, 'Download PNG');
   element('save-format-project').click();
   assert.equal(element('save-preview').hidden, false);
   assert.equal(element('export-download').textContent, 'Download project');
+  assert.equal(element('export-copy').hidden, true);
   assert.equal(exports, 0);
   element('save-format-jpeg').click();
   await app.downloadSave();
   assert.equal(exports, 1);
+});
+
+test('Save copies the selected image to the clipboard as PNG at the chosen resolution', async () => {
+  const { app, context, element } = createApp();
+  const clipboardWrites = [];
+  const copiedBlobs = [];
+  context.ClipboardItem = class {
+    constructor(items) { this.items = items; }
+  };
+  context.navigator.clipboard = {
+    async write(items) { clipboardWrites.push(items); },
+  };
+  app.collage = {
+    canvasElement: { width: 1200, height: 800 },
+    settings: { borderColor: '#123456' },
+    createExportBlob(...args) {
+      copiedBlobs.push(args);
+      return Promise.resolve(new Blob(['image'], { type: 'image/png' }));
+    },
+  };
+  app.saveResolution = 'large';
+  app.closeSavePane = () => { app.closedSavePane = true; };
+  app.showToast = (message, type) => { app.toast = { message, type }; };
+
+  await app.copySave();
+
+  assert.equal(copiedBlobs[0][0], 'image/png');
+  assert.equal(copiedBlobs[0][2], '#123456');
+  assert.deepEqual({ ...copiedBlobs[0][3] }, { width: 3840, height: 2560 });
+  assert.equal(clipboardWrites.length, 1);
+  assert.equal((await clipboardWrites[0][0].items['image/png']).type, 'image/png');
+  assert.equal(app.closedSavePane, true);
+  assert.deepEqual(app.toast, { message: 'Image copied to clipboard', type: 'success' });
+  assert.equal(element('export-copy').disabled, false);
+
+  app.saveFormat = 'png';
+  await app.copySave();
+  assert.equal(copiedBlobs[1][0], 'image/png');
+  assert.equal(copiedBlobs[1][2], null);
+});
+
+test('Save reports clipboard write failures and keeps the dialog usable', async () => {
+  const { app, context, element } = createApp();
+  context.ClipboardItem = class {
+    constructor(items) { this.items = items; }
+  };
+  context.navigator.clipboard = { async write() { throw new Error('Permission denied'); } };
+  app.collage = {
+    canvasElement: { width: 1200, height: 800 },
+    settings: { borderColor: '#ffffff' },
+    createExportBlob: async () => new Blob(['image'], { type: 'image/png' }),
+  };
+  app.showToast = (message, type) => { app.toast = { message, type }; };
+
+  await app.copySave();
+
+  assert.equal(app.toast.type, 'error');
+  assert.match(app.toast.message, /clipboard permission/);
+  assert.equal(element('export-download').disabled, false);
+  assert.equal(element('export-copy').disabled, false);
 });
 
 test('image resolution changes output dimensions without changing the editable canvas', async () => {

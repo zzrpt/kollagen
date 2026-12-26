@@ -102,8 +102,10 @@ document. Data, export, history, recovery and gesture requirements are unchanged
   an image data-URI MIME type suitable for project reopen. Optional clipboard
   reading is user-activated, deduplicates alternate formats per clipboard item,
   and reports denial/unavailable data. Save owns project/PNG/JPEG download,
-  timestamped filename, dimensions and image preview. JPEG uses fixed maximum
-  quality and the border/gap background color.
+  timestamped filename, dimensions and image preview. Images can also be copied
+  to the clipboard as PNG at the selected resolution; JPG selection uses the
+  border/gap background color in the copied image. JPEG downloads use fixed
+  maximum quality and the same background color.
   Clipboard OS delivery and native mobile/browser qualification remain open.
 - P5a: revision-checked atomic local checkpoints reuse original sources. Completed
   edits, Undo/Redo, imports and deliberate empty layouts are preserved; unfinished

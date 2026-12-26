@@ -499,6 +499,7 @@ class KollageeApp {
 
     document.getElementById('export-close')?.addEventListener('click', () => this.closeSavePane());
     document.getElementById('export-download')?.addEventListener('click', () => this.downloadSave());
+    document.getElementById('export-copy')?.addEventListener('click', () => this.copySave());
     document.querySelectorAll('[data-save-format]').forEach(button => {
       button.addEventListener('click', () => {
         this.saveFormat = button.dataset.saveFormat;
@@ -1578,7 +1579,8 @@ class KollageeApp {
     }
     const isJpeg = format === 'jpeg';
     const button = document.getElementById('export-download');
-    this.isDownloading = button.disabled = true;
+    const copyButton = document.getElementById('export-copy');
+    this.isDownloading = button.disabled = copyButton.disabled = true;
     try {
       await this.collage.exportAsImage(
         filename,
@@ -1593,7 +1595,40 @@ class KollageeApp {
       console.error('Could not export collage:', error);
       this.showToast('Could not export the collage.', 'error');
     } finally {
-      this.isDownloading = button.disabled = false;
+      this.isDownloading = button.disabled = copyButton.disabled = false;
+    }
+  }
+
+  async copySave() {
+    if (!this.collage || this.isDownloading || this.saveFormat === 'project') return;
+    if (typeof navigator.clipboard?.write !== 'function' || typeof ClipboardItem === 'undefined') {
+      this.showToast('Image clipboard access is unavailable here. Use Download instead.', 'warning', 6000);
+      return;
+    }
+    const isJpeg = this.saveFormat === 'jpeg';
+    const copyButton = document.getElementById('export-copy');
+    const downloadButton = document.getElementById('export-download');
+    this.isDownloading = copyButton.disabled = downloadButton.disabled = true;
+    try {
+      const dimensions = saveImageDimensions(
+        this.collage.canvasElement.width,
+        this.collage.canvasElement.height,
+        this.saveResolution,
+      );
+      const blob = this.collage.createExportBlob(
+        'image/png',
+        1,
+        isJpeg ? this.collage.settings.borderColor : null,
+        dimensions,
+      );
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      this.closeSavePane();
+      this.showToast('Image copied to clipboard', 'success');
+    } catch (error) {
+      console.error('Could not copy collage:', error);
+      this.showToast('Could not copy the image. Check clipboard permission or use Download instead.', 'error', 6000);
+    } finally {
+      this.isDownloading = copyButton.disabled = downloadButton.disabled = false;
     }
   }
 
@@ -1628,6 +1663,9 @@ class KollageeApp {
     const button = document.getElementById('export-download');
     button.textContent = image ? `Download ${jpeg ? 'JPG' : 'PNG'}` : 'Download project';
     button.disabled = !!this.isDownloading;
+    const copyButton = document.getElementById('export-copy');
+    copyButton.hidden = !image;
+    copyButton.disabled = !!this.isDownloading;
     const { width, height } = this.collage.canvasElement;
     const dimensions = saveImageDimensions(width, height, this.saveResolution);
     document.getElementById('save-resolution-row').hidden = !image;
@@ -1641,6 +1679,7 @@ class KollageeApp {
     } catch (error) {
       console.error('Could not prepare image preview:', error);
       button.disabled = true;
+      copyButton.disabled = true;
       this.showToast('Could not prepare the image preview. Try another format or a smaller canvas.', 'error', 6000);
     }
   }

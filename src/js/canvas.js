@@ -1625,7 +1625,7 @@ class CollageCanvas {
     }
   }
 
-  exportAsImage(filename = 'collage.png', mimeType = 'image/png', quality = 1, matte = null, dimensions = null) {
+  createExportBlob(mimeType = 'image/png', quality = 1, matte = null, dimensions = null) {
     return new Promise((resolve, reject) => {
       const output = document.createElement('canvas');
       output.width = (dimensions || this.canvasElement).width;
@@ -1636,21 +1636,30 @@ class CollageCanvas {
           reject(new Error('Could not encode the collage.'));
           return;
         }
-        let url;
-        try {
-          url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = filename;
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-          resolve();
-        } catch (error) {
-          if (url) URL.revokeObjectURL(url);
-          reject(error);
-        }
+        resolve(blob);
       }, mimeType, quality);
     });
+  }
+
+  async exportAsImage(filename = 'collage.png', mimeType = 'image/png', quality = 1, matte = null, dimensions = null) {
+    const blob = await this.createExportBlob(
+      mimeType,
+      quality,
+      mimeType === 'image/jpeg' ? (matte ?? this.settings.borderColor) : null,
+      dimensions,
+    );
+    let url;
+    try {
+      url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      if (url) URL.revokeObjectURL(url);
+      throw error;
+    }
   }
 
   /**

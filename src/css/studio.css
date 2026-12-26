@@ -2522,10 +2522,22 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
   background-color: var(--ink-wash);
 }
 
-#editor #export-download {
-  width: 100%;
+.save-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
   min-height: 56px;
   margin-top: auto;
+}
+
+#editor .save-actions .btn {
+  min-width: 0;
+  min-height: 56px;
+  padding-inline: 10px;
+}
+
+#editor .save-actions [hidden] {
+  display: none;
 }
 
 /* Narrower windows */

@@ -630,6 +630,7 @@ test('export excludes selection indicators and reports encoding failure', async 
   document.createElement = () => ({ toBlob(callback) { callback(null); } });
   t.after(() => { document.createElement = previousCreate; });
   const collage = {
+    createExportBlob(...args) { return CollageCanvas.prototype.createExportBlob.call(this, ...args); },
     renderToCanvas(target, showSelection, matte) {
       renders.push([target.width, target.height, showSelection, matte]);
     },
@@ -637,6 +638,31 @@ test('export excludes selection indicators and reports encoding failure', async 
   };
   await assert.rejects(CollageCanvas.prototype.exportAsImage.call(collage), /Could not encode/);
   assert.deepEqual(renders, [[4000, 2000, false, null]]);
+});
+
+test('export creates a PNG blob at the requested dimensions', async t => {
+  let encoded;
+  const previousCreate = document.createElement;
+  document.createElement = () => ({
+    toBlob(callback, mime, quality) {
+      encoded = { width: this.width, height: this.height, mime, quality };
+      callback(new Blob(['image'], { type: mime }));
+    },
+  });
+  t.after(() => { document.createElement = previousCreate; });
+  const renders = [];
+  const collage = {
+    canvasElement: { width: 1200, height: 800 },
+    renderToCanvas(target, selection, matte) { renders.push([target.width, target.height, selection, matte]); },
+  };
+
+  const blob = await CollageCanvas.prototype.createExportBlob.call(
+    collage, 'image/png', 1, null, { width: 3840, height: 2560 },
+  );
+
+  assert.equal(blob.type, 'image/png');
+  assert.deepEqual(encoded, { width: 3840, height: 2560, mime: 'image/png', quality: 1 });
+  assert.deepEqual(renders, [[3840, 2560, false, null]]);
 });
 
 test('export rendering scales artwork directly and restores the editing context on failure', () => {
@@ -701,6 +727,7 @@ test('JPEG export uses the transparent border color as its matte without changin
   const canvas = { width: 600, height: 240 };
   const collage = {
     settings: { outerRoundness: 100, borderColor: 'transparent' }, canvasElement: canvas,
+    createExportBlob(...args) { return CollageCanvas.prototype.createExportBlob.call(this, ...args); },
     renderToCanvas(target, selection, matte) { calls.push([target.width, target.height, selection, matte]); },
   };
   await assert.rejects(CollageCanvas.prototype.exportAsImage.call(collage, 'oval.jpg', 'image/jpeg'), /Could not encode/);
