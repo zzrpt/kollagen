@@ -703,15 +703,14 @@ test('opening Adjust synchronizes the selected image transform', () => {
   assert.equal(element('image-transform-controls').hidden, false);
   assert.equal(element('crop-reset').hidden, false);
   assert.equal(element('reset-adjustments').hidden, true);
-  assert.equal(document.activeElement, element('adjustment-tab-transform'));
+  assert.equal(document.activeElement, element('crop-zoom'));
   assert.equal(images[1].zoom, 90);
   assert.equal(images[1].brightness, -15);
   app.hideAdjustmentPanel();
   assert.equal(element('adjustment-panel').getAttribute('aria-hidden'), 'true');
   app.showAdjustmentPanel(0);
-  assert.equal(app.adjustmentTab, 'transform');
   assert.equal(element('image-transform-controls').hidden, false);
-  assert.equal(document.activeElement, element('adjustment-tab-transform'));
+  assert.equal(document.activeElement, element('crop-zoom'));
 });
 
 test('dock tools switch in place, close when repeated, and give way to Save', () => {
@@ -916,7 +915,6 @@ test('Help links open the intended tools and highlight destinations without chan
   app.showSavePane = format => visits.push(format);
   app.startCrop = index => visits.push(`crop-${index}`);
   app.showAdjustmentPanel = index => visits.push(`adjust-${index}`);
-  app.selectAdjustmentTab = name => visits.push(name);
   app.showComposePane = name => visits.push(`compose-${name}`);
   app.openFiles = () => visits.push('add');
   for (const [action, target] of [
@@ -932,7 +930,7 @@ test('Help links open the intended tools and highlight destinations without chan
   }
   app.showShortcutsModal();
   app.navigateHelp('add');
-  assert.deepEqual(visits, ['size', 'spacing', 'shape', 'layout', 'crop-0', 'adjust-0', 'transform', 'jpeg', 'project', 'add']);
+  assert.deepEqual(visits, ['size', 'spacing', 'shape', 'layout', 'crop-0', 'adjust-0', 'jpeg', 'project', 'add']);
   app.collage.mode = 'kaleidoscope';
   app.patternControls = { selectTab(name, focus) { visits.push(`${name}-${focus}`); } };
   app.showShortcutsModal();

@@ -1740,7 +1740,6 @@ class KollageeApp {
       document.getElementById('crop-done').focus({ preventScroll: true });
     } else if (action === 'adjust') {
       this.showAdjustmentPanel(selected);
-      this.selectAdjustmentTab('transform', true);
       target = document.getElementById('adjustment-panel');
     } else {
       this.showSavePane(action === 'save-project' ? 'project' : 'jpeg');
@@ -2311,25 +2310,6 @@ class KollageeApp {
    * Setup editor-specific event listeners
    */
   setupEditorListeners() {
-    for (const [selector, select] of [
-      ['[data-adjustment-tab]', (tab, focus) => this.selectAdjustmentTab(tab.dataset.adjustmentTab, focus)],
-    ]) {
-      const tabs = [...document.querySelectorAll(selector)];
-      tabs.forEach((tab, index) => {
-        tab.addEventListener('click', () => select(tab, false));
-        tab.addEventListener('keydown', event => {
-          let next;
-          if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
-          else if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
-          else if (event.key === 'Home') next = 0;
-          else if (event.key === 'End') next = tabs.length - 1;
-          else return;
-          event.preventDefault();
-          event.stopPropagation();
-          select(tabs[next], true);
-        });
-      });
-    }
     if (typeof ResizeObserver !== 'undefined') {
       this.canvasPaneObserver = new ResizeObserver(() => this.syncSidePaneLayout());
       this.canvasPaneObserver.observe(document.getElementById('settings-dropdown'));
@@ -2588,27 +2568,10 @@ class KollageeApp {
     const panel = document.getElementById('adjustment-panel');
     if (panel) {
       panel.setAttribute('aria-hidden', 'false');
-      this.selectAdjustmentTab(this.adjustmentTab || 'transform', true);
+      this.syncAdjustmentReset();
+      this.syncSidePaneLayout();
+      document.getElementById('crop-zoom').focus({ preventScroll: true });
     }
-  }
-
-  selectAdjustmentTab(name, focus = false) {
-    this.sliders?.finish();
-    this.adjustmentTab = name;
-    for (const [tab, pane] of [
-      ['transform', 'image-transform-controls'],
-    ]) {
-      const selected = tab === name;
-      const button = document.getElementById(`adjustment-tab-${tab}`);
-      button.setAttribute('aria-selected', String(selected));
-      button.tabIndex = selected ? 0 : -1;
-      document.getElementById(pane).hidden = !selected;
-    }
-    this.syncAdjustmentReset();
-    document.querySelector('#adjustment-panel .panel-content').scrollTop = 0;
-    this.syncSidePaneLayout();
-    if (focus) document.getElementById(`adjustment-tab-${name}`).focus();
-    if (name === 'filter') this.filterControls.open();
   }
 
   syncAdjustmentReset() {

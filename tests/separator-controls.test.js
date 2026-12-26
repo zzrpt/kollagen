@@ -124,7 +124,7 @@ test('turning snapping off allows precise junction movement and hides snap guide
   assert.equal(editor.guide.hidden, false);
 });
 
-test('junction movement clamps before concavity and can be reversed', () => {
+test('junction movement slides before concavity and can be reversed', () => {
   const grid = [
     rect(0, 0, 0.5, 0.5), rect(0.5, 0, 0.5, 0.5),
     rect(0, 0.5, 0.5, 0.5), rect(0.5, 0.5, 0.5, 0.5),
@@ -134,14 +134,19 @@ test('junction movement clamps before concavity and can be reversed', () => {
   editor.applyDrag(0, -160, false);
   assert.equal(editor.layer.dataset.limited, 'true');
   assert.ok(api.separatorPreservesConvexity(angled, editor.collage.layout.faces));
-  const limitedHub = editor.selected.hubs.find(point => Math.abs(point.x - 0.5) < 1e-8 && point.y > 0);
-  assert.ok(limitedHub.y > 0.1);
+  const limitedHub = editor.selected.hubs.find(point => point.x < 0.5 && point.y > 0 && point.y < 0.5);
+  assert.ok(limitedHub);
   editor.applyDrag(0, -40, false);
   assert.equal(editor.layer.dataset.limited, 'false');
   const returnedHub = editor.selected.hubs.find(point => Math.abs(point.x - 0.5) < 1e-8 && point.y > 0);
   assert.ok(Math.abs(returnedHub.y - 0.4) < 1e-8);
   editor.applyDrag(0, 0, false);
   assert.equal(editor.collage.layout, editor.drag.originalLayout);
+
+  const keyboard = editorFor(angled, { x: 0.5, y: 0.5 });
+  keyboard.applyDrag(0, -160, false, false);
+  assert.ok(keyboard.selected.hubs.some(point =>
+    Math.abs(point.x - 0.5) < 1e-8 && point.y > 0.1 && point.y < 0.5));
 });
 
 test('a diagonal junction finds a valid aligned position instead of reverting to an off-grid drag', () => {
@@ -213,6 +218,52 @@ test('a junction slides along a convexity limit instead of sticking', () => {
   assert.ok(moved.x > 0.905);
   editor.applyDrag(0, 0);
   assert.equal(editor.collage.layout, editor.drag.originalLayout);
+});
+
+test('dragging a junction along a diagonal limit moves it even when the pointer moves horizontally', () => {
+  const a = { x: 0.375, y: 0.34 };
+  const b = { x: 0.675, y: 0.46 };
+  const c = { x: 1, y: 0.59 };
+  const d = { x: 1, y: 0.4 };
+  const faces = [
+    { owner: 0, points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, d, a, { x: 0, y: 0.34 }] },
+    { owner: 1, points: [a, d, b] },
+    { owner: 2, points: [b, d, c] },
+    { owner: 3, points: [a, b, c, { x: 1, y: 1 }, { x: 0, y: 1 }, { x: 0, y: 0.34 }] },
+  ];
+  for (const snapping of [true, false]) {
+    const editor = editorFor(faces, b);
+    editor.applyDrag(-60, 0, snapping);
+    const moved = editor.selected.hubs.find(point => point.x < b.x - 0.03 && point.y < b.y - 0.01);
+    assert.ok(moved, `expected movement along the limit with snapping ${snapping}`);
+    assert.ok(api.separatorPreservesConvexity(faces, editor.collage.layout.faces));
+    editor.applyDrag(0, 0, snapping);
+    assert.equal(editor.collage.layout, editor.drag.originalLayout);
+  }
+});
+
+test('a stationary grid snap does not trap a junction at a diagonal limit', () => {
+  const a = { x: 0.375, y: 0.375 };
+  const b = { x: 0.625, y: 0.5 };
+  const c = { x: 1, y: 0.6875 };
+  const d = { x: 1, y: 0.4 };
+  const faces = [
+    { owner: 0, points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, d, a, { x: 0, y: 0.375 }] },
+    { owner: 1, points: [a, d, b] },
+    { owner: 2, points: [b, d, c] },
+    { owner: 3, points: [a, b, c, { x: 1, y: 1 }, { x: 0, y: 1 }, { x: 0, y: 0.375 }] },
+  ];
+  const editor = editorFor(faces, b);
+  let previousX = b.x;
+  for (const distance of [2, 4, 6, 8, 10]) {
+    editor.applyDrag(-distance, 0);
+    const moved = editor.selected.hubs.find(point =>
+      point.x <= previousX && point.y < b.y && point.x > 0.5);
+    assert.ok(moved);
+    assert.ok(Math.hypot((moved.x - b.x) * 400, (moved.y - b.y) * 400) <= distance + 2);
+    assert.ok(api.separatorPreservesConvexity(faces, editor.collage.layout.faces));
+    previousX = moved.x;
+  }
 });
 
 test('sliding a grouped boundary junction keeps the shared boundary straight', () => {

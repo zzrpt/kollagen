@@ -359,24 +359,6 @@ body[data-mode="kaleidoscope"] .collage-canvas:active {
   background: #b63939;
 }
 
-.separator-limit-message {
-  position: absolute;
-  top: 16px;
-  left: 50%;
-  display: none;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: #202b42;
-  color: #fff;
-  font-size: 0.75rem;
-  white-space: nowrap;
-  transform: translateX(-50%);
-}
-
-.separator-controls[data-limited="true"] .separator-limit-message {
-  display: block;
-}
-
 .separator-handle:focus-visible {
   outline: 3px solid #182a73;
   outline-offset: 3px;
@@ -2971,10 +2953,6 @@ body[data-mode="kaleidoscope"] #floating-menu {
 .inspector-tabs > button:focus-visible {
   outline: 2px solid var(--color-primary-500);
   outline-offset: -2px;
-}
-
-#adjustment-tabs {
-  display: grid;
 }
 
 #adjustment-panel .panel-header {

@@ -603,6 +603,32 @@ body:not([data-mode="kaleidoscope"]) .tray #pattern-reset-actions,
   margin: 0;
 }
 
+.transform-action-row {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.transform-action-row .crop-actions {
+  flex: 1;
+  min-width: 0;
+}
+
+#adjustment-panel .transform-action-row > .tray-close {
+  order: 0;
+}
+
+#adjustment-panel .transform-action-row > .crop-actions {
+  order: 1;
+}
+
+#adjustment-panel .transform-action-row > #adjustment-reset-actions {
+  order: 2;
+  margin-left: 0;
+}
+
 .tray .crop-action {
   display: flex;
   align-items: center;
@@ -2929,6 +2955,14 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
     flex: 1 1 100%;
   }
 
+  .transform-action-row {
+    flex: 1 1 100%;
+  }
+
+  #adjustment-panel .transform-action-row .crop-actions {
+    flex: 1 1 0;
+  }
+
   .tray :is(.pattern-source-actions, .crop-actions) .crop-action {
     flex: 1;
     min-width: 0;
@@ -2952,6 +2986,15 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
 
 /* Pattern tabs and filters share a phone's width by label length */
 @media (max-width: 480px) {
+  #compose-panel .inspector-tabs {
+    gap: 2px;
+  }
+
+  #compose-panel .inspector-tabs button {
+    padding-inline: 5px;
+    font-size: 0.75rem;
+  }
+
   .filter-tiles {
     flex: 1 1 100%;
     gap: 0;
@@ -2980,8 +3023,8 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
 @media (max-width: 379px) {
   #compose-panel .inspector-tabs button {
     min-width: 0;
-    padding-inline: 2px;
-    font-size: 0.75rem;
+    padding-inline: 4px;
+    font-size: 0.625rem;
   }
 
   /* Five pattern tabs and a reset need the room of the close button's arrow */

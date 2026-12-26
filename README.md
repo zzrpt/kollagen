@@ -44,7 +44,7 @@ Click or tap a photo to show its tools beside it:
 
 On phones, the photo tools take the dock's place while a photo is selected.
 
-Drag one image onto another to swap their positions without changing their edits. Hover over or tap a separator to reveal handles; drag a handle to reshape sections. Corners and separators snap to the 16 × 16 grid or exact thirds, not arbitrary existing vertices. Separator movement snaps from its endpoints rather than its midpoint, aligning all moving endpoints where the geometry permits. The optional grid also shows thirds and is never exported. Arrow keys retain fine positioning. Movement is constrained so sections stay valid and do not overlap; connected or small sections can limit exact alignment.
+Drag one image onto another to swap their positions without changing their edits. Hover over or tap a separator to reveal handles; drag a handle to reshape sections. Corners and separators snap to the 16 × 16 grid or exact thirds, not arbitrary existing vertices. Separator movement snaps from its endpoints rather than its midpoint, aligning all moving endpoints where the geometry permits. The optional grid also shows thirds and is never exported. Arrow keys retain fine positioning. Movement is constrained so sections stay valid and do not overlap; junctions can slide along a limit, and connected or small sections can limit exact alignment.
 
 Built-in templates use these same guides, symmetric proportions and deliberate diagonals. Equal thirds are preserved; other proportions use nearby grid positions. Existing custom or mesh project geometry and the necessary off-grid subdivisions created when adding images are not automatically rounded.
 

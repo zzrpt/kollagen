@@ -108,7 +108,6 @@
         <div class="separator-guide" id="separator-guide" aria-hidden="true" hidden></div>
         <div class="separator-controls" id="separator-controls" role="group" aria-label="Separator controls" hidden>
           <svg class="separator-connectors" aria-hidden="true"></svg>
-          <span class="separator-limit-message" role="status">Limit reached — sections must remain convex.</span>
           <button type="button" class="separator-handle separator-center" aria-label="Move separator" title="Drag to move the separator; use arrow keys for precision"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="6" r="1.5"/><circle cx="16" cy="6" r="1.5"/><circle cx="8" cy="12" r="1.5"/><circle cx="16" cy="12" r="1.5"/><circle cx="8" cy="18" r="1.5"/><circle cx="16" cy="18" r="1.5"/></svg></button>
         </div>
         <div class="canvas-overlay" id="canvas-overlay"></div>
@@ -384,19 +383,10 @@
     <section class="tray" id="adjustment-panel" aria-hidden="true" role="dialog" aria-labelledby="adjustment-title">
       <div class="panel-header">
         <h3 id="adjustment-title" class="visually-hidden">Adjust & transform</h3>
-        <div id="adjustment-tabs" class="inspector-tabs" role="tablist" aria-label="Image adjustments">
-          <button id="adjustment-tab-transform" type="button" role="tab" data-adjustment-tab="transform" aria-controls="image-transform-controls" aria-selected="true" title="Transform image">Transform</button>
-        </div>
-        <div id="adjustment-reset-actions">
-          <button type="button" class="btn btn-icon" id="crop-reset" aria-label="Reset transform" title="Reset transform"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg></button>
-          <button type="button" class="btn btn-icon" id="reset-adjustments" aria-label="Reset color adjustments for this image" title="Reset color adjustments for this image" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg></button>
-          <button type="button" class="btn btn-icon" id="reset-filter" aria-label="Reset filter for this image" title="Reset filter for this image" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg></button>
-        </div>
-        <button class="btn btn-icon btn-close tray-close" id="panel-close" aria-label="Close adjust and transform" title="Close adjust and transform"><svg class="tray-close-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg><svg class="tray-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h8m4 0h4M4 17h3m4 0h9"/><circle cx="14" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><svg class="tray-back-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
       </div>
 
       <div class="panel-content">
-        <div id="image-transform-controls" role="tabpanel" aria-labelledby="adjustment-tab-transform">
+        <div id="image-transform-controls" role="group" aria-label="Transform image">
         <div class="crop-control">
           <div class="crop-control-label"><label for="crop-zoom">Zoom</label><output id="crop-zoom-value" for="crop-zoom" aria-live="off"></output></div>
           <input type="range" id="crop-zoom" class="slider">
@@ -405,11 +395,19 @@
           <div class="crop-control-label"><label for="crop-rotation">Rotation</label><output id="crop-rotation-value" for="crop-rotation" aria-live="off"></output></div>
           <input type="range" id="crop-rotation" class="slider">
         </div>
-        <div class="crop-actions" role="group" aria-label="Rotate and flip">
+        <div class="transform-action-row">
+          <button class="btn btn-icon btn-close tray-close" id="panel-close" aria-label="Close adjust and transform" title="Close adjust and transform"><svg class="tray-close-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg><svg class="tray-tool-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h8m4 0h4M4 17h3m4 0h9"/><circle cx="14" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><svg class="tray-back-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
+          <div class="crop-actions" role="group" aria-label="Rotate and flip">
           <button type="button" class="crop-action" id="crop-rotate-left" aria-label="Rotate left 90 degrees" title="Rotate left 90 degrees"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg><span>90°</span></button>
           <button type="button" class="crop-action" id="crop-rotate-right" aria-label="Rotate right 90 degrees" title="Rotate right 90 degrees"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10a9 9 0 1 0-2 8m2-14v6h-6"/></svg><span>90°</span></button>
           <button type="button" class="crop-action" id="crop-flip-x" aria-label="Flip horizontally" aria-pressed="false" title="Flip horizontally"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M9 5 3 19h6V5Zm6 0 6 14h-6V5Z"/></svg></button>
           <button type="button" class="crop-action" id="crop-flip-y" aria-label="Flip vertically" aria-pressed="false" title="Flip vertically"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M5 9l14-6v6H5Zm0 6 14 6v-6H5Z"/></svg></button>
+          </div>
+          <div id="adjustment-reset-actions">
+            <button type="button" class="btn btn-icon" id="crop-reset" aria-label="Reset transform" title="Reset transform"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg></button>
+            <button type="button" class="btn btn-icon" id="reset-adjustments" aria-label="Reset color adjustments for this image" title="Reset color adjustments for this image" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg></button>
+            <button type="button" class="btn btn-icon" id="reset-filter" aria-label="Reset filter for this image" title="Reset filter for this image" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg></button>
+          </div>
         </div>
         </div>
         <div id="adjustment-color-home" role="tabpanel" aria-labelledby="adjustment-tab-color" hidden>

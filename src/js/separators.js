@@ -318,7 +318,7 @@ class SeparatorEditor {
       Math.hypot((b.x - movement.x) * this.drag.rect.width, (b.y - movement.y) * this.drag.rect.height));
   }
 
-  applyDrag(dx, dy, snapping = this.collage.snapToGrid !== false) {
+  applyDrag(dx, dy, snapping = this.collage.snapToGrid !== false, allowSlide = true) {
     const drag = this.drag;
     const { edge, rect, hub } = drag;
     const vertical = Math.abs((edge.b.y - edge.a.y) * rect.height) >= Math.abs((edge.b.x - edge.a.x) * rect.width);
@@ -330,8 +330,6 @@ class SeparatorEditor {
     }
     const unsnapped = { ...movement };
     let guide = null;
-    const snaps = snapping && Math.hypot(dx, dy) > 0
-      ? this.snapCandidates(movement, boundary) : [];
     const candidate = factor => {
       const delta = { x: movement.x * factor, y: movement.y * factor };
       if (!hub) return separatorMoveConstrained(drag.mesh.faces, edge, delta);
@@ -357,12 +355,18 @@ class SeparatorEditor {
       if (!('hubSupport' in drag)) drag.hubSupport = separatorConnectedHubSupport(drag.mesh.faces, hub, edge);
       return drag.hubSupport ? separatorMoveConnectedHub(drag.mesh.faces, drag.hubSupport, delta) : null;
     };
+    const slide = allowSlide && hub && !boundary.x && !boundary.y;
+    const rawFaces = slide && Math.hypot(movement.x, movement.y) > SEPARATOR_EPSILON
+      ? candidate(1) : null;
+    const snaps = snapping && Math.hypot(dx, dy) > 0
+      ? this.snapCandidates(movement, boundary) : [];
     let faces = null;
     let snapped = false;
     let limited = false;
     for (const next of snaps) {
       movement = next;
       const stationary = Math.hypot(movement.x, movement.y) <= SEPARATOR_EPSILON;
+      if (slide && !rawFaces && stationary) continue;
       faces = stationary ? null : candidate(1);
       if (faces || stationary) {
         snapped = true;
@@ -378,8 +382,9 @@ class SeparatorEditor {
     }
     if (!snapped) {
       movement = unsnapped;
-      faces = Math.hypot(movement.x, movement.y) > SEPARATOR_EPSILON ? candidate(1) : null;
+      faces = slide ? rawFaces : Math.hypot(movement.x, movement.y) > SEPARATOR_EPSILON ? candidate(1) : null;
       guide = null;
+      if (faces) limited = false;
     }
     if (!faces && Math.hypot(movement.x, movement.y) > SEPARATOR_EPSILON) {
       limited = true;
@@ -409,7 +414,7 @@ class SeparatorEditor {
       };
       const projections = [];
       let best = null;
-      if (snapping && hub && !boundary.x && !boundary.y) {
+      if (slide) {
         if (!('hubRegion' in drag)) {
           drag.hubRegion = separatorHubMovementRegion(drag.mesh.faces, hub, edge, rect.width, rect.height);
         }
@@ -584,7 +589,7 @@ class SeparatorEditor {
     event.preventDefault();
     event.stopPropagation();
     if (!this.startDrag(event.currentTarget, rect)) return;
-    this.applyDrag(dx, dy, false);
+    this.applyDrag(dx, dy, false, false);
     this.finishDrag(false, true);
   }
 }
