@@ -18,6 +18,8 @@ const SLIDER_DEFINITIONS = Object.freeze({
   'twirl-rings': { label: 'Rings', min: 2, max: 12, defaultValue: 4, unit: '' },
   'source-rotation': { label: 'Source rotation', min: -180, max: 180, defaultValue: 0, unit: '\u00b0', snap: 15, precision: 'source-rotation-value' },
   'source-zoom': { label: 'Source zoom', min: 25, max: 400, defaultValue: 100, unit: '%' },
+  'source-pan-x': { label: 'Horizontal pan', min: -100, max: 100, defaultValue: 0, unit: '%' },
+  'source-pan-y': { label: 'Vertical pan', min: -100, max: 100, defaultValue: 0, unit: '%' },
 });
 const SLIDER_DOUBLE_ACTION_DELAY = 400;
 const SLIDER_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);

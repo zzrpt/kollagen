@@ -170,9 +170,10 @@ class LiveCamera {
       collage.liveCameraSource = video;
       collage.patternTexture = null;
       this.beginLiveShuffle();
-      if (!continuingLive && (collage.kaleidoscope.sourceZoom !== 100 || collage.kaleidoscope.sourceRotation !== 25)) {
+      const defaults = defaultKaleidoscopeStart();
+      if (!continuingLive && Object.entries(defaults).some(([key, value]) => collage.kaleidoscope[key] !== value)) {
         this.app.patternControls.finish();
-        this.app.patternControls.edit({ sourceZoom: 100, sourceRotation: 25 }, true);
+        this.app.patternControls.edit(defaults, true);
       }
       stream.getVideoTracks()[0]?.addEventListener('ended', () => {
         if (this.stream !== stream) return;
@@ -227,7 +228,7 @@ class LiveCamera {
         }
         this.app.collage.patternTexture = null;
         this.app.collage.render();
-        if (this.app.patternControls?.view === 'source') this.app.patternControls.sync();
+        if (this.app.patternControls?.view === 'preview') this.app.patternControls.sync();
       } catch (error) {
         console.error('Could not render camera:', error);
         this.stop();

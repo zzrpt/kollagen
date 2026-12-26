@@ -83,13 +83,16 @@ share of a segment relative to the one outside it, and Shrink repeats the patter
 ever smaller copies towards the center. **Rings** sets how many there are (2–12) and
 becomes available once Shift or Shrink is used. The four combine freely, and the Gap and
 Corners settings follow the bent wedges and rings.
-**Source** has zoom (25%-400%), rotation, a draggable framing preview on larger
-screens, and **Replace source**. Its two flip buttons flip the source horizontally
-and/or vertically in every wedge and show which flips are active. A reset button in the same place on every Pattern tab restores that tab's defaults (**Reset framing** for Source). Arrow
+**Source** has horizontal and vertical pan sliders (-100% to 100%), zoom
+(25%-400%), and rotation. The eye tab contains a draggable framing preview,
+flip buttons and **Replace source**. The flip buttons flip the source horizontally
+and/or vertically in every wedge and show which flips are active. Reset buttons restore symmetry, twirl or neutral source framing. Arrow
 keys move the focused framing preview; Shift makes larger adjustments. Reflected
 source wrapping prevents empty sampling
 areas when reframing. Source replacement asks for confirmation, retains the
-pattern, framing, colors and Canvas settings, and can be undone.
+other pattern settings, colors and Canvas settings, and can be undone. New and
+replacement sources start with 8 segments, horizontal pan -50%, vertical pan
+50%, source zoom 50% and source rotation 60°.
 **Reset framing** resets source pan, zoom and rotation, leaving the Pattern flips
 and alternate-mirroring choice unchanged.
 Projects saved with source zoom below 25% open at 25%, with a notification.
@@ -102,21 +105,21 @@ localhost is required. The camera icon or **Cancel camera** cancels a pending
 request. If the requested front or rear camera is unavailable, the app reports
 the problem and tries to restore the previous camera.
 
-The live feed follows the current pattern, framing, colors and filters. Source
-zoom resets to 100% and source rotation to 25° when live mode starts; switching
-cameras preserves them.
+The live feed follows the current pattern, framing, colors and filters. The
+same segment and source defaults apply when live mode starts; switching cameras
+preserves the current settings.
 Continue editing as usual; the translucent camera controls remain over the artwork.
 On mobile, canvas view controls are hidden while the camera is active:
 
 - **Shutter** captures a frame as the editable source and stops the camera. The
-  pattern and settings remain, and Undo restores the previous source.
+  new source uses the defaults above, and Undo restores the previous source.
 - **Switch camera** changes between the rear and front camera when available.
 - **Live ×**, Escape, or a tap outside the artwork stops the camera and returns
   to the previous source. Dragging outside still navigates the canvas. The
   camera also stops when leaving or reloading the page.
 
 In live mode, Shuffle chooses source zoom between 25% and 100%. Style shuffling
-starts off but can be enabled in **Compose → Arrange**; the previous shuffle
+is off by default but can be enabled in **Compose → Arrange**; the previous shuffle
 choices return when live mode ends.
 
 The landing-page shortcut starts with a neutral source, shown if live mode is

@@ -388,7 +388,8 @@ body:not([data-mode="kaleidoscope"]) .shortcut-group .pattern-shortcut {
 #adjustment-filter,
 #pattern-symmetry,
 #pattern-twirl,
-#source-framing {
+#source-framing,
+#source-preview {
   display: flex;
   align-items: center;
   gap: 32px;
@@ -710,6 +711,18 @@ input:checked + .switch-track::after {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
 }
 
+#pattern-tab-preview svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* Lets four sliders narrow instead of pushing past the tray */
 #pattern-controls {
   grid-template-columns: minmax(0, 1fr);
@@ -734,6 +747,7 @@ body:not([data-mode="kaleidoscope"]) .tray #pattern-reset-actions,
 #arrangement-panel:not([data-pattern-view="color"]) #reset-adjustments,
 #arrangement-panel:not([data-pattern-view="filter"]) #reset-filter,
 #arrangement-panel:not([data-pattern-view="source"]) #source-framing,
+#arrangement-panel:not([data-pattern-view="preview"]) #source-preview,
 #arrangement-panel:not([data-pattern-view="symmetry"]) #pattern-symmetry,
 #arrangement-panel:not([data-pattern-view="twirl"]) #pattern-twirl,
 #arrangement-panel:not([data-pattern-view="color"]) #pattern-color,
@@ -823,6 +837,32 @@ body:not([data-mode="kaleidoscope"]) .tray #pattern-reset-actions,
   height: 64px;
   margin: 0;
   border-radius: 10px;
+}
+
+#arrangement-panel #source-preview {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+#source-preview .pattern-source-actions {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.tray #source-preview .crop-action {
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 44px;
+  height: 64px;
+  padding: 0 4px;
+  font-family: var(--font-display);
+  font-size: 0.8125rem;
+  line-height: 1.1;
+}
+
+#source-preview .action-label {
+  display: block;
 }
 
 /* Layout tray */
@@ -2503,7 +2543,8 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
   #adjustment-filter,
   #pattern-symmetry,
   #pattern-twirl,
-  #source-framing {
+  #source-framing,
+  #source-preview {
     gap: 20px;
   }
 
@@ -2557,7 +2598,8 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
   #adjustment-filter,
   #pattern-symmetry,
   #pattern-twirl,
-  #source-framing {
+  #source-framing,
+  #source-preview {
     flex-wrap: wrap;
     gap: 8px 24px;
   }
@@ -3098,12 +3140,8 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
     font-size: 0.75rem;
   }
 
-  /* The artwork itself is draggable, so the small source preview is not needed here */
-  #source-pad {
-    display: none;
-  }
-
   #source-framing,
+  #source-preview,
   #image-transform-controls,
   #adjustment-color,
   #adjustment-filter,
@@ -3111,11 +3149,14 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
     gap: 4px 20px;
   }
 
+  #source-pad {
+    width: clamp(80px, 27vw, 104px);
+  }
+
   .tray :is(#source-framing, #image-transform-controls, #adjustment-color, #adjustment-filter, #pattern-twirl) > :is(.settings-row, .crop-control) {
     flex: 1 1 calc(50% - 10px);
   }
 
-  .pattern-source-actions,
   .crop-actions {
     flex: 1 1 100%;
   }

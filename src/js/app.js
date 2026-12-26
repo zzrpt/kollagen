@@ -877,7 +877,9 @@ class KollageeApp {
         } : images[0];
         const project = {
           mode,
-          ...(kaleidoscope ? { kaleidoscope: replacingSource ? { ...this.collage.kaleidoscope } : defaultKaleidoscope() } : {}),
+          ...(kaleidoscope ? { kaleidoscope: replacingSource ? {
+            ...this.collage.kaleidoscope, ...defaultKaleidoscopeStart(),
+          } : defaultKaleidoscope() } : {}),
           settings: replacingSource ? { ...this.collage.settings }
             : { ...defaultCollageSettings(), ...(kaleidoscope ? {
               imageGap: 0, linkSpacing: true,

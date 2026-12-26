@@ -1,8 +1,12 @@
 function defaultKaleidoscope() {
   return {
-    segments: 8, mirror: true, flipX: false, flipY: false, rotation: 0, sourceRotation: 0, sourceZoom: 100, panX: 0, panY: 0,
+    ...defaultKaleidoscopeStart(), mirror: true, flipX: false, flipY: false, rotation: 0,
     ...defaultKaleidoscopeWarp(),
   };
+}
+
+function defaultKaleidoscopeStart() {
+  return { segments: 8, sourceRotation: 60, sourceZoom: 50, panX: -0.5, panY: 0.5 };
 }
 
 function defaultKaleidoscopeWarp() {
@@ -13,6 +17,7 @@ const PATTERN_SLIDERS = Object.freeze([
   ['pattern-segments', 'segments'], ['pattern-rotation', 'rotation'],
   ['twirl-amount', 'twirl'], ['twirl-shift', 'ringShift'], ['twirl-shrink', 'ringShrink'], ['twirl-rings', 'rings'],
   ['source-rotation', 'sourceRotation'], ['source-zoom', 'sourceZoom'],
+  ['source-pan-x', 'panX', 100], ['source-pan-y', 'panY', 100],
 ]);
 
 function validateKaleidoscope(value) {
@@ -240,8 +245,8 @@ class KaleidoscopeControls {
     for (const [id, key] of [['pattern-flip-x', 'flipX'], ['pattern-flip-y', 'flipY']]) {
       document.getElementById(id).addEventListener('click', () => this.edit({ [key]: !app.collage.kaleidoscope[key] }, true));
     }
-    for (const [id, key] of PATTERN_SLIDERS) {
-      document.getElementById(id).addEventListener('input', event => this.edit({ [key]: Number(event.target.value) }));
+    for (const [id, key, scale = 1] of PATTERN_SLIDERS) {
+      document.getElementById(id).addEventListener('input', event => this.edit({ [key]: Number(event.target.value) / scale }));
     }
     document.getElementById('symmetry-reset').addEventListener('click', () => {
       const { segments, rotation, mirror } = defaultKaleidoscope();
@@ -255,7 +260,7 @@ class KaleidoscopeControls {
       button.addEventListener('keydown', event => {
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
         event.preventDefault();
-        const views = ['symmetry', 'twirl', 'source'];
+        const views = ['symmetry', 'twirl', 'source', 'preview'];
         const current = Math.max(0, views.indexOf(this.view));
         const view = event.key === 'Home' ? views[0] : event.key === 'End' ? views[views.length - 1]
           : views[(current + (event.key === 'ArrowRight' ? 1 : views.length - 1)) % views.length];
@@ -403,8 +408,8 @@ class KaleidoscopeControls {
     document.getElementById('pattern-mirror').checked = pattern.mirror;
     document.getElementById('pattern-flip-x').setAttribute('aria-pressed', String(pattern.flipX));
     document.getElementById('pattern-flip-y').setAttribute('aria-pressed', String(pattern.flipY));
-    for (const [id, key] of PATTERN_SLIDERS) {
-      SliderControls.setValue(id, pattern[key]);
+    for (const [id, key, scale = 1] of PATTERN_SLIDERS) {
+      SliderControls.setValue(id, pattern[key] * scale);
     }
     const ringed = kaleidoscopeRinged(pattern);
     document.getElementById('twirl-rings').disabled = !ringed;

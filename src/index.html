@@ -325,6 +325,7 @@
           <button type="button" id="pattern-tab-symmetry" role="tab" data-pattern-tab="symmetry" aria-controls="pattern-symmetry" aria-selected="true" title="Pattern symmetry and rotation">Symmetry</button>
           <button type="button" id="pattern-tab-twirl" role="tab" data-pattern-tab="twirl" aria-controls="pattern-twirl" aria-selected="false" tabindex="-1" title="Twirl, shift and shrink the pattern">Twirl</button>
           <button type="button" id="pattern-tab-source" role="tab" data-pattern-tab="source" aria-controls="source-framing" aria-selected="false" tabindex="-1" title="Source pan, zoom and rotation">Source</button>
+          <button type="button" id="pattern-tab-preview" role="tab" data-pattern-tab="preview" aria-controls="source-preview" aria-selected="false" tabindex="-1" aria-label="Source preview" title="Source preview, flips and replacement"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
         </div>
         <div id="pattern-reset-actions">
           <button type="button" class="btn btn-icon" id="symmetry-reset" aria-label="Reset symmetry" title="Reset segments, rotation and mirroring"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/></svg></button>
@@ -354,9 +355,13 @@
           <div class="settings-row" id="twirl-rings-field"><label for="twirl-rings">Rings</label><div class="slider-group"><input type="range" class="slider" id="twirl-rings"><span class="slider-value"></span></div></div>
           </div>
           <div id="source-framing" class="pattern-source" role="tabpanel" aria-labelledby="pattern-tab-source">
-            <canvas id="source-pad" title="Drag to move the source" width="240" height="144" tabindex="0" role="group" aria-label="Source framing. Drag to move the source; arrow keys for precision. You can also frame the source directly on the artwork."></canvas>
+            <div class="settings-row"><label for="source-pan-x">Horizontal pan</label><div class="slider-group"><input type="range" class="slider" id="source-pan-x"><span class="slider-value"></span></div></div>
+            <div class="settings-row"><label for="source-pan-y">Vertical pan</label><div class="slider-group"><input type="range" class="slider" id="source-pan-y"><span class="slider-value"></span></div></div>
             <div class="settings-row"><label for="source-zoom">Zoom</label><div class="slider-group"><input type="range" class="slider" id="source-zoom"><span class="slider-value"></span></div></div>
             <div class="settings-row"><label for="source-rotation">Rotation</label><div class="slider-group"><input type="range" class="slider" id="source-rotation" aria-describedby="rotation-snap-hint"><label class="slider-value slider-precision" for="source-rotation-value"><input id="source-rotation-value" type="number" aria-label="Exact source rotation in degrees" title="Enter an exact angle in degrees"><span aria-hidden="true">°</span></label></div></div>
+          </div>
+          <div id="source-preview" class="pattern-source" role="tabpanel" aria-labelledby="pattern-tab-preview">
+            <canvas id="source-pad" title="Drag to move the source" width="240" height="144" tabindex="0" role="group" aria-label="Source framing. Drag to move the source; arrow keys for precision. You can also frame the source directly on the artwork."></canvas>
             <div class="pattern-source-actions" role="group" aria-label="Source">
               <button type="button" class="crop-action" id="pattern-flip-x" aria-label="Flip source horizontally" aria-pressed="false" title="Flip the source horizontally in every wedge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M9 5 3 19h6V5Zm6 0 6 14h-6V5Z"/></svg><span class="action-label">Flip H</span></button>
               <button type="button" class="crop-action" id="pattern-flip-y" aria-label="Flip source vertically" aria-pressed="false" title="Flip the source vertically in every wedge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M5 9l14-6v6H5Zm0 6 14 6v-6H5Z"/></svg><span class="action-label">Flip V</span></button>
@@ -384,7 +389,7 @@
         <div id="compose-layout" role="tabpanel" aria-labelledby="compose-tab-layout">
           <button class="btn btn-secondary arrangement-random" id="arrangement-random" type="button" aria-describedby="arrangement-random-hint" title="Shuffle the selected categories"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3M17 14l4 4-4 4M3 18h3c2 0 4-3 6-6s4-6 6-6h3M17 2l4 4-4 4"/></svg><span id="arrangement-random-label">Shuffle</span></button>
           <label class="grid-toggle" for="shuffle-layout"><span>Layout</span><input type="checkbox" id="shuffle-layout" role="switch" checked><span class="switch-track" aria-hidden="true"></span></label>
-          <label class="grid-toggle" for="shuffle-styling"><span>Style</span><input type="checkbox" id="shuffle-styling" role="switch" checked><span class="switch-track" aria-hidden="true"></span></label>
+          <label class="grid-toggle" for="shuffle-styling"><span>Style</span><input type="checkbox" id="shuffle-styling" role="switch"><span class="switch-track" aria-hidden="true"></span></label>
           <p class="visually-hidden" id="arrangement-random-hint"></p>
         </div>
         <div id="compose-filter" role="tabpanel" aria-labelledby="compose-tab-filter" hidden><p class="compose-scope">All images</p></div>
