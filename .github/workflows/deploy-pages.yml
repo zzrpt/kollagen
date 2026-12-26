@@ -28,10 +28,13 @@ jobs:
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
+      - name: Version deployed assets
+        run: node scripts/build-site.js _site
+
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./src
+          path: ./_site
 
       - name: Deploy to GitHub Pages
         id: deployment

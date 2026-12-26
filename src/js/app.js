@@ -633,7 +633,7 @@ class KollageeApp {
   }
 
   classifyImport(files, mode = 'collage', allowModeSwitch = false) {
-    const projects = files.filter(file => /\.kollageen$/i.test(file.name || ''));
+    const projects = files.filter(file => this.isProjectFile(file));
     if (projects.length) {
       if (files.length !== 1) throw new Error('Open one collage file by itself, without other files.');
       return { project: projects[0] };
@@ -648,6 +648,11 @@ class KollageeApp {
       throw new Error('You can import up to 20 images at a time. Choose fewer files.');
     }
     return { images: files };
+  }
+
+  isProjectFile(file) {
+    return /\.(?:kollageen|kollagen)(?:\.json)?$/i.test(file.name || '') ||
+      /\.json$/i.test(file.name || '') || /^application\/json(?:;|$)/i.test(file.type || '');
   }
 
   importFiles(input) {
@@ -708,7 +713,7 @@ class KollageeApp {
         else {
           for (const candidate of item.types.filter(value => !value.startsWith('text/'))) {
             const file = await item.getType(candidate);
-            if (/\.kollageen$/i.test(file.name || '')) {
+            if (this.isProjectFile(file)) {
               files.push(file);
               break;
             }
@@ -900,10 +905,31 @@ class KollageeApp {
 
   yieldImport() {
     return new Promise(resolve => {
+      const fallback = setTimeout(resolve, 100);
       if (document.visibilityState !== 'hidden' && typeof window.requestAnimationFrame === 'function') {
-        window.requestAnimationFrame(() => setTimeout(resolve, 0));
-      } else setTimeout(resolve, 0);
+        window.requestAnimationFrame(() => {
+          clearTimeout(fallback);
+          setTimeout(resolve, 0);
+        });
+      } else {
+        clearTimeout(fallback);
+        setTimeout(resolve, 0);
+      }
     });
+  }
+
+  async withImportTimeout(operation, message) {
+    let timer;
+    try {
+      return await Promise.race([
+        operation,
+        new Promise((resolve, reject) => {
+          timer = setTimeout(() => reject(new Error(message)), 30000);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async prepareImportImages(items, load) {
@@ -916,7 +942,7 @@ class KollageeApp {
       while (!failure && !progress?.cancelled && next < items.length) {
         const index = next++;
         try {
-          images[index] = await load(items[index]);
+          images[index] = await this.withImportTimeout(load(items[index]), 'Timed out loading an image. Try opening it again.');
           completed++;
           if (this.activeImportProgress === progress) {
             this.updateImportProgress(`Loading images · ${completed} of ${items.length}`, completed, items.length);
@@ -3149,12 +3175,15 @@ class KollageeApp {
       const collage = this.getCommittedDocumentSnapshot();
       if (!collage) throw new Error('No collage is open.');
       const project = this.projectEnvelope(collage);
-      url = URL.createObjectURL(new Blob([JSON.stringify(project)], { type: 'application/json' }));
+      // A generic binary MIME type avoids Safari appending its JSON extension.
+      url = URL.createObjectURL(new Blob([JSON.stringify(project)], { type: 'application/octet-stream' }));
       const link = document.createElement('a');
       link.href = url;
       link.download = filename;
+      document.body.appendChild(link);
       link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
       this.showToast('Editable collage download started', 'success');
       return true;
     } catch (error) {
@@ -3195,7 +3224,7 @@ class KollageeApp {
     document.getElementById('project-cancel').disabled = true;
     document.getElementById('project-confirm').disabled = true;
     try {
-      const project = await load();
+      const project = await this.withImportTimeout(load(), 'Timed out reading the project. Try opening it again.');
       await this.yieldImport();
       this.preparedProject = await this.prepareProject(project);
       this.updateImportProgress('Preparing your artwork');
@@ -3571,74 +3600,87 @@ class KollageeApp {
     const cancelButton = document.getElementById('import-progress-cancel');
     cancelButton.hidden = false;
     cancelButton.focus();
+    let timer;
     try {
-      this.recovery = new RecoveryStore({
-        onLost: error => this.reportRecoveryFailure(error),
-      });
-      const checkpoint = await this.recovery.read();
-      if (epoch !== this.recoveryEpoch) return;
-      let project = checkpoint ? this.projectDocument(checkpoint.project) : null;
-      if (!checkpoint && !this.recovery.hasHistory) {
-        let legacy;
-        try {
-          legacy = localStorage.getItem('kollageen-project');
-        } catch (error) {
-          this.reportStorageUnavailable(error);
-        }
-        if (legacy) {
-          const parsed = JSON.parse(legacy);
-          project = parsed.format === 'kollageen-project' ? this.projectDocument(parsed) : parsed;
-        }
-      }
-      this.recoverySavedAt = checkpoint?.savedAt;
-      if (!project) {
-        this.setRecoveryStatus(this.recoveryPending ? 'saving' : 'empty');
-        return;
-      }
-      this.updateImportProgress('Restoring preserved collage');
-      await this.yieldImport();
-      if (epoch !== this.recoveryEpoch) return;
-      const result = await Promise.race([
-        this.prepareProject(project).then(prepared => ({ prepared })),
-        cancelled.then(() => ({ cancelled: true })),
+      await Promise.race([
+        this.restoreState(epoch, progress),
+        cancelled,
+        new Promise((resolve, reject) => {
+          timer = setTimeout(() => {
+            progress.cancelled = true;
+            progress.timedOut = true;
+            this.recoveryEpoch++;
+            reject(new Error('Restoration timed out. The local copy was kept; retry or open a downloaded project.'));
+          }, 60000);
+        }),
       ]);
-      if (result.cancelled) return;
-      if (epoch !== this.recoveryEpoch) return;
-      const prepared = result.prepared;
-      this.recoveryReadFailed = false;
-      this.updateImportProgress('Rendering preserved collage');
-      await this.yieldImport();
-      if (epoch !== this.recoveryEpoch) return;
-      progress.cancel = null;
-      cancelButton.hidden = true;
-      document.getElementById('import-progress-dialog').focus();
-      this.restoringHistory = true;
-      try {
-        if (!this.collage) this.initializeEditor();
-        this.applyPreparedProject(prepared);
-        this.goToEditor('recovery');
-        this.historyBaseline = this.getHistorySnapshot();
-        this.historyUndo = [];
-        this.historyRedo = [];
-        this.recoveryDocumentId = checkpoint?.documentId || crypto.randomUUID();
-        this.recoveryDocumentActive = true;
-        this.collage.viewport?.fit();
-      } finally {
-        this.restoringHistory = false;
-        this.updateHistoryButtons();
-      }
-      await this.recovery.claim();
-      if (epoch !== this.recoveryEpoch) return;
-      if (!checkpoint) this.queueRecovery();
-      else this.setRecoveryStatus('preserved');
-      this.showToast('Restored on this device', 'info');
     } catch (error) {
-      if (progress.cancelled) return;
+      if (epoch !== this.recoveryEpoch && !progress.timedOut) return;
       this.recoveryReadFailed = true;
       this.reportRecoveryFailure(error);
     } finally {
+      clearTimeout(timer);
       this.endImportProgress(progress, false);
     }
+  }
+
+  async restoreState(epoch, progress) {
+    const cancelButton = document.getElementById('import-progress-cancel');
+    this.recovery = new RecoveryStore({
+      onLost: error => this.reportRecoveryFailure(error),
+    });
+    const checkpoint = await this.recovery.read();
+    if (epoch !== this.recoveryEpoch) return;
+    let project = checkpoint ? this.projectDocument(checkpoint.project) : null;
+    if (!checkpoint && !this.recovery.hasHistory) {
+      let legacy;
+      try {
+        legacy = localStorage.getItem('kollageen-project');
+      } catch (error) {
+        this.reportStorageUnavailable(error);
+      }
+      if (legacy) {
+        const parsed = JSON.parse(legacy);
+        project = parsed.format === 'kollageen-project' ? this.projectDocument(parsed) : parsed;
+      }
+    }
+    this.recoverySavedAt = checkpoint?.savedAt;
+    if (!project) {
+      this.setRecoveryStatus(this.recoveryPending ? 'saving' : 'empty');
+      return;
+    }
+    this.updateImportProgress('Restoring preserved collage');
+    await this.yieldImport();
+    if (epoch !== this.recoveryEpoch) return;
+    const prepared = await this.prepareProject(project);
+    if (epoch !== this.recoveryEpoch) return;
+    this.recoveryReadFailed = false;
+    this.updateImportProgress('Rendering preserved collage');
+    await this.yieldImport();
+    if (epoch !== this.recoveryEpoch) return;
+    progress.cancel = null;
+    cancelButton.hidden = true;
+    document.getElementById('import-progress-dialog').focus();
+    this.restoringHistory = true;
+    try {
+      if (!this.collage) this.initializeEditor();
+      this.applyPreparedProject(prepared);
+      this.goToEditor('recovery');
+      this.historyBaseline = this.getHistorySnapshot();
+      this.historyUndo = [];
+      this.historyRedo = [];
+      this.recoveryDocumentId = checkpoint?.documentId || crypto.randomUUID();
+      this.recoveryDocumentActive = true;
+      this.collage.viewport?.fit();
+    } finally {
+      this.restoringHistory = false;
+      this.updateHistoryButtons();
+    }
+    await this.recovery.claim();
+    if (epoch !== this.recoveryEpoch) return;
+    if (!checkpoint) this.queueRecovery();
+    else this.setRecoveryStatus('preserved');
+    this.showToast('Restored on this device', 'info');
   }
 
   async retryRecovery(takeover = false) {

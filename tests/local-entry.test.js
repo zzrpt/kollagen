@@ -1783,9 +1783,82 @@ test('editable project downloads include images and edits', async () => {
   app.collage = { getCollageData: () => collage };
   app.saveProject();
   const saved = JSON.parse(await context.downloadedBlob.text());
+  assert.equal(context.downloadedBlob.type, 'application/octet-stream');
   assert.equal(saved.format, 'kollageen-project');
   assert.equal(saved.version, 2);
   assert.equal(saved.collage.images[0].panX, 0.2);
+});
+
+test('project download links are attached and their Blob URLs survive mobile handoff', async () => {
+  const { app, context, document } = createHistoryApp();
+  await app.recoveryReady;
+  const tick = toastClock(context);
+  const revoked = [];
+  context.URL.revokeObjectURL = url => revoked.push(url);
+  assert.equal(app.saveProject('mobile.kollageen'), true);
+  const link = document.body.lastChild;
+  assert.equal(link.download, 'mobile.kollageen');
+  assert.equal(link.clicks, 1);
+  assert.equal(link.removed, true);
+  tick(59999);
+  assert.deepEqual(revoked, []);
+  tick(1);
+  assert.deepEqual(revoked, ['blob:project']);
+});
+
+test('Safari-renamed projects open through file imports and still require valid project content', async () => {
+  const contents = fs.readFileSync(path.join(__dirname, 'fixtures/v1-rectangular.kollageen'), 'utf8');
+  for (const name of ['work.kollageen', 'work.kollageen.json', 'work.kollagen.json', 'work.json', 'WORK.KOLLAGEN.JSON']) {
+    const { app, context, element } = createHistoryApp();
+    await app.recoveryReady;
+    app.prepareProject = context.KollageeApp.prototype.prepareProject.bind(app);
+    app.collage.hideFloatingMenu = () => {};
+    app.transform.finish = () => {};
+    context.FileReader = class {
+      readAsText(file) { this.result = file.contents; this.onload(); }
+    };
+    const file = { name, type: 'application/json', contents };
+    assert.equal(app.classifyImport([file]).project, file);
+    assert.throws(() => app.classifyImport([file, { name: 'photo.png', type: 'image/png' }]), /by itself/);
+    const original = app.collage.images;
+    await app.openProjectFile(file);
+    assert.ok(app.preparedProject);
+    assert.equal(app.collage.images, original);
+    app.confirmOpenProject();
+    assert.equal(app.projectDialogOpen, false);
+    assert.notEqual(app.collage.images, original);
+    const opened = app.collage.images;
+    await app.openProjectFile({ ...file, contents: '{"not":"a project"}' });
+    assert.equal(app.collage.images, opened);
+    assert.equal(element('import-progress').hidden, true);
+  }
+});
+
+test('a stalled project reader or image decoder unblocks imports without replacing work', async () => {
+  const { app, context, element } = createHistoryApp();
+  await app.recoveryReady;
+  const tick = toastClock(context);
+  const original = app.collage.images;
+  const reading = app.openProject(() => new Promise(() => {}));
+  tick(30000);
+  await reading;
+  assert.equal(app.collage.images, original);
+  assert.equal(app.projectDialogOpen, false);
+  assert.equal(element('import-progress').hidden, true);
+  assert.equal(!!element('landing').inert, false);
+  const decoding = app.prepareImportImages(['image'], () => new Promise(() => {}));
+  tick(30000);
+  await assert.rejects(decoding, /Timed out loading an image/);
+});
+
+test('yielding remains responsive when Safari never delivers an animation frame', async () => {
+  const { app, context } = createApp();
+  await app.recoveryReady;
+  const tick = toastClock(context);
+  context.window.requestAnimationFrame = () => {};
+  const yielding = context.KollageeApp.prototype.yieldImport.call(app);
+  tick(100);
+  await yielding;
 });
 
 test('downloads use the complete visible filename without adding or refreshing a hidden suffix', async () => {
@@ -3208,6 +3281,80 @@ test('startup without a preserved collage clears feedback and does not block the
   assert.equal(app.recoveryState, 'empty');
 });
 
+test('startup times out a stalled read and ignores its late result, then can retry', async () => {
+  const recoveryStore = {
+    async read() { return null; },
+    async claim() { this.owned = true; },
+    async release() { this.owned = false; },
+  };
+  const { app, context, element } = createHistoryApp({ recoveryStore });
+  await app.recoveryReady;
+  const tick = toastClock(context);
+  const original = app.collage.images;
+  let finishRead;
+  app.recovery.read = () => new Promise(resolve => { finishRead = resolve; });
+  app.recoveryReady = app.loadState();
+  const checkpoint = { project: app.projectEnvelope(app.getHistorySnapshot()) };
+  tick(60000);
+  await app.recoveryReady;
+  assert.equal(element('import-progress').hidden, true);
+  assert.equal(element('landing').inert, false);
+  assert.equal(app.recoveryState, 'error');
+  assert.equal(element('view-recovery-retry').hidden, false);
+  finishRead(checkpoint);
+  await new Promise(setImmediate);
+  assert.equal(app.collage.images, original);
+  assert.equal(app.recoveryState, 'error');
+  app.recovery.read = async () => checkpoint;
+  await app.retryRecovery();
+  assert.equal(app.recoveryState, 'preserved');
+  assert.equal(app.currentView, 'editor');
+});
+
+test('cancelling a stalled storage read settles recovery readiness before the read completes', async () => {
+  const { app, element } = createApp({
+    recoveryStore: { read: () => new Promise(() => {}) },
+  });
+  element('import-progress-cancel').click();
+  await app.recoveryReady;
+  assert.equal(app.recoveryState, 'cancelled');
+  assert.equal(element('import-progress').hidden, true);
+});
+
+test('recovery storage bounds stalled opens and transactions and closes late connections', async () => {
+  const context = vm.createContext({ crypto: require('node:crypto').webcrypto, structuredClone });
+  const tick = toastClock(context);
+  vm.runInContext(`${fs.readFileSync(path.join(__dirname, '../src/js/recovery.js'), 'utf8')}
+    globalThis.Store = RecoveryStore;`, context);
+  let request;
+  const store = new context.Store({ indexedDB: { open() { request = {}; return request; } } });
+  const opening = store.open();
+  tick(15000);
+  await assert.rejects(opening, /timed out/);
+  let closed = false;
+  request.result = { close() { closed = true; } };
+  request.onsuccess();
+  assert.equal(closed, true);
+  assert.equal(store.db, undefined);
+  assert.equal(store.opening, null);
+  for (const method of ['read', 'change']) {
+    let aborted = false;
+    store.open = async () => ({
+      transaction() {
+        return {
+          objectStore: () => ({ get: () => ({}) }),
+          abort() { aborted = true; },
+        };
+      },
+    });
+    const pending = store[method](() => {});
+    await new Promise(setImmediate);
+    tick(15000);
+    await assert.rejects(pending, /timed out/);
+    assert.equal(aborted, true);
+  }
+});
+
 test('an unreadable preserved image clears feedback and keeps the current document', async () => {
   let finishRead;
   const { app, element } = createHistoryApp({
@@ -3244,7 +3391,7 @@ test('startup recovery cannot replace work or dismiss progress for files opened 
 });
 
 test('recovery reads each shared source once and rejects missing originals without returning partial work', async () => {
-  const context = vm.createContext({ crypto: require('node:crypto').webcrypto, structuredClone });
+  const context = vm.createContext({ crypto: require('node:crypto').webcrypto, structuredClone, setTimeout, clearTimeout });
   vm.runInContext(`${fs.readFileSync(path.join(__dirname, '../src/js/recovery.js'), 'utf8')}
     globalThis.Store = RecoveryStore;`, context);
   const checkpoint = {

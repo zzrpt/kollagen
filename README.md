@@ -1,6 +1,6 @@
 # Kollageen
 
-Kollageen is a local, browser-based image collage editor. It uses HTML, CSS, JavaScript, and the Canvas 2D API; there is no account, upload service, package installation, or build step.
+Kollageen is a local, browser-based image collage editor. It uses HTML, CSS, JavaScript, and the Canvas 2D API; there is no account, upload service, package installation, or build step needed to run it locally. GitHub Pages deployment versions assets automatically.
 
 ## Run it
 
@@ -19,12 +19,15 @@ On the landing page:
 - Choose **Open images**, drop, or paste image files to make a collage. Imports accept up to 20 images.
 - Under **Or start with a layout**, pick an image count (2–9), then choose a layout to open an empty collage, then select an empty section to add an image.
 - The same picker, drop, or paste accepts one `.kollageen` file to continue an editable project.
+- Safari-renamed `.kollageen.json` / `.kollagen.json` files and other `.json` downloads can also be opened; their contents must still be a valid Kollageen project.
 
 In the editor, opening images offers **Add to current collage** (keep existing images and edits) or **Create new collage** (only the selected images, default canvas settings and fresh undo history). The same choice applies to drop and Paste. Creating a new collage replaces current work and its local recovery copy; download a project first to keep the old one. Adding is disabled if the combined count exceeds 20, but creating a new collage remains available for batches of up to 20 images. Projects retain **Open project** replacement confirmation. Invalid batches are rejected together and images decode before any document replacement, so cancellation or an unreadable batch keeps current work and recovery unchanged. Replace and empty-section imports still target their original section.
 
 Image and project imports show a themed loading indicator with image counts and preparation stages. Editing pauses during loading to keep current work safe; the indicator respects reduced-motion preferences. Images decode in small concurrent batches, and undo snapshots share immutable source strings rather than repeatedly serializing the originals. Original image resolution is retained for projects and exports.
 
 Loading dims and blocks the underlying app, including keyboard shortcuts, paste and file drops. Reloading shows the same indicator while checking, restoring and rendering a preserved collage. Use Cancel restoration (or Escape) to return to the app without deleting saved recovery data; reload to try restoration again. Shared image originals are read and decoded once, even when many sections reuse them. No saved work and recovery errors both clear the indicator; unreadable stored data is kept and reported explicitly.
+
+Stalled storage opens and transactions fail after 15 seconds, individual project reads and image loads after 30 seconds, and startup restoration after 60 seconds. Failures unblock the app and retain the previous complete recovery copy. **View → Automatic recovery → Retry** retries restoration; cancellation settles startup immediately even if Safari never finishes its storage request. Late results cannot replace work after cancellation or timeout.
 
 The image confirmation appears before any file reading or decoding, for both Drop and the file picker. Each choice shows whether it keeps or replaces the current work; replacing a Kaleidoscope source keeps its pattern. The dialog is visible on its first frame, with a brief movement rather than a slow fade-in, and scrolls on small screens.
 
@@ -142,6 +145,8 @@ New collages and Kaleidoscopes default to a 1200 × 1200 editing canvas. Size of
 
 Editable files can be large because original image data is included. Use **Add** in the editor to reopen one. Opening another project or returning home requires confirmation where needed. Home clears the editor and undo history, but keeps the last complete local recovery copy.
 
+Project downloads use a binary MIME type with the `.kollageen` filename to avoid Safari adding a JSON extension. The download URL stays available for one minute so mobile browsers can finish handing it off. If the browser nevertheless renames a file, open it directly without changing its extension.
+
 The crossed **Transparent** option next to Canvas's border/gap color leaves those areas transparent in PNG, including mesh arrangements and Kaleidoscopes. JPG replaces transparency with white. This setting is undoable and retained in projects and automatic recovery.
 
 **Adjust → Color** includes **Applied to all images**. Turning it on copies the selected image's brightness, contrast, saturation and opacity to every image; one Undo restores their previous individual values. Subsequent color edits and resets affect all images, and added/replaced images inherit those values. Transforms, crops, layout and image order are unaffected. Turning it off keeps the applied colors and returns to independent editing. The scope and values persist in projects and local recovery.
@@ -155,6 +160,8 @@ Completed edits are automatically preserved in one browser-local recovery slot a
 Expand **View > Automatic recovery** for an explanation, the last complete checkpoint, retry, or confirmed **Forget local copy**. This browser-local copy helps resume work; it is not a downloaded backup. Forget leaves current work, downloads and preferences untouched; preservation resumes only after your next completed edit. A competing tab cannot silently replace the copy: **Take over** requires confirmation. Web Locks coordinate live writers where supported; the conservative IndexedDB ownership fallback can require takeover after an interrupted session.
 
 Local recovery belongs to this browser/profile and app location, not an account or the whole device. Private browsing, clearing browser data, storage eviction/restrictions, or moving the app can remove access. Writes are coalesced for 200 ms after completed edits; closing/crashing before a transaction commits can lose pending changes. A navigation warning is requested while changes are pending, but browsers may suppress it. Storage failures keep the previous complete copy and show recovery actions; editing and downloads remain available. Download `.kollageen` projects for portable backups: automatic recovery never downloads files or writes back to an opened file.
+
+GitHub Pages runs `node scripts/build-site.js _site` before publishing. A deterministic content version is added to script, stylesheet, nested CSS, font, and landing-image URLs; changing any source asset invalidates the deployed asset set without clearing local recovery or preferences. Local direct-file use remains unchanged. Cache busting takes effect when the browser retrieves the new HTML; an already-open page needs a reload.
 
 Grid and Appearance remain independent small browser-local preferences. Unsupported storage is reported explicitly. A legacy browser project is validated and migrated only when no new recovery record exists; its old copy is removed only after the new checkpoint commits.
 

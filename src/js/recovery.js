@@ -26,13 +26,26 @@ class RecoveryStore {
     if (!this.opening) {
       this.opening = new Promise((resolve, reject) => {
         const request = this.indexedDB.open(this.name, 1);
+        let finished = false;
+        const fail = error => {
+          finished = true;
+          clearTimeout(timer);
+          reject(error);
+        };
+        const timer = setTimeout(() => fail(new Error('Opening local recovery storage timed out. Retry to restore the kept copy.')), 15000);
         request.onupgradeneeded = () => {
           request.result.createObjectStore('state');
           request.result.createObjectStore('sources');
         };
-        request.onerror = () => reject(request.error);
-        request.onblocked = () => reject(new Error('Local recovery storage is blocked by another window.'));
+        request.onerror = () => fail(request.error);
+        request.onblocked = () => fail(new Error('Local recovery storage is blocked by another window.'));
         request.onsuccess = () => {
+          clearTimeout(timer);
+          if (finished) {
+            request.result.close();
+            return;
+          }
+          finished = true;
           this.db = request.result;
           this.db.onversionchange = () => {
             this.db.close();
@@ -56,6 +69,10 @@ class RecoveryStore {
     return new Promise((resolve, reject) => {
       const tx = db.transaction(['state', 'sources'], 'readonly');
       let head, checkpoint, result = null, failure;
+      const timer = setTimeout(() => {
+        failure = new Error('Reading local recovery storage timed out. The stored copy was kept.');
+        this.abortTimedOutTransaction(tx, failure, reject);
+      }, 15000);
       const sourceMap = new Map();
       const headRequest = tx.objectStore('state').get('head');
       headRequest.onsuccess = () => {
@@ -102,6 +119,7 @@ class RecoveryStore {
         }
       };
       tx.oncomplete = () => {
+        clearTimeout(timer);
         if ((head && (!Number.isSafeInteger(head.revision) || head.revision < 0)) || (checkpoint && !head)) {
           reject(new Error('The local copy contains invalid revision metadata.'));
           return;
@@ -111,7 +129,10 @@ class RecoveryStore {
         this.sources = sourceMap;
         resolve(result);
       };
-      tx.onabort = () => reject(failure || tx.error || new Error('Could not read the local copy.'));
+      tx.onabort = () => {
+        clearTimeout(timer);
+        reject(failure || tx.error || new Error('Could not read the local copy.'));
+      };
     });
   }
 
@@ -167,6 +188,10 @@ class RecoveryStore {
     return new Promise((resolve, reject) => {
       const tx = db.transaction(['state', 'sources'], 'readwrite');
       let failure;
+      const timer = setTimeout(() => {
+        failure = new Error('Updating local recovery storage timed out. The previous complete copy was kept.');
+        this.abortTimedOutTransaction(tx, failure, reject);
+      }, 15000);
       const state = tx.objectStore('state');
       const request = state.get('head');
       request.onsuccess = () => {
@@ -177,9 +202,27 @@ class RecoveryStore {
           tx.abort();
         }
       };
-      tx.oncomplete = () => resolve();
-      tx.onabort = () => reject(failure || tx.error || new Error('The local storage transaction did not complete.'));
+      tx.oncomplete = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      tx.onabort = () => {
+        clearTimeout(timer);
+        reject(failure || tx.error || new Error('The local storage transaction did not complete.'));
+      };
     });
+  }
+
+  abortTimedOutTransaction(tx, error, reject) {
+    try {
+      tx.abort();
+    } catch (abortError) {
+      if (abortError.name !== 'InvalidStateError') {
+        reject(abortError);
+        return;
+      }
+    }
+    reject(error);
   }
 
   checkOwner(head) {
