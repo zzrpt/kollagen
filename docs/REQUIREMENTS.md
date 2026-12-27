@@ -30,8 +30,9 @@ document. Data, export, history, recovery and gesture requirements are unchanged
   Custom arrangements can survive image additions/removals when geometry permits.
 - Crop provides drag/pan, wheel/pinch zoom, two-finger rotation, keyboard panning,
   Done/Cancel, and Escape rollback. Zoom is 50%-400%; rotation and flips exist.
-- Adjust previews transforms and brightness/contrast/saturation/opacity immediately.
-  Color ranges are -100 to +100; opacity is 0%-100%. Transform and color resets
+- Adjust previews transforms and brightness/contrast/saturation/hue/sharpness/opacity immediately.
+  Brightness, contrast and saturation range from -100 to +100; hue ranges from
+  -180 to +180 degrees, and sharpness and opacity from 0% to 100%. Transform and color resets
   are separate. Adjust has no Done button: closing, outside-clicking, or Escape
   retains completed live edits. An interrupted slider gesture can still cancel.
 - Releasing a slider drag outside a pane must not dismiss the pane or activate
@@ -118,7 +119,7 @@ document. Data, export, history, recovery and gesture requirements are unchanged
   actual quota exhaustion, lifecycle termination and the complete R-12 matrix
   remain release-qualification work.
 - P6: Color includes Applied to all images. Enabling copies the selected absolute
-  brightness/contrast/saturation/opacity tuple, and edits/resets share one
+  brightness/contrast/saturation/hue/sharpness/opacity tuple, and edits/resets share one
   scope-aware model path. Added/replaced images inherit canonical values;
   transforms and rendering filters are unchanged. Scope changes and bulk edits
   are undoable and included in project/local-recovery snapshots. Older documents
@@ -467,7 +468,7 @@ under in-app zoom. Export and image-edit data remain unchanged by view-only zoom
   undoable operation; two preceding taps must not leave incidental history entries.
   Resetting view/download options must not add document-history entries.
 - Centralize Collage defaults: border/gap 15 px, section corners 0 px, image zoom
-  100%, image rotation 0 degrees, brightness/contrast/saturation 0, opacity 100%,
+  100%, image rotation 0 degrees, brightness/contrast/saturation/hue/sharpness 0, opacity 100%,
   and new outer Shape 0%. JPEG quality is fixed at 100%, without a slider.
   Define Kaleidoscope defaults in the
   same registry as explicit mode-specific defaults when its controls are introduced.
@@ -626,7 +627,7 @@ view scales. Neither format includes crop/grid/separator/selection overlays.
 - Adjust & transform uses two mutually exclusive **Transform** and **Color**
   tabs on desktop and compact screens, sharing the inspector segmented styling.
   Transform contains zoom, rotation, quarter-turns, and flips.
-  Color contains all four color sliders and Applied to all images.
+  Color contains the six color sliders and Applied to all images.
   Put one context-sensitive reset icon beside Close in the pane header, not a
   separate Reset/Reset all row above the tab's controls. Its tooltip and accessible
   name identify transform versus color reset; color reset honors the all-images
@@ -659,7 +660,7 @@ work without storage. Appearance has a keyboard-accessible Light/Dark switch.
 - Add a checkbox labelled exactly **Applied to all images** to Color settings,
   initially unchecked for existing/legacy projects.
 - Checking immediately copies the selected image's brightness, contrast, saturation,
-  and opacity to every image instance. Clearly explain that different per-image
+  hue, sharpness and opacity to every image instance. Clearly explain that different per-image
   values will be replaced; this entire action is reversible with one Undo.
 - While checked, color changes, per-slider resets, and Color Reset apply to every
   image. Transform, crop, flips, image order, and layout never propagate.

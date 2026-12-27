@@ -41,7 +41,7 @@ The editor keeps the artwork in the middle. The top bar's **Add** icon offers Op
 Click or tap a photo to show its tools beside it:
 
 - **Crop** reframes the image inside its section. Drag to pan, scroll or pinch to zoom, and use a two-finger twist to rotate. **Done** keeps the changes; **Cancel** or **Esc** discards them.
-- **Adjust and transform** controls zoom, rotation and flips for the selected image. **Compose → Color** adjusts brightness, contrast, saturation and opacity for all images, and **Compose → Filter** applies an artistic look to all images. These settings also apply to images added later. Each tab's reset icon restores its defaults; individual slider resets remain available. Existing projects with differing per-image colors or filters normalize the differing settings to defaults when opened.
+- **Adjust and transform** controls zoom, rotation and flips for the selected image. **Compose → Color** adjusts brightness, contrast, saturation, hue, sharpness and opacity for all images, and **Compose → Filter** applies an artistic look to all images. These settings also apply to images added later. Each tab's reset icon restores its defaults; individual slider resets remain available. Existing projects with differing per-image colors or filters normalize the differing settings to defaults when opened.
 - **Replace** changes the selected image; **Remove** deletes it.
 - **More → Add next to / Add above** splits the selected section equally and opens an image picker for the new right-hand or upper section. Cancelling leaves an empty section you can fill later. The split and image import are separate undo steps, and the 20-image import limit applies.
 - **More → Merge** combines the selected section with adjoining sections in a chosen direction and removes the neighboring images. **Break apart** divides a multi-part section and duplicates its image into the resulting sections.
@@ -56,7 +56,7 @@ Use the editor's undo and redo buttons to navigate edit history. In Collage mode
 
 A reset icon appears beside a slider once its value changes. Double-click or double-tap its track or
 read-only value to restore its default. Drags, held arrow keys, and resets each make one Undo step;
-linked border/gap changes and the four-color Reset are grouped. Escape cancels an
+linked border/gap changes and the color Reset are grouped. Escape cancels an
 in-progress slider edit without closing its panel. Crop still requires Done/Cancel.
 Download options do not enter collage history.
 
@@ -112,7 +112,8 @@ Continue editing as usual; the translucent camera controls remain over the artwo
 On mobile, canvas view controls are hidden while the camera is active:
 
 - **Shutter** captures a frame as the editable source and stops the camera. The
-  new source uses the defaults above, and Undo restores the previous source.
+  current pattern, framing, colors, filters, canvas settings and view remain
+  unchanged, and Undo restores the previous source.
 - **Switch camera** changes between the rear and front camera when available.
 - **Live ×**, Escape, or a tap outside the artwork stops the camera and returns
   to the previous source, or to the start page if there was no source. Dragging
@@ -184,7 +185,7 @@ Project downloads use a binary MIME type with the `.kollageen` filename to avoid
 
 The crossed **Transparent** option next to Canvas's border/gap color leaves those areas transparent in PNG, including mesh arrangements and Kaleidoscopes. JPG replaces transparency with white. This setting is undoable and retained in projects and automatic recovery.
 
-**Adjust → Color** includes **Applied to all images**. Turning it on copies the selected image's brightness, contrast, saturation and opacity to every image; one Undo restores their previous individual values. Subsequent color edits and resets affect all images, and added/replaced images inherit those values. Transforms, crops, layout and image order are unaffected. Turning it off keeps the applied colors and returns to independent editing. The scope and values persist in projects and local recovery.
+**Adjust → Color** includes **Applied to all images**. Turning it on copies the selected image's brightness, contrast, saturation, hue, sharpness and opacity to every image; one Undo restores their previous individual values. Subsequent color edits and resets affect all images, and added/replaced images inherit those values. Transforms, crops, layout and image order are unaffected. Turning it off keeps the applied colors and returns to independent editing. The scope and values persist in projects and local recovery.
 
 **Adjust → Filter** (**Pattern → Filter** in Kaleidoscope) gives a photo one artistic look: **Halftone** prints it in colored comic dots, **Riso** in three grainy inks that tie different photos together, **Cartoon** uses flat colors with bold outlines, **Hand-drawn** ink contours and cross-hatching, and **Oil** brush strokes that follow the shapes. **Amount** blends the look with the original photo, and **None** removes it. **Applied to all images** shares one filter across the collage, including images you add. Color adjustments apply on top of the filter. In Kaleidoscope the source is filtered before it is mirrored. Dots and strokes scale with the photo, so downloads match the editor. Each effect is drawn once per photo, at up to 2048 px (1280 px in collages of more than 8 photos), entirely on your device. Filters need WebGL 2; without it photos appear unfiltered and the saved choice is kept.
 

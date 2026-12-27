@@ -509,6 +509,29 @@ body[data-theme="dark"] .live-camera-controls {
   display: none;
 }
 
+@media (min-width: 1121px) {
+  #adjustment-color {
+    gap: 16px;
+  }
+
+  .tray #adjustment-color > .settings-row {
+    flex-basis: 140px;
+    width: 140px;
+  }
+}
+
+@media (min-width: 1121px) and (max-width: 1280px) {
+  #adjustment-color {
+    flex-wrap: wrap;
+    width: 520px;
+  }
+
+  .tray #adjustment-color > .settings-row {
+    flex: 1 1 calc((100% - 40px) / 3);
+    width: auto;
+  }
+}
+
 /* One slider: name and value above, track below */
 .tray .settings-row,
 .tray .crop-control {
@@ -3316,6 +3339,18 @@ body[data-mode="kaleidoscope"] .shortcut-group .collage-shortcut {
   .pattern-source-actions,
   .crop-actions {
     flex: 1 1 200px;
+  }
+}
+
+@media (max-height: 500px) and (min-width: 600px) {
+  #adjustment-color {
+    flex-wrap: wrap;
+    width: min(520px, 100%);
+  }
+
+  .tray #adjustment-color > .settings-row {
+    flex: 1 1 calc((100% - 40px) / 3);
+    width: auto;
   }
 }
 

@@ -20,14 +20,14 @@ const MAX_CUSTOM_DIMENSION = 8192;
 const MAX_CUSTOM_AREA = 16777216;
 const IMAGE_DOUBLE_CLICK_DELAY = 350;
 const IMAGE_DOUBLE_CLICK_DISTANCE = 24;
-const IMAGE_COLOR_PROPERTIES = Object.freeze(['brightness', 'contrast', 'saturation', 'opacity']);
+const IMAGE_COLOR_PROPERTIES = Object.freeze(['brightness', 'contrast', 'saturation', 'hue', 'sharpness', 'opacity']);
 
 function imageFilterValues(image) {
   return image?.filter ? { filter: image.filter, filterAmount: image.filterAmount } : {};
 }
 
 function defaultColorScope() {
-  return { allImages: false, values: { brightness: 0, contrast: 0, saturation: 0, opacity: 100 } };
+  return { allImages: false, values: { brightness: 0, contrast: 0, saturation: 0, hue: 0, sharpness: 0, opacity: 100 } };
 }
 
 function insetImageCell(cell, width, height, border, imageGap) {
@@ -84,6 +84,9 @@ function adjustImageColors(pixels, imageData) {
   const brightness = (100 + imageData.brightness) / 100;
   const contrast = (100 + imageData.contrast) / 100;
   const saturation = (100 + imageData.saturation) / 100;
+  const angle = (imageData.hue ?? 0) * Math.PI / 180;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
   const clamp = value => Math.max(0, Math.min(255, value));
 
   for (let i = 0; i < pixels.length; i += 4) {
@@ -91,9 +94,40 @@ function adjustImageColors(pixels, imageData) {
     const g = clamp((clamp(pixels[i + 1] * brightness) - 127.5) * contrast + 127.5);
     const b = clamp((clamp(pixels[i + 2] * brightness) - 127.5) * contrast + 127.5);
     const gray = 0.213 * r + 0.715 * g + 0.072 * b;
-    pixels[i] = gray + (r - gray) * saturation;
-    pixels[i + 1] = gray + (g - gray) * saturation;
-    pixels[i + 2] = gray + (b - gray) * saturation;
+    const red = clamp(gray + (r - gray) * saturation);
+    const green = clamp(gray + (g - gray) * saturation);
+    const blue = clamp(gray + (b - gray) * saturation);
+    pixels[i] = (.213 + .787 * cos - .213 * sin) * red +
+      (.715 - .715 * cos - .715 * sin) * green + (.072 - .072 * cos + .928 * sin) * blue;
+    pixels[i + 1] = (.213 - .213 * cos + .143 * sin) * red +
+      (.715 + .285 * cos + .140 * sin) * green + (.072 - .072 * cos - .283 * sin) * blue;
+    pixels[i + 2] = (.213 - .213 * cos - .787 * sin) * red +
+      (.715 - .715 * cos + .715 * sin) * green + (.072 + .928 * cos + .072 * sin) * blue;
+  }
+}
+
+function sharpenImageData(image, amount) {
+  if (!amount) return;
+  const { data, width, height } = image;
+  const source = new Uint8ClampedArray(data);
+  const strength = amount / 100;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (!source[i + 3]) continue;
+      const left = (y * width + Math.max(0, x - 1)) * 4;
+      const right = (y * width + Math.min(width - 1, x + 1)) * 4;
+      const top = (Math.max(0, y - 1) * width + x) * 4;
+      const bottom = (Math.min(height - 1, y + 1) * width + x) * 4;
+      for (let channel = 0; channel < 3; channel++) {
+        const center = source[i + channel];
+        const difference = (center - source[left + channel]) * source[left + 3] +
+          (center - source[right + channel]) * source[right + 3] +
+          (center - source[top + channel]) * source[top + 3] +
+          (center - source[bottom + channel]) * source[bottom + 3];
+        data[i + channel] = center + strength * difference / 1020;
+      }
+    }
   }
 }
 
@@ -670,6 +704,8 @@ class CollageCanvas {
           brightness: 0,
           contrast: 0,
           saturation: 0,
+          hue: 0,
+          sharpness: 0,
           opacity: 100,
         });
       };
@@ -1430,8 +1466,9 @@ class CollageCanvas {
     ctx.clip();
 
     const geometry = this.getImageGeometry(imageData, { x, y, width, height });
-    const needsFallback = !('filter' in ctx) &&
-      (imageData.brightness !== 0 || imageData.contrast !== 0 || imageData.saturation !== 0);
+    const needsColorFallback = !('filter' in ctx) &&
+      (imageData.brightness !== 0 || imageData.contrast !== 0 || imageData.saturation !== 0 || imageData.hue);
+    const needsFallback = needsColorFallback || imageData.sharpness > 0;
     let target = ctx;
     let fallbackCanvas;
     if (needsFallback) {
@@ -1452,6 +1489,7 @@ class CollageCanvas {
         `brightness(${100 + imageData.brightness}%)`,
         `contrast(${100 + imageData.contrast}%)`,
         `saturate(${100 + imageData.saturation}%)`,
+        `hue-rotate(${imageData.hue ?? 0}deg)`,
       ].join(' ');
     }
 
@@ -1463,7 +1501,8 @@ class CollageCanvas {
     }
     if (needsFallback) {
       const pixels = target.getImageData(0, 0, fallbackCanvas.width, fallbackCanvas.height);
-      adjustImageColors(pixels.data, imageData);
+      if (!('filter' in target)) adjustImageColors(pixels.data, imageData);
+      sharpenImageData(pixels, imageData.sharpness);
       target.putImageData(pixels, 0, 0);
       ctx.drawImage(fallbackCanvas, x, y, width, height);
     }
@@ -1578,6 +1617,8 @@ class CollageCanvas {
       brightness: previous?.brightness || 0,
       contrast: previous?.contrast || 0,
       saturation: previous?.saturation || 0,
+      hue: previous?.hue ?? 0,
+      sharpness: previous?.sharpness ?? 0,
       opacity: previous?.opacity ?? 100,
       ...(this.colorScope?.allImages ? this.colorScope.values : {}),
       ...imageFilterValues(previous),
@@ -1687,6 +1728,8 @@ class CollageCanvas {
         brightness: img.brightness,
         contrast: img.contrast,
         saturation: img.saturation,
+        hue: img.hue ?? 0,
+        sharpness: img.sharpness ?? 0,
         opacity: img.opacity,
         ...imageFilterValues(img),
       })),

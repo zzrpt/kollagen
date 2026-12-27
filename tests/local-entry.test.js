@@ -163,9 +163,9 @@ function createApp({ blockStorage = false, systemDark = false, actionButtons = [
       width > 0 && height > 0 && width <= 8192 && height <= 8192 && width * height <= 16777216,
     getLayoutIdForImageCount: count => count === 1 ? 'grid_1x1' : count === 2 ? 'grid_1x2' : 'asymmetric_1',
     defaultCollageSettings: () => ({ borderWidth: 15, imageGap: 15, outerRoundness: 0, canvasSize: 'web-1920x1080' }),
-    IMAGE_COLOR_PROPERTIES: ['brightness', 'contrast', 'saturation', 'opacity'],
+    IMAGE_COLOR_PROPERTIES: ['brightness', 'contrast', 'saturation', 'hue', 'sharpness', 'opacity'],
     SEPARATOR_MAX_FACES: 400,
-    defaultColorScope: () => ({ allImages: false, values: { brightness: 0, contrast: 0, saturation: 0, opacity: 100 } }),
+    defaultColorScope: () => ({ allImages: false, values: { brightness: 0, contrast: 0, saturation: 0, hue: 0, sharpness: 0, opacity: 100 } }),
     LAYOUTS: { grid_1x1: {}, grid_1x2: {}, grid_2x2: {} },
     getLayout: id => ({ id, cells: Array(id === 'grid_1x2' ? 2 : 4).fill({}) }),
   };
@@ -2641,7 +2641,7 @@ function createHistoryApp(options) {
   app.collage = {
     settings: { borderWidth: 15, imageGap: 15, linkSpacing: true },
     layout: { id: 'grid_1x1' },
-    images: [{ brightness: 30, contrast: -20, saturation: 40, opacity: 60, zoom: 150, panX: 0, panY: 0, flip: { x: 1, y: 1 } }],
+    images: [{ brightness: 30, contrast: -20, saturation: 40, hue: 0, sharpness: 0, opacity: 60, zoom: 150, panX: 0, panY: 0, flip: { x: 1, y: 1 } }],
     selectedImageIndex: 0,
     getCollageData() {
       return {
@@ -2698,6 +2698,56 @@ test('new image and live Kaleidoscopes start without border or gap, and source r
     assert.equal(await app.importImages([{ name: 'replacement' }], { replaceSource: true }), true);
     assert.equal(app.collage.settings.borderWidth, 20);
     assert.equal(app.collage.settings.imageGap, 30);
+  }
+});
+
+test('live capture preserves pattern, image adjustments and canvas view without changing ordinary replacement', async () => {
+  for (const capture of [true, false]) {
+    const { app, context } = createHistoryApp();
+    await app.recoveryReady;
+    app.currentView = 'editor';
+    app.collage.mode = 'kaleidoscope';
+    app.collage.projectVersion = 0;
+    app.collage.kaleidoscope = {
+      ...context.defaultKaleidoscope(), segments: 13, sourceZoom: 175,
+      sourceRotation: -45, panX: 0.4, panY: -0.6, twirl: 90, flipX: true,
+    };
+    Object.assign(app.collage.images[0], { src: 'original', filter: 'film', filterAmount: 55 });
+    app.collage.hideFloatingMenu = () => {};
+    app.collage.viewport = { scale: 2, x: 25, y: -30, fit() { this.fitted = true; } };
+    app.transform.finish = () => true;
+    app.patternControls = { sync() {} };
+    app.readFileAsDataUrl = async file => file.name;
+    context.CollageCanvas.createImageData = async src => ({ src, img: {}, flip: { x: 1, y: 1 } });
+    app.historyBaseline = app.getHistorySnapshot();
+    const before = app.getHistorySnapshot();
+
+    if (capture) {
+      app.liveCamera.stream = { getTracks: () => [{ stop() {} }] };
+      app.liveCamera.sourceFile = async () => ({ name: 'photo' });
+      await app.liveCamera.capture();
+    } else {
+      assert.equal(await app.importImages([{ name: 'photo' }], { replaceSource: true }), true);
+    }
+
+    assert.equal(app.collage.images[0].src, 'photo');
+    for (const key of ['brightness', 'contrast', 'saturation', 'opacity', 'filter', 'filterAmount']) {
+      assert.equal(app.collage.images[0][key], before.images[0][key]);
+    }
+    assert.deepEqual({ ...app.collage.settings }, { ...before.settings });
+    if (capture) {
+      assert.deepEqual({ ...app.collage.kaleidoscope }, { ...before.kaleidoscope });
+      assert.deepEqual({ scale: app.collage.viewport.scale, x: app.collage.viewport.x, y: app.collage.viewport.y },
+        { scale: 2, x: 25, y: -30 });
+      assert.equal(app.collage.viewport.fitted, undefined);
+      await app.undo();
+      assert.equal(app.collage.images[0].src, 'original');
+      assert.deepEqual({ ...app.collage.kaleidoscope }, { ...before.kaleidoscope });
+    } else {
+      assert.equal(app.collage.kaleidoscope.sourceZoom, context.defaultKaleidoscopeStart().sourceZoom);
+      assert.equal(app.collage.kaleidoscope.segments, context.defaultKaleidoscopeStart().segments);
+      assert.equal(app.collage.viewport.fitted, true);
+    }
   }
 });
 
@@ -2775,7 +2825,7 @@ function createColorHistoryApp() {
   app.collage.colorScope = context.defaultColorScope();
   app.collage.images[0].rotation = 23;
   app.collage.images.push({
-    brightness: -15, contrast: 12, saturation: -30, opacity: 25,
+    brightness: -15, contrast: 12, saturation: -30, hue: 0, sharpness: 0, opacity: 25,
     rotation: -42, zoom: 210, panX: 0.3, panY: -0.2, flip: { x: -1, y: 1 },
   });
   app.historyBaseline = app.getHistorySnapshot();
@@ -3410,6 +3460,43 @@ test('color scope projects validate consistency and normalize legacy colors', as
   }), /do not match/);
   const migrated = app.projectDocument({ format: 'kollageen-project', version: 1, collage: global });
   assert.equal(migrated.colorScope.allImages, false);
+});
+
+test('hue and sharpness participate in color editing, reset and undo', async () => {
+  const { app, element } = createColorHistoryApp();
+  await app.recoveryReady;
+  app.collage.setColorScope(true, 0);
+  app.beginHistoryTransaction('adj-hue');
+  element('adj-hue').listeners.input({ target: { value: '120' } });
+  app.commitHistoryTransaction('adj-hue');
+  app.beginHistoryTransaction('adj-sharpness');
+  element('adj-sharpness').listeners.input({ target: { value: '65' } });
+  app.commitHistoryTransaction('adj-sharpness');
+  assert.ok(app.collage.images.every(image => image.hue === 120 && image.sharpness === 65));
+  element('reset-adjustments').click();
+  assert.ok(app.collage.images.every(image => image.hue === 0 && image.sharpness === 0));
+  await app.undo();
+  assert.ok(app.collage.images.every(image => image.hue === 120 && image.sharpness === 65));
+});
+
+test('projects preserve hue and sharpness and migrate older color scopes', async () => {
+  const { app } = createApp();
+  const project = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/v1-rectangular.kollageen'), 'utf8')).collage;
+  const legacy = await app.prepareProject(project);
+  assert.equal(legacy.images[0].hue, 0);
+  assert.equal(legacy.colorScope.values.sharpness, 0);
+  const values = { ...legacy.colorScope.values, hue: -135, sharpness: 75 };
+  const updated = {
+    ...project, colorScope: { allImages: true, values },
+    images: project.images.map(image => ({ ...image, ...values })),
+  };
+  const prepared = await app.prepareProject(updated);
+  assert.equal(prepared.images[0].hue, -135);
+  assert.equal(prepared.colorScope.values.sharpness, 75);
+  for (const changes of [{ hue: 181 }, { sharpness: -1 }, { sharpness: 101 }]) {
+    await assert.rejects(app.prepareProject({ ...updated, colorScope: { allImages: true, values: { ...values, ...changes } } }), /Invalid global color/);
+    await assert.rejects(app.prepareProject({ ...updated, images: [{ ...updated.images[0], ...changes }, ...updated.images.slice(1)] }), /Invalid image adjustments/);
+  }
 });
 
 test('Compose reset restores kaleidoscope pattern and shuffleable style as one undo step', async () => {

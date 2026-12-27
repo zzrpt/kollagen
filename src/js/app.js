@@ -846,7 +846,7 @@ class KollageeApp {
   }
 
   async importImages(files, { createNew = false, mode: requestedMode = null, replaceSource = false, targetIndex = null,
-    liveStart = false, shouldContinue = null } = {}) {
+    liveStart = false, preserveCaptureSettings = false, shouldContinue = null } = {}) {
     const original = this.collage;
     const version = original?.projectVersion;
     const view = this.currentView;
@@ -879,7 +879,7 @@ class KollageeApp {
         const project = {
           mode,
           ...(kaleidoscope ? { kaleidoscope: replacingSource ? {
-            ...this.collage.kaleidoscope, ...defaultKaleidoscopeStart(),
+            ...this.collage.kaleidoscope, ...(preserveCaptureSettings ? {} : defaultKaleidoscopeStart()),
           } : defaultKaleidoscope() } : {}),
           settings: replacingSource ? { ...this.collage.settings }
             : { ...defaultCollageSettings(), ...(kaleidoscope ? {
@@ -902,7 +902,7 @@ class KollageeApp {
           this.updateHistoryButtons();
           if (this.currentView !== 'landing') this.startRecoveryDocument();
         }
-        this.collage.viewport?.fit();
+        if (!(replacingSource && preserveCaptureSettings)) this.collage.viewport?.fit();
       } else {
         this.collage.addPreparedImages(images, targetIndex);
       }
@@ -3474,11 +3474,18 @@ class KollageeApp {
       customHeight: source.customHeight ?? 1080,
     };
     const inRange = (value, min, max) => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
-    const colorScope = project.colorScope === undefined ? defaultColorScope() : project.colorScope;
+    let colorScope = project.colorScope === undefined ? defaultColorScope() : project.colorScope;
     if (!colorScope || typeof colorScope.allImages !== 'boolean' || !colorScope.values ||
-        Object.keys(colorScope.values).some(property => !IMAGE_COLOR_PROPERTIES.includes(property)) ||
-        IMAGE_COLOR_PROPERTIES.some(property => !inRange(colorScope.values[property],
-          property === 'opacity' ? 0 : -100, 100))) {
+        Object.keys(colorScope.values).some(property => !IMAGE_COLOR_PROPERTIES.includes(property))) {
+      throw new Error('Invalid global color settings.');
+    }
+    colorScope = { ...colorScope, values: {
+      hue: 0, sharpness: 0, ...colorScope.values,
+    } };
+    if (IMAGE_COLOR_PROPERTIES.some(property => {
+      const { min, max } = SLIDER_DEFINITIONS[`adj-${property}`];
+      return !inRange(colorScope.values[property], min, max);
+    })) {
       throw new Error('Invalid global color settings.');
     }
     if (mode === 'kaleidoscope' && (project.images.length !== 1 || project.layout.id !== 'grid_1x1' || colorScope.allImages)) {
@@ -3510,12 +3517,14 @@ class KollageeApp {
         rotation: sourceImage.rotation ?? 0, flip: sourceImage.flip ?? { x: 1, y: 1 },
         zoom: sourceImage.zoom ?? 100, panX: sourceImage.panX ?? 0, panY: sourceImage.panY ?? 0,
         brightness: sourceImage.brightness ?? 0, contrast: sourceImage.contrast ?? 0,
-        saturation: sourceImage.saturation ?? 0, opacity: sourceImage.opacity ?? 100,
+        saturation: sourceImage.saturation ?? 0, hue: sourceImage.hue ?? 0,
+        sharpness: sourceImage.sharpness ?? 0, opacity: sourceImage.opacity ?? 100,
       };
       if (!inRange(properties.rotation, -360, 360) || !inRange(properties.zoom, 50, 400) ||
           !inRange(properties.panX, -1000, 1000) || !inRange(properties.panY, -1000, 1000) ||
           !inRange(properties.brightness, -100, 100) || !inRange(properties.contrast, -100, 100) ||
-          !inRange(properties.saturation, -100, 100) || !inRange(properties.opacity, 0, 100) ||
+          !inRange(properties.saturation, -100, 100) || !inRange(properties.hue, -180, 180) ||
+          !inRange(properties.sharpness, 0, 100) || !inRange(properties.opacity, 0, 100) ||
           !properties.flip || ![-1, 1].includes(properties.flip.x) || ![-1, 1].includes(properties.flip.y)) {
         throw new Error('Invalid image adjustments.');
       }

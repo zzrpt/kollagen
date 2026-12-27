@@ -35,7 +35,7 @@ const { CollageCanvas, ImageTransformEditor } = context;
 
 test('global colors affect only colors and are inherited by added and replaced images, including zero opacity', async () => {
   const collage = Object.create(CollageCanvas.prototype);
-  const colors = { brightness: 35, contrast: -12, saturation: 20, opacity: 0 };
+  const colors = { brightness: 35, contrast: -12, saturation: 20, hue: 90, sharpness: 60, opacity: 0 };
   const original = {
     src: 'first', ...colors, rotation: 23, zoom: 175,
     panX: 0.2, panY: -0.3, flip: { x: -1, y: 1 },
@@ -56,6 +56,8 @@ test('global colors affect only colors and are inherited by added and replaced i
   assert.equal(second.rotation, -42);
   collage.addPreparedImages([{ ...original, src: 'third', brightness: 0, opacity: 100 }]);
   assert.equal(collage.images[2].brightness, 35);
+  assert.equal(collage.images[2].hue, 90);
+  assert.equal(collage.images[2].sharpness, 60);
   assert.equal(collage.images[2].opacity, 0);
   const previousImage = context.Image;
   context.Image = class { set src(value) { this.onload(); } };
@@ -65,6 +67,8 @@ test('global colors affect only colors and are inherited by added and replaced i
     context.Image = previousImage;
   }
   assert.equal(collage.images[1].opacity, 0);
+  assert.equal(collage.images[1].hue, 90);
+  assert.equal(collage.images[1].sharpness, 60);
   assert.equal(collage.images[1].rotation, -42);
   assert.equal(collage.images[1].zoom, 175);
   const data = collage.getCollageData();
@@ -818,6 +822,52 @@ test('color adjustment fallback applies each filter in order and preserves alpha
   assert.deepEqual(apply(0, -100, 0), [128, 128, 128, 128]);
   assert.deepEqual(apply(0, 0, -100), [143, 143, 143, 128]);
   assert.deepEqual(apply(100, -100, -100), [128, 128, 128, 128]);
+  const hue = new Uint8ClampedArray([255, 0, 0, 128]);
+  adjustImageColors(hue, { brightness: 0, contrast: 0, saturation: 0, hue: 180 });
+  assert.deepEqual([...hue], [0, 109, 109, 128]);
+});
+
+test('sharpness increases local contrast while preserving alpha and transparent edges', () => {
+  const sharpen = vm.runInContext('sharpenImageData', context);
+  const image = {
+    width: 3, height: 1,
+    data: new Uint8ClampedArray([50, 50, 50, 255, 100, 100, 100, 128, 50, 50, 50, 255]),
+  };
+  sharpen(image, 100);
+  assert.deepEqual([...image.data], [44, 44, 44, 255, 125, 125, 125, 128, 44, 44, 44, 255]);
+  const transparent = { width: 2, height: 1, data: new Uint8ClampedArray([120, 120, 120, 255, 0, 0, 0, 0]) };
+  sharpen(transparent, 100);
+  assert.deepEqual([...transparent.data], [120, 120, 120, 255, 0, 0, 0, 0]);
+});
+
+test('Kaleidoscope applies sharpness and invalidates its texture for both new adjustments', t => {
+  const pixels = {
+    width: 3, height: 1,
+    data: new Uint8ClampedArray([50, 50, 50, 255, 100, 100, 100, 255, 50, 50, 50, 255]),
+  };
+  const contexts = [];
+  document.createElement = () => {
+    const ctx = {
+      filter: 'none', drawImage() {}, fillRect() {},
+      getImageData() { return pixels; },
+      putImageData() { this.written = [...pixels.data]; },
+    };
+    contexts.push(ctx);
+    return { getContext: () => ctx };
+  };
+  t.after(() => { delete document.createElement; });
+  const image = {
+    img: { width: 3, height: 1 }, brightness: 0, contrast: 0, saturation: 0, hue: 0, sharpness: 100,
+  };
+  const collage = { images: [image], kaleidoscope: { sourceZoom: 100 }, settings: { borderColor: '#ffffff' } };
+  const texture = context.kaleidoscopeTexture(collage, 3);
+  assert.equal(contexts[0].written[4], 125);
+  assert.equal(context.kaleidoscopeTexture(collage, 3), texture);
+  image.hue = 90;
+  assert.notEqual(context.kaleidoscopeTexture(collage, 3), texture);
+  image.sharpness = 0;
+  context.kaleidoscopeTexture(collage, 3);
+  assert.equal(contexts.length, 3);
 });
 
 test('drawing uses a color-adjusted intermediate canvas when filters are unavailable', t => {
@@ -860,7 +910,37 @@ test('drawing uses a color-adjusted intermediate canvas when filters are unavail
   ctx.filter = 'none';
   CollageCanvas.prototype.drawImage.call(collage, ctx, image, 0, 0, 10, 10);
   assert.deepEqual(calls, ['source']);
-  assert.equal(ctx.filter, 'brightness(100%) contrast(100%) saturate(0%)');
+  assert.equal(ctx.filter, 'brightness(100%) contrast(100%) saturate(0%) hue-rotate(0deg)');
+});
+
+test('drawing applies hue and sharpness before compositing image opacity', t => {
+  const pixels = {
+    width: 3, height: 1,
+    data: new Uint8ClampedArray([50, 50, 50, 255, 100, 100, 100, 255, 50, 50, 50, 255]),
+  };
+  const intermediate = {
+    filter: 'none', scale() {}, translate() {}, rotate() {}, drawImage() {},
+    getImageData() { return pixels; },
+    putImageData() { this.written = [...pixels.data]; },
+  };
+  const canvas = { getContext: () => intermediate };
+  document.createElement = () => canvas;
+  t.after(() => { delete document.createElement; });
+  const ctx = {
+    filter: 'none', save() {}, restore() {}, beginPath() {}, rect() {}, clip() {},
+    drawImage(source) { assert.equal(source, canvas); },
+  };
+  const collage = {
+    settings: { cornerRadius: 0 },
+    getImageGeometry: () => ({ width: 3, height: 1, panX: 0, panY: 0 }),
+  };
+  CollageCanvas.prototype.drawImage.call(collage, ctx, {
+    img: {}, brightness: 0, contrast: 0, saturation: 0, hue: 90, sharpness: 100,
+    rotation: 0, flip: { x: 1, y: 1 }, opacity: 60,
+  }, 0, 0, 3, 1);
+  assert.match(intermediate.filter, /hue-rotate\(90deg\)/);
+  assert.equal(intermediate.written[4], 125);
+  assert.equal(ctx.globalAlpha, 0.6);
 });
 
 test('canvas presets, custom sizes and orientation rebuild the layout', () => {

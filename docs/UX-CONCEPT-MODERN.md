@@ -25,7 +25,7 @@ The visual language and its files are described in the [design system reference]
 ## Canvas editing
 
 - Crop/reframe is direct manipulation within the image's section: drag to pan, scroll or pinch to zoom, and twist with two fingers to rotate.
-- Adjust offers zoom, rotation, flips, brightness, contrast, saturation, and opacity.
+- Adjust offers zoom, rotation, flips, brightness, contrast, saturation, hue, sharpness, and opacity.
 - Hovering near a separator reveals controls for reshaping sections. The 16 × 16 grid is optional, but remains the snapping guide when hidden.
 - Layout changes keep the current images and their edits. Resetting to the default layout requires confirmation.
 

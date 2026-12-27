@@ -57,7 +57,8 @@ function kaleidoscopeTexture(collage, radius) {
     ? { ...collage.images[0], img: collage.liveCameraSource, liveCamera: true }
     : collage.images[0];
   const { width, height } = kaleidoscopeTextureSize(collage, radius);
-  const key = [width, height, image.brightness, image.contrast, image.saturation, image.filter, image.filterAmount, collage.settings.borderColor].join(':');
+  const key = [width, height, image.brightness, image.contrast, image.saturation, image.hue, image.sharpness,
+    image.filter, image.filterAmount, collage.settings.borderColor].join(':');
   if (collage.patternTexture?.image === image.img && collage.patternTexture.key === key) return collage.patternTexture;
   const canvas = document.createElement('canvas');
   canvas.width = width + 2;
@@ -70,7 +71,7 @@ function kaleidoscopeTexture(collage, radius) {
     ctx.globalAlpha = 1;
   };
   if ('filter' in ctx) {
-    ctx.filter = `brightness(${100 + image.brightness}%) contrast(${100 + image.contrast}%) saturate(${100 + image.saturation}%)`;
+    ctx.filter = `brightness(${100 + image.brightness}%) contrast(${100 + image.contrast}%) saturate(${100 + image.saturation}%) hue-rotate(${image.hue ?? 0}deg)`;
     drawPhoto();
     ctx.filter = 'none';
   } else {
@@ -78,6 +79,11 @@ function kaleidoscopeTexture(collage, radius) {
     const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
     adjustImageColors(pixels.data, image);
     ctx.putImageData(pixels, 0, 0);
+  }
+  if (image.sharpness > 0) {
+    const pixels = ctx.getImageData(1, 1, width, height);
+    sharpenImageData(pixels, image.sharpness);
+    ctx.putImageData(pixels, 1, 1);
   }
   ctx.globalCompositeOperation = 'destination-over';
   ctx.fillStyle = collage.settings.borderColor;

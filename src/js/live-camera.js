@@ -265,7 +265,7 @@ class LiveCamera {
     try {
       const file = await this.sourceFile(video);
       if (generation !== this.generation) return;
-      const imported = await this.app.importImages([file], { replaceSource: true });
+      const imported = await this.app.importImages([file], { replaceSource: true, preserveCaptureSettings: true });
       if (imported && generation === this.generation) {
         this.placeholderSource = null;
         this.stop();

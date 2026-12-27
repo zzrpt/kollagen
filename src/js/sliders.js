@@ -8,6 +8,8 @@ const SLIDER_DEFINITIONS = Object.freeze({
   'adj-brightness': { label: 'Brightness', min: -100, max: 100, defaultValue: 0, unit: '' },
   'adj-contrast': { label: 'Contrast', min: -100, max: 100, defaultValue: 0, unit: '' },
   'adj-saturation': { label: 'Saturation', min: -100, max: 100, defaultValue: 0, unit: '' },
+  'adj-hue': { label: 'Hue', min: -180, max: 180, defaultValue: 0, unit: '\u00b0' },
+  'adj-sharpness': { label: 'Sharpness', min: 0, max: 100, defaultValue: 0, unit: '%' },
   'adj-opacity': { label: 'Opacity', min: 0, max: 100, defaultValue: 100, unit: '%' },
   'adj-filter': { label: 'Filter amount', min: 0, max: 100, defaultValue: 100, unit: '%' },
   'pattern-segments': { label: 'Segments', min: 2, max: 32, defaultValue: 8, unit: '' },
