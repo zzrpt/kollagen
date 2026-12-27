@@ -110,7 +110,7 @@ function sharpenImageData(image, amount) {
   if (!amount) return;
   const { data, width, height } = image;
   const source = new Uint8ClampedArray(data);
-  const strength = amount / 100;
+  const strength = amount * 3 / 100;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = (y * width + x) * 4;

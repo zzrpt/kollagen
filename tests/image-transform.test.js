@@ -834,7 +834,7 @@ test('sharpness increases local contrast while preserving alpha and transparent 
     data: new Uint8ClampedArray([50, 50, 50, 255, 100, 100, 100, 128, 50, 50, 50, 255]),
   };
   sharpen(image, 100);
-  assert.deepEqual([...image.data], [44, 44, 44, 255, 125, 125, 125, 128, 44, 44, 44, 255]);
+  assert.deepEqual([...image.data], [31, 31, 31, 255, 175, 175, 175, 128, 31, 31, 31, 255]);
   const transparent = { width: 2, height: 1, data: new Uint8ClampedArray([120, 120, 120, 255, 0, 0, 0, 0]) };
   sharpen(transparent, 100);
   assert.deepEqual([...transparent.data], [120, 120, 120, 255, 0, 0, 0, 0]);
@@ -861,7 +861,7 @@ test('Kaleidoscope applies sharpness and invalidates its texture for both new ad
   };
   const collage = { images: [image], kaleidoscope: { sourceZoom: 100 }, settings: { borderColor: '#ffffff' } };
   const texture = context.kaleidoscopeTexture(collage, 3);
-  assert.equal(contexts[0].written[4], 125);
+  assert.equal(contexts[0].written[4], 175);
   assert.equal(context.kaleidoscopeTexture(collage, 3), texture);
   image.hue = 90;
   assert.notEqual(context.kaleidoscopeTexture(collage, 3), texture);
@@ -939,7 +939,7 @@ test('drawing applies hue and sharpness before compositing image opacity', t => 
     rotation: 0, flip: { x: 1, y: 1 }, opacity: 60,
   }, 0, 0, 3, 1);
   assert.match(intermediate.filter, /hue-rotate\(90deg\)/);
-  assert.equal(intermediate.written[4], 125);
+  assert.equal(intermediate.written[4], 175);
   assert.equal(ctx.globalAlpha, 0.6);
 });
 
